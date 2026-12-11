@@ -1,0 +1,106 @@
+//! 放置页面主要内容，并为固定区域保留布局空间。
+
+use std::rc::Rc;
+
+use minecraftui_core::{Component, ComponentContext, Element, Insets, Layout, Node, Rect, Signal};
+
+use crate::{minecraft_app::ShellSlot, minecraft_scroll_view::MinecraftScrollView};
+
+/// 页面内容四周预留的逻辑像素。
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct MinecraftLayoutOffsets {
+    pub top: f32,
+    pub bottom: f32,
+    pub start: f32,
+    pub end: f32,
+}
+
+/// 应用页面的主内容，可设置独立滚动的有限高度。
+#[derive(Default)]
+pub struct MinecraftMain {
+    offsets: MinecraftLayoutOffsets,
+    content: Option<ShellSlot>,
+    scroll_height: Option<f32>,
+    scroll_offset: Option<Signal<f32>>,
+    gap: f32,
+}
+
+impl MinecraftMain {
+    /// 创建随内容自然伸展的页面主体。
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// 设置为覆盖式区域留出的边距。结构式停靠由 `MinecraftLayout` 自行分配。
+    pub fn offsets(mut self, offsets: MinecraftLayoutOffsets) -> Self {
+        self.offsets = offsets;
+        self
+    }
+
+    /// 声明具有独立输入与焦点的页面内容。
+    pub fn content(mut self, compose: impl Fn() -> Vec<Node> + 'static) -> Self {
+        self.content = Some(Rc::new(compose));
+        self
+    }
+
+    /// 设置正文的纵向间距。
+    pub fn gap(mut self, gap: f32) -> Self {
+        self.gap = gap;
+        self
+    }
+
+    /// 将正文限制为独立滚动的视口。高度单位为逻辑像素。
+    pub fn scroll_height(mut self, height: f32) -> Self {
+        if height.is_finite() && height >= 0.0 {
+            self.scroll_height = Some(height);
+        }
+        self
+    }
+
+    /// 与外部导航共享主内容滚动位置。
+    pub fn bind_scroll_offset(mut self, offset: Signal<f32>) -> Self {
+        self.scroll_offset = Some(offset);
+        self
+    }
+}
+
+impl Component for MinecraftMain {
+    fn render(&self, _: &mut ComponentContext<'_>) -> Element {
+        let children = self.content.as_ref().map_or_else(Vec::new, |slot| slot());
+        let offsets = Insets::new(
+            self.offsets.start,
+            self.offsets.top,
+            self.offsets.end,
+            self.offsets.bottom,
+        );
+        let content = if let Some(height) = self.scroll_height {
+            let mut scroll = MinecraftScrollView::new(Vec::new()).with_children();
+            if let Some(offset) = &self.scroll_offset {
+                scroll = scroll.bind_offset(offset.clone());
+            }
+            Node::component_with_children(
+                "scroll",
+                Layout {
+                    height: Some(height),
+                    padding: Some(Insets::default()),
+                    ..Layout::default()
+                },
+                scroll,
+                self.gap,
+                children,
+            )
+        } else {
+            Node::column("content", Layout::default(), self.gap, children)
+        };
+        let main = Node::column(
+            "main",
+            Layout {
+                padding: Some(offsets),
+                ..Layout::default()
+            },
+            0.0,
+            vec![content],
+        );
+        Element::new(Rect::new(0.0)).with_children(0.0, vec![main])
+    }
+}

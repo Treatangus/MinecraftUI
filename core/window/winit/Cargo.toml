@@ -1,0 +1,12 @@
+[package]
+name = "minecraftui-winit"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+minecraftui-audio = { path = "../../audio" }
+minecraftui-core = { path = "../../runtime" }
+minecraftui-skia = { path = "../../render/skia" }
+softbuffer = "0.4.8"
+winit = "0.30.13"

@@ -1,0 +1,16 @@
+[package]
+name = "minecraftui-gallery-android"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+name = "minecraftui_gallery_android"
+crate-type = ["cdylib"]
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.22.4"
+minecraftui-backend-android = { path = "../../../../core/platform/android" }
+minecraftui-core = { path = "../../../../core/runtime" }
+minecraftui-gallery = { path = "../../ui" }
+minecraftui-skia = { path = "../../../../core/render/skia" }

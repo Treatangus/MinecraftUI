@@ -1,0 +1,23 @@
+[workspace]
+members = [
+    "include",
+    "components",
+    "core/runtime",
+    "core/audio",
+    "core/i18n",
+    "core/render/skia",
+    "core/window/winit",
+    "core/platform/android",
+    "apps/gallery/ui",
+    "apps/gallery/desktop",
+    "apps/gallery/android/bridge",
+    "apps/gallery/ios/bridge",
+]
+default-members = ["apps/gallery/desktop"]
+resolver = "3"
+
+[profile.dev]
+debug = 1
+
+[profile.release]
+strip = "debuginfo"

@@ -1,0 +1,14 @@
+[package]
+name = "minecraftui-ios"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["staticlib"]
+
+[dependencies]
+minecraftui-core = { path = "../../../../core/runtime" }
+minecraftui-gallery = { path = "../../ui" }
+minecraftui-skia = { path = "../../../../core/render/skia" }
+lewton = "0.10.2"

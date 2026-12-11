@@ -1,0 +1,127 @@
+//! 头像的尺寸、图片和样式示例。
+
+use minecraftui::{MinecraftAvatarSize, MinecraftAvatarVariant, Ui};
+
+use crate::showcase::Preview;
+use crate::showcase::catalog::{ComponentPage, Group};
+
+pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
+    name: "MinecraftAvatar",
+    group: Group::Data,
+    icon: "players",
+    supports_disabling: false,
+    render: avatar,
+    properties: &[
+        "text",
+        "icon",
+        "src",
+        "alt",
+        "variant",
+        "size",
+        "color",
+        "rounded",
+        "elevation",
+    ],
+    events: &["on_click(FnMut())"],
+    dsl: r#"
+ui.minecraft_avatar("profile")
+    .text("MC")
+    .variant(MinecraftAvatarVariant::Outlined)
+    .size(MinecraftAvatarSize::Large);
+"#,
+};
+
+fn avatar(ui: &mut Ui, preview: &Preview) {
+    const AVATAR: &[u8] = include_bytes!("../../images/avatar-demo.png");
+    let sizes = [
+        ("size_small", MinecraftAvatarSize::Small, "MC"),
+        ("size_medium", MinecraftAvatarSize::Middle, "AB"),
+        ("size_large", MinecraftAvatarSize::Large, "CD"),
+        ("avatar_extra_large", MinecraftAvatarSize::XLarge, "EF"),
+    ];
+    avatar_heading(ui, preview, "demo_sizes");
+    for (index, sizes) in sizes
+        .chunks(if preview.example_width() >= 320.0 {
+            4
+        } else {
+            2
+        })
+        .enumerate()
+    {
+        ui.row(format!("size_row_{index}")).gap(6.0).content(|ui| {
+            for (key, preset, text) in sizes.iter().copied() {
+                ui.minecraft_avatar(key).text(text).size(preset);
+            }
+        });
+    }
+    avatar_heading(ui, preview, "avatar_images");
+    ui.row("images").gap(8.0).content(|ui| {
+        for (id, radius) in [("square", 0.0), ("round", 32.0)] {
+            ui.minecraft_avatar(id)
+                .size(MinecraftAvatarSize::Large)
+                .src(AVATAR)
+                .alt(preview.text("avatar_images"))
+                .rounded(radius);
+        }
+    });
+    avatar_heading(ui, preview, "avatar_variants");
+    for (index, variants) in [
+        [
+            MinecraftAvatarVariant::Elevated,
+            MinecraftAvatarVariant::Flat,
+            MinecraftAvatarVariant::Tonal,
+        ],
+        [
+            MinecraftAvatarVariant::Outlined,
+            MinecraftAvatarVariant::Text,
+            MinecraftAvatarVariant::Plain,
+        ],
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        ui.row(format!("variant_row_{index}"))
+            .gap(8.0)
+            .content(|ui| {
+                for (index, variant) in variants.into_iter().enumerate() {
+                    ui.minecraft_avatar(index.to_string())
+                        .text("A")
+                        .size(MinecraftAvatarSize::Small)
+                        .variant(variant);
+                }
+            });
+    }
+    avatar_heading(ui, preview, "avatar_icons");
+    ui.row("icons").gap(8.0).content(|ui| {
+        for (key, preset, _) in sizes.into_iter().take(3) {
+            ui.minecraft_avatar(key)
+                .icon("players")
+                .color(0xff3c8527)
+                .size(preset);
+        }
+    });
+    avatar_heading(ui, preview, "avatar_radius");
+    ui.row("shape_and_color").gap(8.0).content(|ui| {
+        ui.minecraft_avatar("square")
+            .icon("world")
+            .size((42.0, 42.0))
+            .rounded(0.0)
+            .color(0xff356c45);
+        ui.minecraft_avatar("subtle_radius")
+            .text("UI")
+            .size((52.0, 52.0))
+            .rounded(8.0)
+            .color(0xff7041a1);
+        ui.minecraft_avatar("circle")
+            .text("MC")
+            .size((62.0, 62.0))
+            .rounded(31.0)
+            .color(0xff3c6cc5);
+    });
+}
+
+fn avatar_heading(ui: &mut Ui, preview: &Preview, key: &'static str) {
+    ui.minecraft_text(key)
+        .text(preview.text(key))
+        .font_size(17.0);
+}

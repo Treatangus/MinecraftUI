@@ -1,0 +1,1 @@
+-keep class dev.minecraftui.gallery.Native { native <methods>; }

@@ -1,0 +1,56 @@
+//! 布局、面板和卡片示例共用的标题、换行和动作反馈。
+
+use minecraftui::{Binding, Signal, Ui};
+
+use crate::locales::messages;
+use crate::showcase::Preview;
+use crate::showcase::page::next_line;
+
+pub(in crate::showcase::pages) type DemoAction = Signal<Option<&'static str>>;
+
+pub(in crate::showcase::pages) fn demo_width(preview: &Preview) -> f32 {
+    (preview.example_width() - 30.0).max(1.0)
+}
+
+pub(in crate::showcase::pages) fn demo_heading(ui: &mut Ui, preview: &Preview, key: &'static str) {
+    ui.minecraft_text(key)
+        .text(preview.text(key))
+        .font_size(17.0);
+}
+
+pub(in crate::showcase::pages) fn action_result(
+    ui: &mut Ui,
+    preview: &Preview,
+    action: DemoAction,
+) {
+    let locale = preview.locale.clone();
+    ui.minecraft_text("result").text(Binding::derive(move || {
+        let locale = locale.get();
+        action.get().map_or_else(String::new, |key| {
+            let label = messages().message(locale, key);
+            messages().format(locale, "demo_last_action", &[("action", label)])
+        })
+    }));
+}
+
+pub(in crate::showcase::pages) fn wrapped_label(
+    text: Binding<String>,
+    width: f32,
+    size: f32,
+) -> Binding<String> {
+    Binding::derive(move || {
+        let text = text.get();
+        let mut lines = Vec::new();
+        for mut rest in text.lines() {
+            loop {
+                let (line, next) = next_line(rest, width.max(size), size);
+                lines.push(line);
+                if next.is_empty() {
+                    break;
+                }
+                rest = next.trim_start();
+            }
+        }
+        lines.join("\n")
+    })
+}

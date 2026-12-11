@@ -1,0 +1,230 @@
+//! 根据断点排列声明式栅格列，并在 12 列边界换行。
+
+use std::rc::Rc;
+
+use minecraftui_core::{Binding, Component, ComponentContext, Element, Insets, Layout, Node, Rect};
+
+use crate::minecraft_col::{
+    ColumnLayout, GRID_GUTTER, GRID_UNITS, MinecraftCol, MinecraftGridBreakpoint,
+};
+
+/// 一行内剩余宽度的分配方式。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum MinecraftGridJustify {
+    #[default]
+    Start,
+    Center,
+    End,
+    SpaceAround,
+    SpaceBetween,
+    SpaceEvenly,
+}
+
+/// 按响应式比例放置栅格列。每行最多容纳 12 个单位。
+#[derive(Default)]
+pub struct MinecraftRow {
+    dense: bool,
+    no_gutters: bool,
+    viewport_width: Option<Binding<f32>>,
+    available_width: Option<Binding<f32>>,
+    justifications: [Option<MinecraftGridJustify>; 6],
+    columns: Vec<(String, MinecraftCol)>,
+    content: Option<Rc<dyn Fn() -> Vec<Node>>>,
+}
+
+impl MinecraftRow {
+    /// 创建使用标准间距的栅格行。
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// 将列内容之间的间距从 24 缩减到 8 逻辑像素。
+    pub fn dense(mut self, dense: bool) -> Self {
+        self.dense = dense;
+        self
+    }
+
+    /// 移除列内的栅格间距，优先于紧凑模式。
+    pub fn no_gutters(mut self, no_gutters: bool) -> Self {
+        self.no_gutters = no_gutters;
+        self
+    }
+
+    /// 设置选取断点的视口宽度，默认也用作整行分配宽度。
+    pub fn viewport_width(mut self, width: impl Into<Binding<f32>>) -> Self {
+        self.viewport_width = Some(width.into());
+        self
+    }
+
+    /// 设置行所在区域的实际逻辑宽度。嵌套布局可单独绑定该值。
+    pub fn available_width(mut self, width: impl Into<Binding<f32>>) -> Self {
+        self.available_width = Some(width.into());
+        self
+    }
+
+    /// 设置基础主轴排列方式。
+    pub fn justify(self, justify: MinecraftGridJustify) -> Self {
+        self.justify_at(MinecraftGridBreakpoint::Xs, justify)
+    }
+
+    /// 设置指定断点的主轴排列方式。
+    pub fn justify_at(
+        mut self,
+        breakpoint: MinecraftGridBreakpoint,
+        justify: MinecraftGridJustify,
+    ) -> Self {
+        self.justifications[breakpoint as usize] = Some(justify);
+        self
+    }
+
+    /// 向栅格添加具备列宽、偏移和顺序的列。
+    pub fn col(mut self, id: impl Into<String>, column: MinecraftCol) -> Self {
+        let id = id.into();
+        assert!(
+            self.columns.iter().all(|(existing, _)| *existing != id),
+            "栅格列 ID 重复：{id:?}"
+        );
+        self.columns.push((id, column));
+        self
+    }
+
+    /// 追加一行普通节点。需要栅格列宽时使用 `col`。
+    pub fn content(mut self, compose: impl Fn() -> Vec<Node> + 'static) -> Self {
+        self.content = Some(Rc::new(compose));
+        self
+    }
+
+    fn gutter(&self) -> f32 {
+        if self.no_gutters {
+            0.0
+        } else if self.dense {
+            8.0
+        } else {
+            GRID_GUTTER
+        }
+    }
+
+    fn rows(&self) -> Vec<Node> {
+        if self.columns.is_empty() {
+            return Vec::new();
+        }
+        let viewport = read_width(self.viewport_width.as_ref());
+        let available = read_width(self.available_width.as_ref()).or(viewport);
+        let breakpoint = MinecraftGridBreakpoint::from_width(viewport.or(available).unwrap_or(0.0));
+        let justify = breakpoint.resolve(&self.justifications).unwrap_or_default();
+        let mut columns: Vec<_> = self
+            .columns
+            .iter()
+            .map(|(id, column)| Column {
+                id,
+                column,
+                layout: column.resolve(breakpoint),
+            })
+            .collect();
+        columns.sort_by_key(|column| column.layout.order);
+
+        // 等宽列在换行时至少预留一个单位，避免被前一列的满宽吞没。
+        let mut rows = Vec::new();
+        let mut first = 0;
+        let mut occupied = 0;
+        for (index, column) in columns.iter().enumerate() {
+            let units = column.layout.offset + column.layout.span.unwrap_or(1);
+            if occupied + units > GRID_UNITS {
+                rows.push(self.line(rows.len(), &columns[first..index], available, justify));
+                first = index;
+                occupied = 0;
+            }
+            occupied += units;
+        }
+        rows.push(self.line(rows.len(), &columns[first..], available, justify));
+        rows
+    }
+
+    fn line(
+        &self,
+        index: usize,
+        columns: &[Column<'_>],
+        available: Option<f32>,
+        justify: MinecraftGridJustify,
+    ) -> Node {
+        let unit = available.unwrap_or(0.0) / f32::from(GRID_UNITS);
+        let (before, between) = distribution(columns, unit, justify);
+        let children = columns
+            .iter()
+            .enumerate()
+            .map(|(index, column)| {
+                let indent = f32::from(column.layout.offset) * unit;
+                let spacing = if index == 0 { before } else { 0.0 };
+                let layout = Layout {
+                    width: column
+                        .layout
+                        .span
+                        .zip(available)
+                        .map(|(cols, _)| f32::from(cols) * unit),
+                    margin: Insets::new(indent + spacing, 0.0, 0.0, 0.0),
+                    ..Layout::default()
+                };
+                Node::component(
+                    column.id,
+                    layout,
+                    column.column.clone().with_gutter(self.gutter()),
+                )
+            })
+            .collect();
+        Node::row(
+            format!("line_{index}"),
+            Layout::default(),
+            between,
+            children,
+        )
+    }
+}
+
+impl Component for MinecraftRow {
+    fn render(&self, _: &mut ComponentContext<'_>) -> Element {
+        let mut rows = self.rows();
+        if let Some(content) = &self.content {
+            rows.push(Node::row(
+                "content",
+                Layout::default(),
+                self.gutter(),
+                content(),
+            ));
+        }
+        Element::new(Rect::new(0.0)).with_children(0.0, rows)
+    }
+}
+
+struct Column<'a> {
+    id: &'a str,
+    column: &'a MinecraftCol,
+    layout: ColumnLayout,
+}
+
+fn read_width(binding: Option<&Binding<f32>>) -> Option<f32> {
+    binding
+        .map(Binding::get)
+        .filter(|width| width.is_finite() && *width >= 0.0)
+}
+
+fn distribution(columns: &[Column<'_>], unit: f32, justify: MinecraftGridJustify) -> (f32, f32) {
+    use MinecraftGridJustify::{Center, End, SpaceAround, SpaceBetween, SpaceEvenly, Start};
+
+    // 等宽列自行占满余量，只有整行都是固定跨列数时才分配空白。
+    let occupied = columns.iter().try_fold(0, |sum, column| {
+        column
+            .layout
+            .span
+            .map(|span| sum + span + column.layout.offset)
+    });
+    let spare = occupied.map_or(0.0, |used| f32::from(GRID_UNITS - used) * unit);
+    let count = columns.len() as f32;
+    match justify {
+        Start => (0.0, 0.0),
+        Center => (spare * 0.5, 0.0),
+        End => (spare, 0.0),
+        SpaceAround => (spare / (count * 2.0), spare / count),
+        SpaceBetween => (0.0, spare / (count - 1.0).max(1.0)),
+        SpaceEvenly => (spare / (count + 1.0), spare / (count + 1.0)),
+    }
+}

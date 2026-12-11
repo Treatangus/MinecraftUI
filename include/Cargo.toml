@@ -1,0 +1,9 @@
+[package]
+name = "minecraftui"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+minecraftui-core = { path = "../core/runtime" }
+minecraftui-controls = { path = "../components" }
+minecraftui-i18n = { path = "../core/i18n" }

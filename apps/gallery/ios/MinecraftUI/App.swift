@@ -1,0 +1,437 @@
+import AVFoundation
+import UIKit
+
+@main
+final class AppDelegate: UIResponder, UIApplicationDelegate {
+    func application(
+        _ application: UIApplication,
+        configurationForConnecting session: UISceneSession,
+        options: UIScene.ConnectionOptions
+    ) -> UISceneConfiguration {
+        let configuration = UISceneConfiguration(name: nil, sessionRole: session.role)
+        configuration.delegateClass = SceneDelegate.self
+        return configuration
+    }
+}
+
+final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
+    var window: UIWindow?
+    private weak var gallery: GalleryView?
+
+    func scene(
+        _ scene: UIScene,
+        willConnectTo session: UISceneSession,
+        options: UIScene.ConnectionOptions
+    ) {
+        guard let scene = scene as? UIWindowScene else { return }
+        let controller = UIViewController()
+        controller.view.backgroundColor = UIColor(
+            red: 72.0 / 255, green: 73.0 / 255, blue: 74.0 / 255, alpha: 1
+        )
+        let gallery = GalleryView(frame: .zero)
+        gallery.translatesAutoresizingMaskIntoConstraints = false
+        controller.view.addSubview(gallery)
+        let safe = controller.view.safeAreaLayoutGuide
+        NSLayoutConstraint.activate([
+            gallery.topAnchor.constraint(equalTo: safe.topAnchor),
+            gallery.leadingAnchor.constraint(equalTo: safe.leadingAnchor),
+            gallery.bottomAnchor.constraint(equalTo: controller.view.keyboardLayoutGuide.topAnchor),
+            gallery.trailingAnchor.constraint(equalTo: safe.trailingAnchor),
+        ])
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = controller
+        self.gallery = gallery
+        self.window = window
+        window.makeKeyAndVisible()
+    }
+
+    func sceneDidBecomeActive(_ scene: UIScene) {
+        gallery?.resume()
+    }
+
+    func sceneWillResignActive(_ scene: UIScene) {
+        gallery?.pause()
+    }
+}
+
+private final class FrameTicker: NSObject {
+    weak var gallery: GalleryView?
+
+    @objc func step() {
+        gallery?.requestFrame()
+    }
+}
+
+private final class GalleryTextInput: UITextField, UITextFieldDelegate {
+    weak var gallery: GalleryView?
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        delegate = self
+        autocapitalizationType = .none
+        autocorrectionType = .no
+        spellCheckingType = .no
+        returnKeyType = .done
+        isAccessibilityElement = false
+        addTarget(self, action: #selector(commitText), for: .editingChanged)
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override func insertText(_ text: String) {
+        super.insertText(text)
+        commitText()
+    }
+
+    override func unmarkText() {
+        super.unmarkText()
+        commitText()
+    }
+
+    override func deleteBackward() {
+        // 输入法的组合文本归 UIKit 管理，空缓冲区的删除发给 Rust。
+        if markedTextRange != nil || !(text ?? "").isEmpty {
+            super.deleteBackward()
+        } else {
+            gallery?.deleteText()
+        }
+    }
+
+    override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        let unhandled = presses.filter { press in
+            markedTextRange != nil || !(gallery?.handlePress(press, editing: true) ?? false)
+        }
+        if !unhandled.isEmpty {
+            super.pressesBegan(unhandled, with: event)
+        }
+    }
+
+    func textFieldShouldReturn(_ textField: UITextField) -> Bool {
+        commitText()
+        gallery?.finishTextInput()
+        return false
+    }
+
+    @objc private func commitText() {
+        // 组合输入结束后只转发已提交的文字，实际编辑内容由 Rust 保存。
+        guard markedTextRange == nil, let committed = text, !committed.isEmpty else { return }
+        text = ""
+        gallery?.commitText(committed)
+    }
+}
+
+final class GalleryView: UIView {
+    private enum Pointer: UInt8 {
+        case down, move, up, cancel
+    }
+
+    private enum Key: UInt8 {
+        case tab, backTab, enter, space, left, right, up, down, home, end, escape, backspace, delete
+
+        init?(_ key: UIKey) {
+            guard key.modifierFlags.intersection([.command, .control, .alternate]).isEmpty else {
+                return nil
+            }
+            switch key.keyCode {
+            case .keyboardTab: self = key.modifierFlags.contains(.shift) ? .backTab : .tab
+            case .keyboardReturnOrEnter, .keypadEnter: self = .enter
+            case .keyboardSpacebar: self = .space
+            case .keyboardLeftArrow: self = .left
+            case .keyboardRightArrow: self = .right
+            case .keyboardUpArrow: self = .up
+            case .keyboardDownArrow: self = .down
+            case .keyboardHome: self = .home
+            case .keyboardEnd: self = .end
+            case .keyboardEscape: self = .escape
+            case .keyboardDeleteOrBackspace: self = .backspace
+            case .keyboardDeleteForward: self = .delete
+            default: return nil
+            }
+        }
+    }
+
+    private let host = minecraftui_ios_create()
+    private let start = CACurrentMediaTime()
+    private let ticker = FrameTicker()
+    private let textInput = GalleryTextInput(frame: .zero)
+    private let audioQueue = DispatchQueue(label: "minecraftUI.audio", qos: .userInitiated)
+    private var pixels = Data()
+    private var displayLink: CADisplayLink?
+    private var delayedFrame: DispatchWorkItem?
+    private var active = false
+    private var soundGeneration: UInt64 = 0
+    private var queuedSound: UInt16?
+    private var loadingSound = false
+    private var player: AVAudioPlayer?
+    private weak var touch: UITouch?
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isOpaque = true
+        isMultipleTouchEnabled = false
+        contentMode = .redraw
+        ticker.gallery = self
+        textInput.gallery = self
+        // 输入代理保留系统键盘和候选词能力，零尺寸不拦截自绘界面的触摸。
+        addSubview(textInput)
+        if let host = host {
+            if let tag = Locale.preferredLanguages.first {
+                let bytes = Array(tag.utf8)
+                bytes.withUnsafeBufferPointer { buffer in
+                    if let base = buffer.baseAddress {
+                        minecraftui_ios_set_locale(host, base, buffer.count)
+                    }
+                }
+            }
+            minecraftui_ios_set_frame_waker(
+                host,
+                { context in
+                    guard let context = context else { return }
+                    let view = Unmanaged<GalleryView>.fromOpaque(context).takeUnretainedValue()
+                    view.requestFrame()
+                },
+                Unmanaged.passUnretained(self).toOpaque()
+            )
+        }
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    deinit {
+        displayLink?.invalidate()
+        delayedFrame?.cancel()
+        if let host = host {
+            // 先断开 Rust 回调，再释放它借用的视图上下文。
+            minecraftui_ios_set_frame_waker(host, nil, nil)
+            minecraftui_ios_destroy(host)
+        }
+    }
+
+    override var canBecomeFirstResponder: Bool { true }
+
+    func resume() {
+        active = true
+        if let host = host { syncTextInput(host) }
+        requestFrame()
+    }
+
+    func pause() {
+        active = false
+        touch = nil
+        if let host = host {
+            _ = minecraftui_ios_pointer(host, Pointer.cancel.rawValue, 0, 0, now)
+            if minecraftui_ios_accepts_text(host) {
+                _ = minecraftui_ios_key(host, Key.escape.rawValue, now)
+            }
+            minecraftui_ios_trim(host)
+        }
+        _ = textInput.resignFirstResponder()
+        _ = resignFirstResponder()
+        displayLink?.invalidate()
+        displayLink = nil
+        delayedFrame?.cancel()
+        delayedFrame = nil
+        pixels = Data()
+        soundGeneration &+= 1
+        queuedSound = nil
+        player?.stop()
+        player = nil
+    }
+
+    private func updateDisplayLink(animate: Bool) {
+        // 只有动画需要下一帧时才保持显示链接，静止时交给 UIKit 按需重绘。
+        if animate {
+            if displayLink == nil {
+                let link = CADisplayLink(target: ticker, selector: #selector(FrameTicker.step))
+                link.add(to: .main, forMode: .common)
+                displayLink = link
+            }
+        } else {
+            displayLink?.invalidate()
+            displayLink = nil
+        }
+    }
+
+    fileprivate func requestFrame() {
+        delayedFrame?.cancel()
+        delayedFrame = nil
+        // UIKit 合并重绘请求，在原生回调返回后绘制。
+        if active { setNeedsDisplay() }
+    }
+
+    override func draw(_ rect: CGRect) {
+        guard active, let host = host else { return }
+        delayedFrame?.cancel()
+        delayedFrame = nil
+        let scale = contentScaleFactor
+        let width = Int((bounds.width * scale).rounded())
+        let height = Int((bounds.height * scale).rounded())
+        guard width > 0, height > 0 else {
+            updateDisplayLink(animate: false)
+            return
+        }
+        let (row, rowOverflow) = width.multipliedReportingOverflow(by: 4)
+        let (length, lengthOverflow) = row.multipliedReportingOverflow(by: height)
+        guard !rowOverflow, !lengthOverflow, length <= 256 * 1024 * 1024 else {
+            updateDisplayLink(animate: false)
+            return
+        }
+        if pixels.count != length {
+            pixels = Data(count: length)
+        }
+        let timestamp = now
+        var animated = false
+        // Rust 在同一帧更新动画并生成像素，同时返回是否需要下一帧。
+        let drawn = pixels.withUnsafeMutableBytes { bytes in
+            guard let address = bytes.bindMemory(to: UInt8.self).baseAddress else { return false }
+            return minecraftui_ios_render(
+                host, address, width, height, row, length, Float(scale), timestamp, &animated
+            )
+        }
+        if touch == nil { syncTextInput(host) }
+        playPendingSound(host)
+        let delay = drawn && animated ? minecraftui_ios_frame_delay(host) : -1
+        updateDisplayLink(animate: delay == 0)
+        if delay > 0 {
+            let frame = DispatchWorkItem { [weak self] in self?.requestFrame() }
+            delayedFrame = frame
+            DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(Int(delay)), execute: frame)
+        }
+        guard drawn,
+              let provider = CGDataProvider(data: pixels as CFData),
+              let colorSpace = CGColorSpace(name: CGColorSpace.sRGB),
+              let image = CGImage(
+                  width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32,
+                  bytesPerRow: row, space: colorSpace,
+                  bitmapInfo: [.byteOrder32Big, CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue)],
+                  provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent
+              ) else { return }
+        UIImage(cgImage: image, scale: scale, orientation: .up).draw(in: bounds)
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard touch == nil, let current = touches.first else { return }
+        touch = current
+        send(.down, current.location(in: self))
+    }
+
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard let current = touch, touches.contains(current) else { return }
+        send(.move, current.location(in: self))
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard let current = touch, touches.contains(current) else { return }
+        touch = nil
+        send(.up, current.location(in: self))
+    }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard let current = touch, touches.contains(current) else { return }
+        touch = nil
+        send(.cancel, .zero)
+    }
+
+    override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        let unhandled = textInput.isFirstResponder ? presses : presses.filter {
+            !handlePress($0, editing: false)
+        }
+        if !unhandled.isEmpty {
+            super.pressesBegan(unhandled, with: event)
+        }
+    }
+
+    fileprivate func handlePress(_ press: UIPress, editing: Bool) -> Bool {
+        guard let native = press.key, let key = Key(native) else { return false }
+        // 空格与完成键走原生输入框。物理退格跳过 UIKit 缓冲区的空文本判断。
+        if editing {
+            if key == .space || key == .enter { return false }
+            if key == .backspace {
+                deleteText()
+                return true
+            }
+        }
+        return sendKey(key)
+    }
+
+    fileprivate func commitText(_ text: String) {
+        guard active, let host = host else { return }
+        let inserted = Array(text.utf8).withUnsafeBufferPointer { bytes in
+            guard let address = bytes.baseAddress else { return false }
+            return minecraftui_ios_input_text(host, address, bytes.count, now)
+        }
+        if inserted { update(host) }
+    }
+
+    fileprivate func deleteText() {
+        _ = sendKey(.backspace)
+    }
+
+    fileprivate func finishTextInput() {
+        _ = sendKey(.escape)
+    }
+
+    private var now: UInt64 { UInt64((CACurrentMediaTime() - start) * 1_000) }
+
+    private func send(_ kind: Pointer, _ point: CGPoint) {
+        guard active, let host = host else { return }
+        if minecraftui_ios_pointer(host, kind.rawValue, Float(point.x), Float(point.y), now) {
+            update(host)
+        }
+        // 等触摸结束再调整键盘，避免布局变化打断指针手势。
+        if kind == .up || kind == .cancel { syncTextInput(host) }
+    }
+
+    private func sendKey(_ key: Key) -> Bool {
+        guard active, let host = host else { return false }
+        let handled = minecraftui_ios_key(host, key.rawValue, now)
+        if handled { update(host) }
+        syncTextInput(host)
+        return handled
+    }
+
+    private func syncTextInput(_ host: OpaquePointer) {
+        if minecraftui_ios_accepts_text(host) {
+            if !textInput.isFirstResponder { _ = textInput.becomeFirstResponder() }
+        } else {
+            if textInput.isFirstResponder { _ = textInput.resignFirstResponder() }
+            if !isFirstResponder { _ = becomeFirstResponder() }
+        }
+    }
+
+    private func update(_ host: OpaquePointer) {
+        requestFrame()
+        playPendingSound(host)
+    }
+
+    private func playPendingSound(_ host: OpaquePointer) {
+        let sound = minecraftui_ios_take_sound(host)
+        guard sound != 0 else { return }
+        queuedSound = sound
+        loadPendingSound()
+    }
+
+    private func loadPendingSound() {
+        guard active, !loadingSound, let sound = queuedSound else { return }
+        queuedSound = nil
+        loadingSound = true
+        let generation = soundGeneration
+        audioQueue.async { [weak self] in
+            var length = 0
+            let kind = UInt8(truncatingIfNeeded: sound)
+            let data = minecraftui_ios_sound_wave(kind, &length).map { Data(bytes: $0, count: length) }
+            DispatchQueue.main.async { [weak self] in
+                guard let self = self else { return }
+                // 忽略暂停前开始解码的音效，避免它在恢复后突然播放。
+                self.loadingSound = false
+                if self.active, self.soundGeneration == generation, self.queuedSound == nil, let data = data {
+                    self.player?.stop()
+                    self.player = try? AVAudioPlayer(data: data)
+                    self.player?.volume = Float(sound >> 8) / 100
+                    self.player?.play()
+                }
+                self.loadPendingSound()
+            }
+        }
+    }
+}

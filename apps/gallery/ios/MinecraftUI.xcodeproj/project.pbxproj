@@ -1,0 +1,83 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 56;
+	objects = {
+		A10000000000000000000001 = {isa = PBXProject; attributes = {LastSwiftUpdateCheck = 1600; LastUpgradeCheck = 1600; }; buildConfigurationList = A10000000000000000000012; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en, Base); mainGroup = A10000000000000000000003; productRefGroup = A10000000000000000000005; projectDirPath = ""; projectRoot = ""; targets = (A10000000000000000000002); };
+		A10000000000000000000002 = {isa = PBXNativeTarget; buildConfigurationList = A10000000000000000000013; buildPhases = (A10000000000000000000009, A1000000000000000000000A, A1000000000000000000000B, A10000000000000000000010); buildRules = (); dependencies = (); name = minecraftUI; productName = minecraftUI; productReference = A10000000000000000000008; productType = "com.apple.product-type.application"; };
+		A10000000000000000000003 = {isa = PBXGroup; children = (A10000000000000000000004, A1000000000000000000000D, A10000000000000000000005); sourceTree = "<group>"; };
+		A10000000000000000000004 = {isa = PBXGroup; children = (A10000000000000000000006, A10000000000000000000007, A1000000000000000000000C); path = MinecraftUI; sourceTree = "<group>"; };
+		A10000000000000000000005 = {isa = PBXGroup; children = (A10000000000000000000008); name = Products; sourceTree = "<group>"; };
+		A10000000000000000000006 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App.swift; sourceTree = "<group>"; };
+		A10000000000000000000007 = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = Bridge.h; sourceTree = "<group>"; };
+		A10000000000000000000008 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = minecraftUI.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A10000000000000000000009 = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = ();
+			inputPaths = ("$(SRCROOT)/build-rust.sh");
+			name = "Compile Rust and Skia";
+			outputPaths = ("$(DERIVED_FILE_DIR)/libminecraftui_ios.a");
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "/bin/sh \"$SRCROOT/build-rust.sh\"";
+		};
+		A1000000000000000000000A = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A1000000000000000000000E); runOnlyForDeploymentPostprocessing = 0; };
+		A1000000000000000000000B = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		A1000000000000000000000C = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		A1000000000000000000000D = {isa = PBXFileReference; lastKnownFileType = text; name = "Noto Sans OFL.txt"; path = ../../../assets/fonts/OFL.txt; sourceTree = "<group>"; };
+		A1000000000000000000000E = {isa = PBXBuildFile; fileRef = A10000000000000000000006; };
+		A1000000000000000000000F = {isa = PBXBuildFile; fileRef = A1000000000000000000000D; };
+		A10000000000000000000010 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (A1000000000000000000000F); runOnlyForDeploymentPostprocessing = 0; };
+		A10000000000000000000012 = {isa = XCConfigurationList; buildConfigurations = (A10000000000000000000014, A10000000000000000000015); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		A10000000000000000000013 = {isa = XCConfigurationList; buildConfigurations = (A10000000000000000000016, A10000000000000000000017); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		A10000000000000000000014 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {CLANG_ENABLE_MODULES = YES; IPHONEOS_DEPLOYMENT_TARGET = 15.0; SDKROOT = iphoneos; };
+			name = Debug;
+		};
+		A10000000000000000000015 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {CLANG_ENABLE_MODULES = YES; IPHONEOS_DEPLOYMENT_TARGET = 15.0; SDKROOT = iphoneos; };
+			name = Release;
+		};
+		A10000000000000000000016 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = MinecraftUI/Info.plist;
+				ONLY_ACTIVE_ARCH = YES;
+				OTHER_LDFLAGS = ("$(inherited)", "$(DERIVED_FILE_DIR)/libminecraftui_ios.a", "-lc++", "-framework", CoreFoundation, "-framework", CoreGraphics, "-framework", CoreText, "-framework", ImageIO, "-framework", MobileCoreServices, "-framework", UIKit);
+				PRODUCT_BUNDLE_IDENTIFIER = dev.minecraftui.gallery;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_OBJC_BRIDGING_HEADER = MinecraftUI/Bridge.h;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		A10000000000000000000017 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = MinecraftUI/Info.plist;
+				OTHER_LDFLAGS = ("$(inherited)", "$(DERIVED_FILE_DIR)/libminecraftui_ios.a", "-lc++", "-framework", CoreFoundation, "-framework", CoreGraphics, "-framework", CoreText, "-framework", ImageIO, "-framework", MobileCoreServices, "-framework", UIKit);
+				PRODUCT_BUNDLE_IDENTIFIER = dev.minecraftui.gallery;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_OBJC_BRIDGING_HEADER = MinecraftUI/Bridge.h;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+	};
+	rootObject = A10000000000000000000001;
+}

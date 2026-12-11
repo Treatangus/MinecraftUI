@@ -1,0 +1,6 @@
+/.ainqh/
+/target/
+/docs/
+/.vs/
+/ainqh.json
+/scripts/Invoke-Ainqh.ps1

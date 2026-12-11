@@ -1,0 +1,17 @@
+[package]
+name = "minecraftui-gallery-desktop"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "minecraftUI"
+path = "src/main.rs"
+
+[dependencies]
+minecraftui-core = { path = "../../../core/runtime" }
+minecraftui-gallery = { path = "../ui" }
+minecraftui-winit = { path = "../../../core/window/winit" }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", features = ["Win32_Globalization", "Win32_System_Registry", "Win32_UI_Controls_Dialogs"] }
