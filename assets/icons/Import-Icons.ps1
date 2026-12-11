@@ -21,6 +21,20 @@ function Read-Icon([string]$Source) {
     }
 }
 
+function Rotate-ChevronPath([string]$Path, [int]$CanvasWidth) {
+    # 左箭头由 2×2 色块组成，绕画布中心逆时针旋转 90°。
+    $pixel = 'M(?<x>\d+) (?<y>\d+)h2v2H\k<x>z'
+    if ($Path -cnotmatch "\A(?:$pixel)+\z") {
+        throw '左箭头路径已变更，无法生成下箭头。'
+    }
+    return [regex]::Replace($Path, $pixel, {
+        param($match)
+        $x = [int]$match.Groups['y'].Value
+        $y = $CanvasWidth - [int]$match.Groups['x'].Value - 2
+        "M$x ${y}h2v2H${x}z"
+    })
+}
+
 function Format-IconPath([System.Xml.XmlElement]$Shape, [bool]$Tintable, [string]$Source) {
     $path = $Shape.GetAttribute('d')
     if ($path -cnotmatch '^[Mm][0-9 .,+\-MmZzLlHhVvCcSsQqTtAaEe]+$') {
@@ -61,12 +75,9 @@ try {
         foreach ($file in Get-ChildItem -LiteralPath $directory -File -Filter '*.svg') {
             $sources.Add($file.BaseName, $file.FullName)
         }
-        # 同名时优先使用项目里保留的派生图标。
-        $derivedDirectory = Join-Path $PSScriptRoot "derived/$group"
-        if (Test-Path -LiteralPath $derivedDirectory -PathType Container) {
-            foreach ($file in Get-ChildItem -LiteralPath $derivedDirectory -File -Filter '*.svg') {
-                $sources[$file.BaseName] = $file.FullName
-            }
+        $deriveChevronDown = $group -eq 'normal' -and -not $sources.ContainsKey('chevron-down')
+        if ($deriveChevronDown) {
+            $sources.Add('chevron-down', $sources['chevron-left'])
         }
         $names = [string[]]@($sources.Keys)
         [Array]::Sort($names, [StringComparer]::Ordinal)
@@ -105,10 +116,17 @@ try {
                 if ($children.Count -eq 0 -or $svg.GetAttribute('shape-rendering') -cne 'crispEdges') {
                     throw "预期像素风格的 SVG 路径：$path"
                 }
+                $rotateChevron = $deriveChevronDown -and $name -ceq 'chevron-down'
+                if ($rotateChevron) {
+                    $rows.Add('    // 由左箭头旋转生成。')
+                }
                 $rows.Add("    IconEntry::vector(`"$name`", $size, &[")
                 foreach ($child in $children) {
                     if ($child.LocalName -cne 'path' -or $child.Attributes.Count -ne 2) {
                         throw "不支持的 SVG 子元素：$path"
+                    }
+                    if ($rotateChevron) {
+                        $child.SetAttribute('d', (Rotate-ChevronPath ($child.GetAttribute('d')) ([int]$width)))
                     }
                     $rows.Add((Format-IconPath $child ($group -eq 'normal') $path))
                 }

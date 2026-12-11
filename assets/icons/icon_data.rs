@@ -18,6 +18,7 @@ static NORMAL_ICONS: &[IconEntry] = &[
     IconEntry::vector("check-white", (16, 12), &[
         PathLayer::new("M14 0h2v2H14zM12 2h2v2H12zM10 4h2v2H10zM0 6h2v2H0zM8 6h2v2H8zM2 8h2v2H2zM6 8h2v2H6zM4 10h2v2H4z", None, 255),
     ]),
+    // 由左箭头旋转生成。
     IconEntry::vector("chevron-down", (24, 24), &[
         PathLayer::new("M5 8h2v2H5zM7 10h2v2H7zM9 12h2v2H9zM11 14h2v2H11zM13 12h2v2H13zM15 10h2v2H15zM17 8h2v2H17z", None, 255),
     ]),
