@@ -11,7 +11,7 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     icon: "edit",
     supports_disabling: true,
     render: text,
-    properties: &["text", "font_size", "color", "disabled"],
+    properties: &["text", "font_size", "color", "disabled", "wrap"],
     events: &[],
     dsl: r#"
 ui.minecraft_text("title")
@@ -28,6 +28,7 @@ fn text(ui: &mut Ui, preview: &Preview) {
         .disabled(preview.disabled());
     ui.minecraft_text("caption")
         .text(preview.text("banner"))
+        .wrap(true)
         .font_size(14.0)
         .color(0xffa5e78d)
         .disabled(preview.disabled());

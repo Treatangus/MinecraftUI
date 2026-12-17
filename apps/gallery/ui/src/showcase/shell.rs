@@ -1,7 +1,8 @@
 //! Gallery 的顶栏、侧边导航和响应式布局。
 
 use minecraftui::{
-    Binding, Layout, Locale, MinecraftAppbar, MinecraftAppbarButton, MinecraftAppbarIcon, Ui,
+    Binding, Layout, Length, Locale, MinecraftAppbar, MinecraftAppbarButton, MinecraftAppbarIcon,
+    Ui,
 };
 
 use crate::locales::messages;
@@ -22,16 +23,26 @@ fn shell(ui: &mut Ui, preview: &Preview) {
     let side_width = preview.sidebar_width(width);
     let body = preview.clone();
     let side = preview.clone();
-    let viewport = preview.viewport();
+    let insets = preview.toolbar_insets.get();
     let toolbar = toolbar(preview, width, compact);
-    // 所有屏幕都使用同一个停靠侧区，主区保留共用边框。
+    // 布局器先测量顶栏，再将剩余高度交给侧栏与主区。
     ui.minecraft_layout("shell")
-        .viewport_height(Binding::derive(move || viewport.get().1))
+        .size((Length::Fill, Length::Fill))
         .bind_scroll_offset(preview.scroll.clone())
-        .appbar("top", toolbar)
+        .top(move |ui| {
+            // 背景延伸到屏幕边缘，按钮保留原有高度与命中区域。
+            ui.component("toolbar", toolbar.clone())
+                .height(TOP_HEIGHT + insets.top)
+                .padding(insets);
+        })
         .content(move |ui| page::content(ui, &body))
         .start_width(side_width)
-        .start(move |ui| sidebar::navigation(ui, &side, compact));
+        .start(move |ui| {
+            let side = side.clone();
+            ui.scope("navigation", move |ui| {
+                sidebar::navigation(ui, &side, compact)
+            });
+        });
     ui.minecraft_pop_host("notifications", preview.pop.clone());
 }
 
@@ -42,19 +53,20 @@ fn toolbar(preview: &Preview, viewport_width: f32, compact: bool) -> MinecraftAp
     let language = preview.text("language");
     let language_width = MinecraftAppbarButton::new()
         .text(language.clone())
-        .measured_width(&preview.text_metrics)
+        .measured_width_at_scale(&preview.text_metrics, preview.font_scale.get())
         .max(66.0);
     let lock_text_width = ["disable_all", "enable_all"]
         .into_iter()
         .map(|key| {
             MinecraftAppbarButton::new()
                 .text(preview.text(key))
-                .measured_width(&preview.text_metrics)
+                .measured_width_at_scale(&preview.text_metrics, preview.font_scale.get())
         })
         .fold(0.0, f32::max);
     // 宽度和文案变化时重新分配右侧空间，旋转后可从图标恢复为完整标签。
-    let show_lock_text =
-        viewport_width >= TOP_ICON_WIDTH + TOP_TITLE_SPACE + lock_text_width + language_width;
+    let insets = preview.toolbar_insets.get();
+    let show_lock_text = viewport_width - insets.left - insets.right
+        >= TOP_ICON_WIDTH + TOP_TITLE_SPACE + lock_text_width + language_width;
     let lock_width = if show_lock_text {
         lock_text_width
     } else {
@@ -63,17 +75,6 @@ fn toolbar(preview: &Preview, viewport_width: f32, compact: bool) -> MinecraftAp
     let navigation = preview.clone();
     let lock = preview.locked.clone();
     let lock_label = disable_text(preview);
-    let lock_icon = Binding::derive({
-        let lock = lock.clone();
-        move || {
-            if lock.get() {
-                "locked"
-            } else {
-                "lock-unlocked"
-            }
-            .to_owned()
-        }
-    });
     let menu_label = if compact {
         preview.text("expand_navigation")
     } else {
@@ -84,13 +85,13 @@ fn toolbar(preview: &Preview, viewport_width: f32, compact: bool) -> MinecraftAp
         .height(TOP_HEIGHT)
         .leading_width(TOP_ICON_WIDTH)
         .leading(move || {
-            let state = navigation.compact.clone();
+            let state = navigation.clone();
             vec![
                 MinecraftAppbarIcon::new()
                     .icon("menu")
                     .tip(menu_label.clone())
                     .on_click(move || {
-                        state.set(Some(!compact));
+                        state.toggle_sidebar(viewport_width);
                     })
                     .into_node("navigation", Layout::default()),
             ]
@@ -100,9 +101,9 @@ fn toolbar(preview: &Preview, viewport_width: f32, compact: bool) -> MinecraftAp
             let selected = locale.clone();
             let mut actions = Vec::with_capacity(2);
             if can_disable {
-                let lock = lock.clone();
+                let toggle_lock = lock.clone();
                 let toggle = move || {
-                    lock.set(!lock.peek());
+                    toggle_lock.set(!toggle_lock.peek());
                 };
                 let layout = Layout {
                     width: Some(lock_width),
@@ -114,8 +115,15 @@ fn toolbar(preview: &Preview, viewport_width: f32, compact: bool) -> MinecraftAp
                         .on_click(toggle)
                         .into_node("disable_examples", layout)
                 } else {
+                    // 两个素材的锁身均宽 16，按各自原始画布绘制以保持锁身和锁孔对齐。
+                    let (icon, size) = if lock.get() {
+                        ("locked", 16.0)
+                    } else {
+                        ("lock-unlocked", 24.0)
+                    };
                     MinecraftAppbarIcon::new()
-                        .icon(lock_icon.clone())
+                        .icon(icon)
+                        .icon_size(size)
                         .tip(lock_label.clone())
                         .on_click(toggle)
                         .into_node("disable_examples", layout)

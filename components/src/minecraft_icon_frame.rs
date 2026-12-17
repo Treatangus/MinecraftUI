@@ -7,7 +7,10 @@ use minecraftui_core::{
 };
 
 use crate::{
-    MinecraftIconSet, MinecraftTheme, minecraft_icon::paint_named_icon_bounds, ore_ui::rect,
+    MinecraftIconSet, MinecraftTheme,
+    minecraft_icon::{fitted_bounds, paint_named_icon_bounds},
+    ore_ui::rect,
+    oreui_size::{DEFAULT_ICON_SIZE, valid_icon_size},
 };
 
 const DURATION_MS: u64 = 450;
@@ -16,6 +19,7 @@ const STANDALONE_KEY: &str = "icon";
 /// 绘制原有图标，在选中状态变化时播放一次白线动画。
 pub struct MinecraftIconFrame {
     icon: Binding<String>,
+    icon_size: f32,
     selected: Binding<bool>,
 }
 
@@ -23,6 +27,7 @@ impl MinecraftIconFrame {
     pub fn new(icon: impl Into<Binding<String>>) -> Self {
         Self {
             icon: icon.into(),
+            icon_size: DEFAULT_ICON_SIZE,
             selected: false.into(),
         }
     }
@@ -30,6 +35,12 @@ impl MinecraftIconFrame {
     /// 设置固定或响应式图标名，彩色资源使用 `mc-x-` 前缀。
     pub fn icon(mut self, icon: impl Into<Binding<String>>) -> Self {
         self.icon = icon.into();
+        self
+    }
+
+    /// 设置图标边长，轨迹沿缩放后的图标轮廓播放。
+    pub fn icon_size(mut self, size: f32) -> Self {
+        self.icon_size = valid_icon_size(size).unwrap_or(self.icon_size);
         self
     }
 
@@ -54,6 +65,7 @@ impl Component for MinecraftIconFrame {
             .map_or(0xffffffff, |theme| theme.text);
         let face = Element::new(IconFrameFace {
             name: self.icon.get(),
+            size: self.icon_size,
             color,
             trail: trail.clone(),
         });
@@ -67,13 +79,18 @@ impl Component for MinecraftIconFrame {
 
 struct IconFrameFace {
     name: String,
+    size: f32,
     color: u32,
     trail: Rc<RefCell<IconSelectionTrail>>,
 }
 
 impl ElementExt for IconFrameFace {
+    fn intrinsic_width(&self) -> Option<f32> {
+        Some(self.size)
+    }
+
     fn height(&self) -> f32 {
-        24.0
+        self.size
     }
 
     fn paint(
@@ -83,7 +100,12 @@ impl ElementExt for IconFrameFace {
         _: VisualState,
         out: &mut Vec<Command>,
     ) {
-        let slot = padding.unwrap_or_default().apply(bounds);
+        let slot = fitted_bounds(
+            padding.unwrap_or_default().apply(bounds),
+            self.size,
+            1.0,
+            1.0,
+        );
         paint_selection_icon(
             out,
             slot,

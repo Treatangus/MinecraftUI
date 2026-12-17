@@ -27,10 +27,12 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
         "bind_body_offset",
         "content",
         "action_height",
+        "stack_actions",
         "action_padding",
         "footer_divider",
         "footer_bevel",
         "actions",
+        "base",
     ],
     events: &["on_dismiss(FnMut())", "on_close(FnMut())"],
     dsl: r#"
@@ -43,6 +45,10 @@ ui.minecraft_dialog("edit", open, (700.0, 500.0))
     .footer_bevel(true)
     .content(|ui| { ui.minecraft_text_field("name"); })
     .actions(|dialog, ui| {
+        let cancel = dialog.clone();
+        ui.minecraft_button("cancel").text("Cancel").on_activate(move |_| {
+            cancel.close();
+        });
         ui.minecraft_button("done").text("Done").on_activate(move |_| {
             dialog.close();
         });
@@ -52,6 +58,7 @@ ui.minecraft_dialog("edit", open, (700.0, 500.0))
 
 fn dialog_demo(ui: &mut Ui, preview: &Preview) {
     open_demo(ui, preview, "show_modal", &preview.feedback.dialog);
+    open_demo(ui, preview, "dialog_audio", &preview.feedback.audio_dialog);
     let settings = preview.feedback.dialog_settings.clone();
     let open = preview.feedback.persistent_dialog.clone();
     ui.minecraft_button("settings")

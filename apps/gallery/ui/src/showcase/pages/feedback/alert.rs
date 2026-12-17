@@ -19,6 +19,7 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
         "elevation",
         "title_content",
         "content",
+        "font_size",
     ],
     events: &["on_close(FnMut())"],
     dsl: r#"

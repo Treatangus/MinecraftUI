@@ -1,5 +1,9 @@
 [package]
 name = "minecraftui-backend-android"
-version = "0.1.0"
+version.workspace = true
 edition = "2024"
 publish = false
+
+[target.'cfg(target_os = "android")'.dependencies]
+minecraftui-core = { path = "../../runtime" }
+minecraftui-skia = { path = "../../render/skia" }

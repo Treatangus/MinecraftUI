@@ -71,13 +71,14 @@ impl MinecraftHeader {
 }
 
 impl Component for MinecraftHeader {
-    fn render(&self, _: &mut ComponentContext<'_>) -> Element {
+    fn render(&self, cx: &mut ComponentContext<'_>) -> Element {
         let side = self.side_width.unwrap_or(SIDE_WIDTH);
         let height = BAR_HEIGHT - BAR_EDGE;
         let title = if let Some(content) = &self.title_content {
             content()
         } else if let Some(title) = &self.title {
-            let title = BarLabel::new(title.clone(), 30.0, height).centered();
+            let title =
+                BarLabel::new(title.clone(), cx.font_size(30.0).min(height), height).centered();
             vec![Node::component("label", Layout::default(), title)]
         } else {
             Vec::new()

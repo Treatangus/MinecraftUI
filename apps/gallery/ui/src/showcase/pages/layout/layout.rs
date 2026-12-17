@@ -1,8 +1,12 @@
-//! 布局的顶部、底部和停靠侧区示例。
+//! 桌面和移动端共用的设置页，停靠区与主内容分别滚动。
 
-use minecraftui::{Binding, MinecraftAppbar, Ui};
+use minecraftui::{
+    Binding, CrossAxisAlignment, MinecraftAppbar, MinecraftIconSet, MinecraftListItem,
+    MinecraftSidebar, MinecraftSidebarGroup, Signal, Ui,
+};
 
-use super::example_support::{demo_heading, demo_width, wrapped_label};
+use super::example_support::{demo_heading, demo_height, demo_width};
+use super::settings::volume_row;
 use crate::showcase::Preview;
 use crate::showcase::catalog::{ComponentPage, Group};
 
@@ -24,109 +28,156 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
         "start",
         "end",
         "content",
+        "bind_scroll_offset",
     ],
     events: &[],
     dsl: r#"
 ui.minecraft_layout("screen")
-    .viewport_height(540.0)
-    .appbar("top", MinecraftAppbar::new().title("Worlds"))
-    .bottom_height(32.0)
+    .size((Length::Fill, Length::Fill))
+    .appbar("top", MinecraftAppbar::new().title("Settings"))
+    .start_width(220.0)
+    .start(|ui| {
+        ui.minecraft_sidebar("nav")
+            .items(vec![MinecraftListItem::new("audio", "Audio")]);
+    })
     .bottom(|ui| { ui.minecraft_text("status").text("Ready"); })
-    .content(|ui| { ui.minecraft_text("screen_name").text("World list"); });
+    .content(|ui| { ui.minecraft_text("body").text("Volume"); });
 "#,
 };
 
+const SECTIONS: [(&str, &str, MinecraftIconSet); 5] = [
+    ("settings_general", "settings", MinecraftIconSet::Normal),
+    ("settings_audio", "sound-block", MinecraftIconSet::Color),
+    ("settings_account", "account", MinecraftIconSet::Color),
+    (
+        "settings_resources",
+        "resource-packs",
+        MinecraftIconSet::Color,
+    ),
+    ("settings_storage", "storage", MinecraftIconSet::Color),
+];
+
+const CHANNELS: [(&str, &str, u8); 4] = [
+    ("settings_master", "settings_master_desc", 50),
+    ("settings_music", "settings_music_desc", 30),
+    ("settings_effects", "settings_effects_desc", 100),
+    ("settings_ambient", "settings_ambient_desc", 100),
+];
+
 fn layout(ui: &mut Ui, preview: &Preview) {
-    demo_heading(ui, preview, "layout_basic_demo");
-    layout_preview(ui, preview, "basic", false);
     demo_heading(ui, preview, "layout_docked_demo");
-    layout_preview(ui, preview, "docked", true);
-}
-
-fn layout_preview(ui: &mut Ui, preview: &Preview, id: &str, docked: bool) {
-    const TOP: f32 = 40.0;
-    const BODY: f32 = 104.0;
-    const BOTTOM: f32 = 32.0;
-    let width = demo_width(preview);
-    let side_width = if docked && width >= 232.0 {
-        (width * 0.26).clamp(68.0, 116.0)
-    } else {
-        0.0
-    };
-    // 固定区域与主体共用总高度，窄屏把侧区标签移进正文。
-    let (main, bottom) = (preview.clone(), preview.clone());
-    let heading = preview.text("layout_region_title");
-    let mut sample = ui
-        .minecraft_layout(id)
-        .viewport_height(TOP + BODY + BOTTOM)
-        .bottom_height(BOTTOM)
-        .bottom(move |ui| layout_band(ui, bottom.text("layout_region_status"), BOTTOM))
+    audio_layout(ui, preview);
+    demo_heading(ui, preview, "layout_basic_demo");
+    let content = preview.clone();
+    let title = preview.text("layout_region_title");
+    let status = preview.text("layout_region_status");
+    let sample = ui
+        .minecraft_layout("bands")
+        .height(demo_height(preview) + 80.0)
+        .top(move |ui| band(ui, title.clone()))
+        .bottom(move |ui| band(ui, status.clone()))
         .content(move |ui| {
-            ui.minecraft_app("main_surface")
-                .height(BODY)
-                .background(0xff48494a)
-                .content({
-                    let main = main.clone();
-                    move |ui| {
-                        ui.column("body").padding(8.0).gap(4.0).content(|ui| {
-                            if docked && side_width == 0.0 {
-                                ui.minecraft_text("navigation")
-                                    .text(main.text("navigation"))
-                                    .font_size(12.0)
-                                    .height(20.0)
-                                    .color(0xffd0d1d4);
-                            }
-                            ui.minecraft_text("title")
-                                .text(main.text("layout_region_main"))
-                                .font_size(16.0)
-                                .height(22.0);
-                            ui.minecraft_text("details")
-                                .text(wrapped_label(
-                                    main.text("layout_region_details"),
-                                    width - side_width - 40.0,
-                                    13.0,
-                                ))
-                                .font_size(13.0)
-                                .color(0xffd0d1d4);
-                        });
-                    }
-                });
+            for (index, key) in super::super::navigation::list::BIOMES.iter().enumerate() {
+                ui.minecraft_setting_item(index.to_string())
+                    .title(content.text(key))
+                    .description(content.text("layout_region_details"));
+            }
         });
-    if docked {
-        sample = sample.appbar("bar", MinecraftAppbar::new().title(heading).height(TOP));
-    } else {
-        sample = sample
-            .top_height(TOP)
-            .top(move |ui| layout_band(ui, heading.clone(), TOP));
-    }
-    if side_width > 0.0 {
-        let label = preview.text("navigation");
-        sample.start_width(side_width).start(move |ui| {
-            ui.minecraft_app("side")
-                .height(BODY)
-                .background(0xff313233)
-                .content({
-                    let label = label.clone();
-                    move |ui| {
-                        ui.minecraft_text("heading")
-                            .text(label.clone())
-                            .padding(minecraftui::Insets::new(6.0, 4.0, 6.0, 4.0))
-                            .font_size(12.0);
-                    }
-                });
-        });
+    if demo_width(preview) >= 480.0 {
+        let left = preview.text("navigation");
+        let right = preview.text("layout_region_status");
+        sample
+            .start_width(114.0)
+            .end_width(114.0)
+            .start(move |ui| band(ui, left.clone()))
+            .end(move |ui| band(ui, right.clone()));
     }
 }
 
-fn layout_band(ui: &mut Ui, title: Binding<String>, height: f32) {
+fn band(ui: &mut Ui, text: Binding<String>) {
     ui.minecraft_app("band")
-        .height(height)
         .background(0xff313233)
+        .padding(10.0)
         .content(move |ui| {
             ui.minecraft_text("label")
-                .height(height)
-                .padding(minecraftui::Insets::new(8.0, 0.0, 8.0, 0.0))
                 .font_size(14.0)
-                .text(title.clone());
+                .text(text.clone())
+                .wrap(true);
         });
+}
+
+fn audio_layout(ui: &mut Ui, preview: &Preview) {
+    let width = demo_width(preview);
+    let compact = width < 460.0;
+    let selected = Signal::new("settings_audio".to_owned());
+    let offset = Signal::new(0.0);
+    let values = CHANNELS.map(|(_, _, default)| Signal::new(default));
+    let body = preview.clone();
+    let page = selected.clone();
+    let screen = ui
+        .minecraft_layout("settings")
+        .height(demo_height(preview) + 100.0)
+        .appbar(
+            "bar",
+            MinecraftAppbar::new()
+                .title(preview.text("settings_title"))
+                .height(46.0),
+        )
+        .bind_scroll_offset(offset.clone())
+        .content(move |ui| {
+            let (page, body, values) = (page.clone(), body.clone(), values.clone());
+            ui.scope("current", move |ui| {
+                let key = page.get();
+                if key == "settings_audio" {
+                    let (section, levels) = (body.clone(), values.clone());
+                    ui.minecraft_section("audio")
+                        .title(body.text("settings_audio"))
+                        .description(body.text("settings_audio_description"))
+                        .content(move |ui| {
+                            for ((title, hint, _), level) in CHANNELS.iter().zip(&levels) {
+                                volume_row(ui, &section, title, hint, level.clone());
+                            }
+                        });
+                } else if let Some(&(id, icon, set)) = SECTIONS.iter().find(|entry| entry.0 == key)
+                {
+                    let label = body.text(id);
+                    ui.row("selection")
+                        .padding(12.0)
+                        .gap(12.0)
+                        .align(CrossAxisAlignment::Center)
+                        .content(|ui| {
+                            ui.minecraft_icon("icon", set, icon).size((28.0, 28.0));
+                            ui.minecraft_text("label").text(label).wrap(true);
+                        });
+                }
+            });
+        });
+    if width >= 260.0 {
+        let side = preview.clone();
+        let side_width = if compact {
+            MinecraftSidebar::COMPACT_WIDTH
+        } else {
+            (width * 0.33).min(240.0)
+        };
+        screen.start_width(side_width).start(move |ui| {
+            let items = SECTIONS
+                .iter()
+                .map(|&(id, name, set)| MinecraftListItem::new(id, side.text(id)).icon(set, name))
+                .collect();
+            let reset = offset.clone();
+            ui.minecraft_sidebar("navigation")
+                .groups(vec![MinecraftSidebarGroup::new(
+                    "settings",
+                    side.text("settings_general"),
+                    items,
+                )])
+                .compact(compact)
+                .compact_labels(true)
+                .icon_selection_trail(true)
+                .bind_selection(selected.clone())
+                .on_change(move |_| {
+                    reset.set(0.0);
+                });
+        });
+    }
 }

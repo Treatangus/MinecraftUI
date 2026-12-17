@@ -4,12 +4,12 @@ use std::{cell::RefCell, rc::Rc};
 
 use minecraftui_core::{
     Binding, Bounds, Command, Component, ComponentContext, Element, ElementExt, Insets, Layout,
-    Node, Signal, VisualState,
+    Node, Signal, TextMetrics, VisualState,
 };
 
 use crate::{
     minecraft_button::{MinecraftButton, MinecraftButtonStyle},
-    minecraft_dialog::MinecraftDialog,
+    minecraft_dialog::{DEFAULT_WIDTH, MinecraftDialog, dialog_extent},
     ore_ui::rect,
     oreui_colors::{BACKGROUND, SURFACE_LIGHT},
 };
@@ -30,7 +30,7 @@ pub struct MinecraftConfirm {
     cancel_text: Option<Binding<String>>,
     danger: Binding<bool>,
     show_close: Binding<bool>,
-    stack_actions: Binding<bool>,
+    stack_actions: Option<Binding<bool>>,
     width: Option<f32>,
     height: Option<f32>,
     elevation: u8,
@@ -52,7 +52,7 @@ impl MinecraftConfirm {
             cancel_text: None,
             danger: false.into(),
             show_close: false.into(),
-            stack_actions: false.into(),
+            stack_actions: None,
             width: None,
             height: None,
             elevation: 0,
@@ -94,21 +94,25 @@ impl MinecraftConfirm {
         self
     }
 
-    /// 在空间较窄时把取消和确认按钮纵向排列。
+    /// 强制纵排或横排。未指定时根据两段按钮文案的实际宽度自动排列。
     pub fn stack_actions(mut self, stack: impl Into<Binding<bool>>) -> Self {
-        self.stack_actions = stack.into();
+        self.stack_actions = Some(stack.into());
         self
     }
 
     /// 设置窗口首选宽度，单位为逻辑像素。
     pub fn width(mut self, width: f32) -> Self {
-        self.width = Some(width);
+        if width.is_finite() && width > 0.0 {
+            self.width = Some(width);
+        }
         self
     }
 
     /// 设置窗口首选高度，单位为逻辑像素。
     pub fn height(mut self, height: f32) -> Self {
-        self.height = Some(height);
+        if height.is_finite() && height > 0.0 {
+            self.height = Some(height);
+        }
         self
     }
 
@@ -153,12 +157,36 @@ impl Component for MinecraftConfirm {
     fn render(&self, cx: &mut ComponentContext<'_>) -> Element {
         let cancel = self.on_cancel.clone();
         let close = self.on_close.clone();
+        let cancel_text = caption(self.cancel_text.clone(), "Cancel");
+        let confirm_text = caption(self.confirm_text.clone(), "Confirm");
+        let font_size = cx.font_size(17.0);
+        let stacked = self.stack_actions.as_ref().map_or_else(
+            || {
+                let metrics = cx.inherited::<TextMetrics>();
+                let width =
+                    dialog_extent(self.width.unwrap_or(DEFAULT_WIDTH), self.viewport.get().0);
+                let available = (width - 2.0 * (ACTION_BORDER + ACTION_INSET) - ACTION_GAP) * 0.5;
+                [cancel_text.get(), confirm_text.get()].iter().any(|label| {
+                    let measured = TextMetrics::measure_with(
+                        metrics.as_deref(),
+                        label,
+                        font_size,
+                        f32::INFINITY,
+                    );
+                    measured.width().ceil() + 24.0 > available || available < 96.0
+                })
+            },
+            Binding::get,
+        );
+        let button_height = ACTION_HEIGHT.max(font_size + 20.0);
+        let footer_height = action_height(stacked, button_height);
         let actions = ConfirmActions {
             open: self.open.clone(),
-            cancel_text: caption(self.cancel_text.clone(), "Cancel"),
-            confirm_text: caption(self.confirm_text.clone(), "Confirm"),
+            cancel_text,
+            confirm_text,
             danger: self.danger.clone(),
-            stacked: self.stack_actions.clone(),
+            stacked,
+            button_height,
             cancel: cancel.clone(),
             confirm: self.on_confirm.clone(),
         };
@@ -168,12 +196,12 @@ impl Component for MinecraftConfirm {
             .show_close(self.show_close.clone())
             .close_on_overlay(false)
             .close_on_escape(true)
-            .action_height(action_height(self.stack_actions.get()))
+            .action_height(footer_height)
             .action_padding(0.0.into())
             .actions(move |_| {
                 vec![Node::component(
                     "confirm_actions",
-                    Layout::default(),
+                    Layout::default().with_height(footer_height),
                     actions.clone(),
                 )]
             })
@@ -183,7 +211,13 @@ impl Component for MinecraftConfirm {
             dialog = dialog.width(width);
         }
         if let Some(height) = self.height {
-            dialog = dialog.height(height);
+            // 为自适应新增的按钮行保留空间，尽量保住正文原有可视高度。
+            let extra = if self.stack_actions.is_none() {
+                footer_height - action_height(false, ACTION_HEIGHT)
+            } else {
+                0.0
+            };
+            dialog = dialog.height(height + extra);
         }
         if let Some(base) = &self.base {
             let base = base.clone();
@@ -197,13 +231,13 @@ impl Component for MinecraftConfirm {
     }
 }
 
-fn action_height(stacked: bool) -> f32 {
+fn action_height(stacked: bool, button_height: f32) -> f32 {
     let extra_row = if stacked {
-        ACTION_HEIGHT + ACTION_GAP
+        button_height + ACTION_GAP
     } else {
         0.0
     };
-    ACTION_INSET * 2.0 + ACTION_BORDER + ACTION_HEIGHT + extra_row
+    ACTION_INSET * 2.0 + ACTION_BORDER + button_height + extra_row
 }
 
 fn caption(text: Option<Binding<String>>, fallback: &'static str) -> Binding<String> {
@@ -232,7 +266,8 @@ struct ConfirmActions {
     cancel_text: Binding<String>,
     confirm_text: Binding<String>,
     danger: Binding<bool>,
-    stacked: Binding<bool>,
+    stacked: bool,
+    button_height: f32,
     cancel: Option<Callback>,
     confirm: Option<Callback>,
 }
@@ -268,7 +303,7 @@ impl Component for ConfirmActions {
             ..Layout::default()
         };
         // 方向变化时结构仍使用同一 ID，保留操作按钮的焦点。
-        let body = if self.stacked.get() {
+        let body = if self.stacked {
             Node::column("buttons", layout, ACTION_GAP, children)
         } else {
             Node::row("buttons", layout, ACTION_GAP, children)
@@ -297,7 +332,7 @@ impl ConfirmActions {
         Node::component(
             id,
             Layout {
-                height: Some(ACTION_HEIGHT),
+                height: Some(self.button_height),
                 ..Layout::default()
             },
             button,

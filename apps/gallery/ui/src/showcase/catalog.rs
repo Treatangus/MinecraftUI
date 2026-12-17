@@ -126,6 +126,8 @@ pub(super) const PAGES: &[ComponentPage] = &[
     navigation::stepper::PAGE,
     layout::app::PAGE,
     layout::layout::PAGE,
+    layout::settings::SECTION,
+    layout::settings::ITEM,
     layout::main::PAGE,
     layout::container::PAGE,
     layout::row::PAGE,

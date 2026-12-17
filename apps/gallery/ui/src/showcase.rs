@@ -7,12 +7,13 @@ mod page;
 mod pages;
 mod shell;
 mod sidebar;
+mod sidebar_settings;
 
 use std::{cell::Cell, rc::Rc};
 
 use minecraftui::{
-    Binding, Locale, MinecraftFilePicker, MinecraftPopQueue, MinecraftSidebar, Scene, Signal,
-    TextMetrics, Ui,
+    Binding, Insets, Locale, MinecraftFilePicker, MinecraftPopQueue, MinecraftSidebar, Scene,
+    Signal, TextMetrics, Ui,
 };
 
 use crate::{
@@ -20,10 +21,14 @@ use crate::{
     locales::{label, shared_catalog},
 };
 use layers::Feedback;
+use sidebar_settings::SidebarAppearance;
 
 const SIDEBAR_WIDTH: f32 = 246.0;
 const SIDEBAR_COMPACT_WIDTH: f32 = MinecraftSidebar::COMPACT_WIDTH;
-const WIDE: f32 = 760.0;
+const WIDE: f32 = 600.0;
+const MIN_LABELLED_NAV: f32 = 172.0;
+const MAIN_INSETS: f32 = minecraftui::MinecraftScrollView::SCROLLBAR_GUTTER + 24.0;
+const MIN_CONTENT: f32 = 224.0;
 const TOP_HEIGHT: f32 = 52.0;
 const OVERVIEW: &str = "component_overview";
 
@@ -36,6 +41,7 @@ struct LanguagePreference {
 #[derive(Clone)]
 pub(super) struct Preview {
     pub locale: Signal<Locale>,
+    pub font_scale: Signal<f32>,
     text_metrics: Rc<TextMetrics>,
     language_preference: Rc<Cell<LanguagePreference>>,
     pub enabled: Signal<bool>,
@@ -44,9 +50,12 @@ pub(super) struct Preview {
     pub picker: MinecraftFilePicker,
     feedback: Feedback,
     viewport_size: Signal<(f32, f32)>,
+    toolbar_insets: Signal<Insets>,
     locked: Signal<bool>,
     page: Signal<String>,
     compact: Signal<Option<bool>>,
+    navigation_only: Signal<bool>,
+    sidebar_appearance: SidebarAppearance,
     sidebar_scroll: Signal<f32>,
     scroll: Signal<f32>,
     pop: MinecraftPopQueue,
@@ -56,6 +65,7 @@ impl Preview {
     pub fn new() -> Self {
         Self {
             locale: Signal::new(Locale::En),
+            font_scale: Signal::new(1.0),
             text_metrics: minecraftui_skia::text_metrics(),
             language_preference: Rc::default(),
             enabled: Signal::new(true),
@@ -64,17 +74,24 @@ impl Preview {
             picker: MinecraftFilePicker::default(),
             feedback: Feedback::new(),
             viewport_size: Signal::new((0.0, 0.0)),
+            toolbar_insets: Signal::new(Insets::default()),
             locked: Signal::new(false),
             page: Signal::new(OVERVIEW.into()),
             compact: Signal::new(None),
+            navigation_only: Signal::new(false),
+            sidebar_appearance: SidebarAppearance::default(),
             sidebar_scroll: Signal::new(0.0),
             scroll: Signal::new(0.0),
             pop: MinecraftPopQueue::default(),
         }
     }
 
-    pub fn resize(&self, width: f32, height: f32) {
+    pub fn resize(&self, width: f32, height: f32, toolbar_insets: Insets) {
+        if width != self.viewport_size.peek().0 {
+            self.navigation_only.set(false);
+        }
         self.viewport_size.set((width, height));
+        self.toolbar_insets.set(toolbar_insets);
     }
 
     pub fn mask_visible(&self) -> bool {
@@ -83,6 +100,10 @@ impl Preview {
 
     pub fn close_mask(&self) {
         self.feedback.mask.set(false);
+    }
+
+    pub fn close_navigation(&self) -> bool {
+        self.navigation_only.set(false)
     }
 
     fn viewport(&self) -> Binding<(f32, f32)> {
@@ -114,6 +135,7 @@ impl Preview {
     }
 
     fn navigate(&self, id: &str) {
+        self.navigation_only.set(false);
         self.page.set(id.to_owned());
         self.scroll.set(0.0);
     }
@@ -129,6 +151,7 @@ impl Preview {
             page: self.page.peek(),
             language: language.to_owned(),
             compact_sidebar: self.compact.peek(),
+            sidebar_appearance: self.sidebar_appearance.snapshot(),
             sidebar_scroll: self.sidebar_scroll.peek(),
             content_scroll: self.scroll.peek(),
             examples_disabled: self.locked.peek(),
@@ -142,12 +165,13 @@ impl Preview {
             "MinecraftTcode" => "MinecraftFormattedText",
             page => page,
         };
-        let valid_page =
-            matches!(page, OVERVIEW | page::ICON_OVERVIEW) || catalog::find(page).is_some();
+        let valid_page = matches!(page, OVERVIEW | page::ICON_OVERVIEW | sidebar_settings::ID)
+            || catalog::find(page).is_some();
         self.select_language(
             (!state.language.is_empty()).then(|| Locale::from_tag(&state.language)),
         );
         self.compact.set(state.compact_sidebar);
+        self.sidebar_appearance.restore(&state.sidebar_appearance);
         self.locked.set(state.examples_disabled);
         self.sidebar_scroll
             .set(valid_scroll_offset(state.sidebar_scroll));
@@ -160,22 +184,47 @@ impl Preview {
         }
     }
 
-    fn sidebar_compact(&self, viewport_width: f32) -> bool {
-        self.compact.get().unwrap_or(viewport_width < WIDE)
+    fn can_show_both(&self, width: f32) -> bool {
+        width >= MIN_LABELLED_NAV + MAIN_INSETS + MIN_CONTENT * self.font_scale.get().max(1.0)
+    }
+
+    fn toggle_sidebar(&self, width: f32) {
+        if self.can_show_both(width) {
+            self.compact.set(Some(!self.sidebar_compact(width)));
+        } else {
+            // 竖屏临时展开导航区，选项激活后恢复紧凑图文栏。
+            self.navigation_only.set(!self.navigation_only.peek());
+        }
+    }
+
+    fn sidebar_compact(&self, width: f32) -> bool {
+        if self.navigation_only.get() {
+            return false;
+        }
+        !self.can_show_both(width) || self.compact.get().unwrap_or(width < WIDE)
     }
 
     fn sidebar_width(&self, viewport_width: f32) -> f32 {
-        if self.sidebar_compact(viewport_width) {
+        if self.navigation_only.get() {
+            viewport_width
+        } else if self.sidebar_compact(viewport_width) {
             SIDEBAR_COMPACT_WIDTH.min(viewport_width)
         } else {
-            SIDEBAR_WIDTH.min(viewport_width * 0.46)
+            let preferred = (viewport_width * 0.33).clamp(MIN_LABELLED_NAV, SIDEBAR_WIDTH);
+            preferred
+                .min(viewport_width - MAIN_INSETS - MIN_CONTENT * self.font_scale.get().max(1.0))
         }
     }
 
     fn example_width(&self) -> f32 {
         let (width, _) = self.viewport_size.get();
-        // 从主视口扣除滚动条、边框和正文两侧边距。
-        (width - self.sidebar_width(width) - 52.0).max(1.0)
+        // 主视口只有滚动条槽和正文两侧边距。
+        let side_width = if self.navigation_only.get() {
+            SIDEBAR_COMPACT_WIDTH
+        } else {
+            self.sidebar_width(width)
+        };
+        (width - side_width - MAIN_INSETS).clamp(1.0, 1120.0)
     }
 
     fn disabled(&self) -> Binding<bool> {

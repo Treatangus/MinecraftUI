@@ -1,8 +1,8 @@
 //! 三种侧边栏选中样式及其图标动画。
 
 use minecraftui::{
-    MinecraftIconSet, MinecraftListItem, MinecraftListSelectionStyle, MinecraftSidebar,
-    MinecraftSidebarGroup, Signal, Ui,
+    Binding, MinecraftIconSet, MinecraftListItem, MinecraftListSelectionStyle, MinecraftListStyle,
+    MinecraftSidebar, MinecraftSidebarGroup, Signal, Ui,
 };
 
 use crate::showcase::Preview;
@@ -17,8 +17,11 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     properties: &[
         "items",
         "groups",
+        "style",
         "compact",
+        "compact_labels",
         "selection_style",
+        "icon_size",
         "icon_selection_trail",
         "disabled",
         "bind_selection",
@@ -29,7 +32,10 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     dsl: r#"
 let selected = Signal::new("home".to_owned());
 ui.minecraft_sidebar("navigation")
-    .width(220.0)
+    .width(MinecraftSidebar::COMPACT_WIDTH)
+    .compact(true)
+    .compact_labels(true)
+    .icon_size(28.0)
     .icon_selection_trail(true)
     .items(vec![
         MinecraftListItem::new("home", "Home")
@@ -40,8 +46,9 @@ ui.minecraft_sidebar("navigation")
         vec![MinecraftListItem::new("icons", "Icons")
             .icon(MinecraftIconSet::Color, "mc-x-ui-menu-server-tab")],
     )])
-    .selection_style(MinecraftListSelectionStyle::LeadingAccent)
-    .viewport_height(300.0)
+    .style(MinecraftListStyle::Flat)
+    .selection_style(MinecraftListSelectionStyle::Fill)
+    .height(360.0)
     .bind_selection(selected)
     .on_change(|event| { /* Navigate to event.value */ });
 "#,
@@ -56,20 +63,89 @@ fn render(ui: &mut Ui, preview: &Preview) {
     let selected = Signal::new("all_ui".to_owned());
     // 各动画示例独立选中，切换紧凑模式时保留当前值。
     let animated_selections = styles.map(|_| Signal::new("worlds".to_owned()));
-    let compact = Signal::new(false);
+    let compact = Signal::new(true);
+    let labels = Signal::new(true);
+    let raised = Signal::new(false);
     ui.minecraft_switch("toggle")
         .text(preview.text("sidebar_compact_mode"))
         .bind_checked(compact.clone());
+    ui.minecraft_switch("labels")
+        .text(preview.text("sidebar_compact_labels"))
+        .bind_checked(labels.clone())
+        .disabled(Binding::derive({
+            let compact = compact.clone();
+            move || !compact.get()
+        }));
+    ui.minecraft_switch("surface")
+        .text(preview.text("sidebar_raised"))
+        .bind_checked(raised.clone());
 
     let content = preview.clone();
+    let current = Signal::new("settings_audio".to_owned());
+    let offset = Signal::new(0.0);
+    let labels = Binding::derive(move || labels.get());
     ui.scope("variants", move |ui| {
         let compact = compact.get();
+        let surface = if raised.get() {
+            MinecraftListStyle::Raised
+        } else {
+            MinecraftListStyle::Flat
+        };
         let width = if compact {
             MinecraftSidebar::COMPACT_WIDTH
         } else {
             228.0
         };
         ui.column("examples").gap(10.0).content(|ui| {
+            let group = |id: &'static str, entries: &[(&'static str, &str)]| {
+                MinecraftSidebarGroup::new(
+                    id,
+                    content.text(id),
+                    entries
+                        .iter()
+                        .map(|&(name, icon)| {
+                            MinecraftListItem::new(name, content.text(name))
+                                .icon(MinecraftIconSet::Color, icon)
+                        })
+                        .collect(),
+                )
+            };
+            ui.minecraft_sidebar("settings")
+                .width(width)
+                .icon_size(28.0)
+                .height(
+                    crate::showcase::pages::layout::example_support::demo_height(&content) + 80.0,
+                )
+                .style(surface)
+                .compact(compact)
+                .compact_labels(labels.clone())
+                .icon_selection_trail(true)
+                .groups(vec![
+                    group(
+                        "settings_general",
+                        &[
+                            ("settings_audio", "sound-block"),
+                            ("settings_account", "account"),
+                        ],
+                    ),
+                    group(
+                        "settings_resources",
+                        &[
+                            ("settings_resources", "resource-packs"),
+                            ("settings_storage", "storage"),
+                        ],
+                    ),
+                    group(
+                        "navigation",
+                        &[
+                            ("sidebar_worlds", "ui-menu-worlds-tab"),
+                            ("sidebar_servers", "ui-menu-server-tab"),
+                        ],
+                    ),
+                ])
+                .bind_scroll_offset(offset.clone())
+                .bind_selection(current.clone())
+                .disabled(content.disabled());
             ui.minecraft_text("label_static")
                 .font_size(18.0)
                 .text(content.text("sidebar_icon_static"));
@@ -85,12 +161,14 @@ fn render(ui: &mut Ui, preview: &Preview) {
                     .text(content.text(key));
                 ui.minecraft_sidebar(key)
                     .width(width)
+                    .style(surface)
                     .groups(vec![MinecraftSidebarGroup::new(
                         "navigation",
                         content.text("navigation"),
                         static_items.clone().into(),
                     )])
                     .compact(compact)
+                    .compact_labels(labels.clone())
                     .selection_style(style)
                     .bind_selection(selected.clone())
                     .disabled(content.disabled());
@@ -109,8 +187,10 @@ fn render(ui: &mut Ui, preview: &Preview) {
                     .text(content.text(key));
                 ui.minecraft_sidebar(format!("{key}_trail"))
                     .width(width)
+                    .style(surface)
                     .items(animated_items.clone().into())
                     .compact(compact)
+                    .compact_labels(labels.clone())
                     .selection_style(style)
                     .icon_selection_trail(true)
                     .bind_selection(selection.clone())

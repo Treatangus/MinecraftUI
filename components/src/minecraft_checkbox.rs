@@ -8,10 +8,8 @@ use minecraftui_core::{
     SemanticRole, Signal, Sound, ValueChange, VisualState,
 };
 
-use crate::ore_ui::{
-    DISABLED_TEXT, TEXT, label, paint_selection_indicator, rect, selection_content,
-};
-use crate::oreui_colors::PRIMARY;
+use crate::ore_ui::{DISABLED_TEXT, label, paint_selection_indicator, rect, selection_content};
+use crate::oreui_theme::{MinecraftTheme, ORE_COLORS};
 
 type ChangeHandler = Rc<RefCell<dyn FnMut(ValueChange<bool>)>>;
 
@@ -22,8 +20,9 @@ pub struct MinecraftCheckbox {
     indeterminate: Binding<bool>,
     text: Binding<String>,
     font_size: f32,
-    color: u32,
+    color: Option<u32>,
     checked: Option<Signal<bool>>,
+    indicator: Option<bool>,
     on_change: Option<ChangeHandler>,
 }
 
@@ -36,9 +35,19 @@ impl MinecraftCheckbox {
             indeterminate: false.into(),
             text: text.into(),
             font_size: 17.0,
-            color: PRIMARY,
+            color: None,
             checked: None,
+            indicator: None,
             on_change: None,
+        }
+    }
+
+    /// 组合控件负责订阅和激活，指示器只显示本次渲染的状态。
+    pub(crate) fn indicator(checked: bool, disabled: bool) -> Self {
+        Self {
+            indicator: Some(checked),
+            disabled: disabled.into(),
+            ..Self::with_text("")
         }
     }
 
@@ -76,7 +85,7 @@ impl MinecraftCheckbox {
 
     /// 设置选中和混合时的底色，格式为 ARGB。
     pub fn color(mut self, color: u32) -> Self {
-        self.color = color;
+        self.color = Some(color);
         self
     }
 
@@ -91,54 +100,72 @@ impl MinecraftCheckbox {
         self.on_change = Some(Rc::new(RefCell::new(callback)));
         self
     }
+
+    fn face(&self, cx: &ComponentContext<'_>, checked: Binding<bool>) -> Element {
+        Element::new(CheckboxElement {
+            theme: cx.inherited::<MinecraftTheme>(),
+            text: self.text.clone(),
+            disabled: self.disabled.clone(),
+            indeterminate: self.indeterminate.clone(),
+            checked,
+            font_size: cx.font_size(self.font_size),
+            color: self.color,
+        })
+    }
 }
 
 impl Component for MinecraftCheckbox {
     fn render(&self, cx: &mut ComponentContext<'_>) -> Element {
+        if let Some(checked) = self.indicator {
+            return self.face(cx, checked.into());
+        }
         let checked = self
             .checked
             .clone()
             .unwrap_or_else(|| cx.state(|| Signal::new(false)).clone());
-        let marker = CheckboxElement {
-            text: self.text.clone(),
-            disabled: self.disabled.clone(),
-            indeterminate: self.indeterminate.clone(),
-            checked: checked.clone(),
-            font_size: self.font_size,
-            color: self.color,
-        };
         let readonly = self.readonly.clone();
         let on_change = self.on_change.clone();
-        Element::new(marker).with_activation(Activation::new(
-            SemanticRole::Checkbox,
-            self.disabled.clone(),
-            move |source| {
-                if readonly.get() {
-                    return None;
-                }
-                let old_value = checked.get();
-                let new_value = !old_value;
-                checked.set(new_value);
-                if let Some(callback) = &on_change {
-                    callback.borrow_mut()(ValueChange {
-                        old_value,
-                        new_value,
-                        source,
-                    });
-                }
-                Some(Sound::Click)
-            },
-        ))
+        let mixed = self.indeterminate.clone();
+        let selected = Binding::from_reader({
+            let checked = checked.clone();
+            move || checked.get()
+        });
+        self.face(cx, selected.clone())
+            .with_activation(Activation::new(
+                SemanticRole::Checkbox,
+                self.disabled.clone(),
+                move |source| {
+                    if readonly.get() {
+                        return None;
+                    }
+                    let old_value = checked.get();
+                    let new_value = !old_value;
+                    checked.set(new_value);
+                    if let Some(callback) = &on_change {
+                        callback.borrow_mut()(ValueChange {
+                            old_value,
+                            new_value,
+                            source,
+                        });
+                    }
+                    Some(Sound::Click)
+                },
+            ))
+            .with_accessibility_label(self.text.clone())
+            .with_accessibility_checked(Binding::from_reader(move || {
+                (!mixed.get()).then(|| selected.get())
+            }))
     }
 }
 
 struct CheckboxElement {
+    theme: Option<Rc<MinecraftTheme>>,
     text: Binding<String>,
     disabled: Binding<bool>,
     indeterminate: Binding<bool>,
-    checked: Signal<bool>,
+    checked: Binding<bool>,
     font_size: f32,
-    color: u32,
+    color: Option<u32>,
 }
 
 impl ElementExt for CheckboxElement {
@@ -159,15 +186,21 @@ impl ElementExt for CheckboxElement {
         let disabled = self.disabled.get();
         let mixed = self.indeterminate.get();
         let marked = mixed || self.checked.get();
+        let theme = self.theme.as_deref().unwrap_or(&ORE_COLORS);
         paint_selection_indicator(
             out,
             indicator,
             disabled,
-            marked.then_some(self.color),
+            marked.then_some(self.color.unwrap_or(theme.primary)),
             state,
+            theme,
         );
         if marked {
-            let color = if disabled { DISABLED_TEXT } else { 0xffffffff };
+            let color = if disabled {
+                DISABLED_TEXT
+            } else {
+                theme.on_primary
+            };
             let scale = indicator.width / 24.0;
             let x = indicator.x + indicator.width * 0.5;
             let y = indicator.y + indicator.height * 0.5;
@@ -207,37 +240,8 @@ impl ElementExt for CheckboxElement {
             &self.text.get(),
             text,
             self.font_size,
-            if disabled { DISABLED_TEXT } else { TEXT },
+            if disabled { DISABLED_TEXT } else { theme.text },
             false,
-        );
-    }
-}
-
-/// 在下拉列表中用矩形栅格绘制选中标记。
-pub(crate) fn paint_checkmark(out: &mut Vec<Command>, bounds: Bounds, color: u32) {
-    let pixel = 2.0_f32.min(bounds.width / 10.0).min(bounds.height / 8.0);
-    let x = bounds.x + (bounds.width - pixel * 8.0) * 0.5;
-    let y = bounds.y + (bounds.height - pixel * 6.0) * 0.5;
-    for (column, (top, length)) in [
-        (3, 2),
-        (4, 2),
-        (4, 2),
-        (3, 3),
-        (2, 3),
-        (1, 3),
-        (0, 3),
-        (0, 2),
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        rect(
-            out,
-            x + column as f32 * pixel,
-            y + top as f32 * pixel,
-            pixel,
-            length as f32 * pixel,
-            color,
         );
     }
 }

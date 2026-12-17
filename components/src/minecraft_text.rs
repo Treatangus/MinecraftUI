@@ -2,7 +2,7 @@
 
 use minecraftui_core::{
     Binding, Bounds, Command, Component, ComponentContext, Control, Element, Insets, Label,
-    VisualState,
+    TextMetrics, VisualState,
 };
 
 use crate::{ore_ui::TEXT, oreui_theme::MinecraftTheme};
@@ -14,6 +14,7 @@ pub struct MinecraftText {
     size: f32,
     color: Option<u32>,
     disabled: Binding<bool>,
+    wrap: bool,
 }
 
 impl MinecraftText {
@@ -23,6 +24,7 @@ impl MinecraftText {
             size: 17.0,
             color: None,
             disabled: false.into(),
+            wrap: false,
         }
     }
 
@@ -43,6 +45,12 @@ impl MinecraftText {
         self
     }
 
+    /// 使用父布局分配的宽度自动断行，高度随内容增加。
+    pub fn wrap(mut self, enabled: bool) -> Self {
+        self.wrap = enabled;
+        self
+    }
+
     pub fn disabled(mut self, disabled: impl Into<Binding<bool>>) -> Self {
         self.disabled = disabled.into();
         self
@@ -56,12 +64,14 @@ impl Component for MinecraftText {
             cx.inherited::<MinecraftTheme>()
                 .map_or(TEXT, |theme| theme.text)
         });
-        Label::new(
+        let label = Label::new(
             self.value.clone(),
-            self.size,
+            cx.font_size(self.size),
             Binding::derive(move || if disabled.get() { DISABLED_TEXT } else { color }),
         )
-        .into()
+        .with_metrics(cx.inherited::<TextMetrics>())
+        .wrap(self.wrap);
+        Element::from(label).with_accessibility_label(self.value.clone())
     }
 }
 

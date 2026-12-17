@@ -14,6 +14,7 @@ use crate::{
     },
     minecraft_text_field::MinecraftTextField,
     ore_ui::Elevation,
+    oreui_size::{DEFAULT_ICON_SIZE, valid_icon_size},
 };
 
 type SearchHandler = Rc<RefCell<dyn FnMut(String)>>;
@@ -21,6 +22,7 @@ type SearchHandler = Rc<RefCell<dyn FnMut(String)>>;
 /// 选中值和临时搜索各自维护，取消搜索时还原已选标题。
 pub struct MinecraftAutocomplete {
     value: Signal<Option<String>>,
+    icon_size: f32,
     options: Binding<Vec<MinecraftSelectOption>>,
     placeholder: Option<Binding<String>>,
     empty: Option<Binding<String>>,
@@ -36,6 +38,7 @@ impl MinecraftAutocomplete {
     pub fn new(value: Signal<Option<String>>) -> Self {
         Self {
             value,
+            icon_size: DEFAULT_ICON_SIZE,
             options: Vec::new().into(),
             placeholder: None,
             empty: None,
@@ -50,6 +53,12 @@ impl MinecraftAutocomplete {
 
     pub fn options(mut self, options: impl Into<Binding<Vec<MinecraftSelectOption>>>) -> Self {
         self.options = options.into();
+        self
+    }
+
+    /// 设置搜索建议中左侧图标的默认边长。
+    pub fn icon_size(mut self, size: f32) -> Self {
+        self.icon_size = valid_icon_size(size).unwrap_or(self.icon_size);
         self
     }
 
@@ -107,12 +116,14 @@ impl Component for MinecraftAutocomplete {
         let options: Rc<[_]> = self.options.get().into();
         let value = self.value.get();
         let selected_title = selected_title(&options, value.as_deref()).to_owned();
-        let state = cx
+        let mut state = cx
             .state(|| AutocompleteState {
                 choice: ChoiceState::default(),
                 query: Signal::new(selected_title.clone()),
             })
             .clone();
+        state.choice.icon_size = self.icon_size;
+        state.choice.configure_rows(cx, false);
         let allowed = !self.disabled.get() && !self.readonly.get();
         let open = state.choice.open.get() && allowed;
         if !open {

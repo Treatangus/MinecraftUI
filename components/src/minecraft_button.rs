@@ -12,6 +12,7 @@ use crate::minecraft_icon::paint_named_icon;
 use crate::ore_ui::{
     self, Bevel, DISABLED_EDGE, DISABLED_FACE, DISABLED_SHADOW, DISABLED_TEXT, INK,
 };
+use crate::oreui_size::{DEFAULT_ICON_SIZE, valid_icon_size};
 use crate::oreui_theme::{MinecraftTheme, ORE_COLORS};
 
 const LABEL_PADDING: Insets = Insets {
@@ -140,7 +141,7 @@ impl MinecraftButton {
             disabled: false.into(),
             label: text.into(),
             icon: None,
-            icon_size: 20.0,
+            icon_size: DEFAULT_ICON_SIZE,
             draws_label: true,
             font_size: None,
             style: None,
@@ -163,9 +164,7 @@ impl MinecraftButton {
 
     /// 设置图标的逻辑边长。可用空间不足时自动缩小。
     pub fn icon_size(mut self, size: f32) -> Self {
-        if size.is_finite() && size > 0.0 {
-            self.icon_size = size;
-        }
+        self.icon_size = valid_icon_size(size).unwrap_or(self.icon_size);
         self
     }
 
@@ -286,6 +285,7 @@ impl Component for MinecraftButton {
             .or(defaults.font_size)
             .filter(|size| size.is_finite() && *size > 0.0)
             .unwrap_or(17.0);
+        let font_size = cx.font_size(font_size);
         let disabled = self.disabled.clone();
         let mut root = Rect::new(button_height(font_size))
             .with_frame(move |state| button_frame(palette, border, disabled.get(), state));
@@ -299,7 +299,9 @@ impl Component for MinecraftButton {
                 )
             } else {
                 root.with_label(
-                    Label::new(self.label.clone(), font_size, color).centered(),
+                    Label::new(self.label.clone(), font_size, color)
+                        .with_metrics(cx.inherited::<TextMetrics>())
+                        .centered(),
                     LABEL_PADDING,
                 )
             };
@@ -311,6 +313,7 @@ impl Component for MinecraftButton {
         root.with_activation(Activation::button(self.disabled.clone(), move |source| {
             Some(run_activation(style.sound(), callback.as_ref(), source))
         }))
+        .with_accessibility_label(self.label.clone())
     }
 }
 
@@ -324,6 +327,27 @@ struct ButtonLabel {
 }
 
 impl ElementExt for ButtonLabel {
+    fn intrinsic_width(&self) -> Option<f32> {
+        let text = self.text.get();
+        let width = TextMetrics::measure_with(
+            self.metrics.as_deref(),
+            &text,
+            self.font_size,
+            f32::INFINITY,
+        )
+        .width()
+        .ceil();
+        let has_icon = self
+            .icon
+            .as_ref()
+            .is_some_and(|name| !name.get().is_empty());
+        if !has_icon {
+            return Some(width);
+        }
+        let gap = if text.is_empty() { 0.0 } else { ICON_GAP };
+        Some(width + self.icon_size + gap)
+    }
+
     fn height(&self) -> f32 {
         self.font_size.max(self.icon_size)
     }

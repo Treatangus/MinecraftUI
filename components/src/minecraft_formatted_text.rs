@@ -105,7 +105,7 @@ impl FormatOptions {
         let phase = animated.then(|| cx.state(|| Rc::new(Cell::new(0))).clone());
         let element = Element::new(FormattedLines {
             lines,
-            size: self.font_size,
+            size: cx.font_size(self.font_size),
             phase: phase.clone(),
         });
         if let Some(phase) = phase {

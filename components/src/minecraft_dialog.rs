@@ -3,11 +3,12 @@
 use std::{cell::RefCell, rc::Rc};
 
 use minecraftui_core::{
-    Activation, Binding, Bounds, Command, Component, ComponentContext, Element, ElementExt, Insets,
-    Label, Layout, Node, Signal, VisualState,
+    Activation, Binding, Bounds, Command, Component, ComponentContext, CrossAxisAlignment, Element,
+    ElementExt, Insets, Label, Layout, Node, Signal, TextMetrics, VisualState,
 };
 
 use crate::{
+    MinecraftText,
     minecraft_overlay::MinecraftOverlay,
     minecraft_scroll_view::MinecraftScrollView,
     ore_ui::{Bevel, Elevation, paint_framed, paint_matrix, rect},
@@ -18,6 +19,14 @@ const CLOSE_SIZE: f32 = 28.0;
 const HEADER_HEIGHT: f32 = 54.0;
 const FRAME_WIDTH: f32 = 2.0;
 const WHITE: u32 = 0xffffffff;
+const ACTION_GAP: f32 = 8.0;
+pub(crate) const DEFAULT_WIDTH: f32 = 520.0;
+
+/// 对话框始终在根视口中居中，极小窗口按比例缩减两侧留白。
+pub(crate) fn dialog_extent(preferred: f32, viewport: f32) -> f32 {
+    let viewport = viewport.max(0.0);
+    preferred.min(viewport - 2.0 * 12.0_f32.min(viewport * 0.05))
+}
 
 type Slot = Rc<dyn Fn() -> Vec<Node>>;
 type ActionSlot = Rc<dyn Fn(MinecraftDialogActions) -> Vec<Node>>;
@@ -49,6 +58,7 @@ pub struct MinecraftDialog {
     base: Option<Slot>,
     content: Option<Slot>,
     actions: Option<ActionSlot>,
+    stack_actions: Option<Binding<bool>>,
     show_close: Binding<bool>,
     persistent: bool,
     close_on_overlay: bool,
@@ -79,11 +89,12 @@ impl MinecraftDialog {
             base: None,
             content: None,
             actions: None,
+            stack_actions: None,
             show_close: true.into(),
             persistent: false,
             close_on_overlay: true,
             close_on_escape: true,
-            width: 520.0,
+            width: DEFAULT_WIDTH,
             height: 320.0,
             body_padding: 16.0.into(),
             body_gap: 6.0,
@@ -206,6 +217,12 @@ impl MinecraftDialog {
         self
     }
 
+    /// 控制操作区直接子项的排列。省略时按按钮数量、可用宽度和字号自动换行。
+    pub fn stack_actions(mut self, stack: impl Into<Binding<bool>>) -> Self {
+        self.stack_actions = Some(stack.into());
+        self
+    }
+
     /// 自定义操作区内边距，默认四边均为 16 逻辑像素。
     pub fn action_padding(mut self, padding: Insets) -> Self {
         self.action_padding = padding;
@@ -259,6 +276,7 @@ impl MinecraftDialog {
             title_content: self.title_content.clone(),
             content: self.content.clone(),
             actions,
+            stack_actions: self.stack_actions.clone(),
             show_close: self.show_close.clone(),
             on_dismiss: self.on_dismiss.clone(),
             body_padding: self.body_padding,
@@ -275,10 +293,9 @@ impl MinecraftDialog {
 
 impl Component for MinecraftDialog {
     fn render(&self, cx: &mut ComponentContext<'_>) -> Element {
-        let (_, viewport_height) = self.viewport.get();
-        let height = self
-            .height
-            .min((viewport_height - 48.0).max(viewport_height * 0.5));
+        let (viewport_width, viewport_height) = self.viewport.get();
+        let width = dialog_extent(self.width, viewport_width);
+        let height = dialog_extent(self.height, viewport_height);
         let dismiss = self.on_dismiss.clone();
         let close = self.on_close.clone();
         let base = self.base.clone();
@@ -287,7 +304,7 @@ impl Component for MinecraftDialog {
             .inherited::<MinecraftTheme>()
             .map_or(ORE_COLORS.scrim, |theme| theme.scrim);
         MinecraftOverlay::new(self.open.clone(), self.viewport.clone())
-            .surface_size(self.width, height)
+            .surface_size(width, height)
             .scrim(scrim)
             .close_on_overlay(self.close_on_overlay && !self.persistent)
             .close_on_escape(self.close_on_escape && !self.persistent)
@@ -296,7 +313,7 @@ impl Component for MinecraftDialog {
                 invoke(close.as_ref());
             })
             .base(move || base.as_ref().map_or_else(Vec::new, |compose| compose()))
-            .content(move || vec![contents.clone().into_node(None)])
+            .content(move || vec![contents.clone().into_node(Some(width))])
             .render(cx)
     }
 }
@@ -310,6 +327,7 @@ struct DialogContents {
     title_content: Option<Slot>,
     content: Option<Slot>,
     actions: Option<Slot>,
+    stack_actions: Option<Binding<bool>>,
     show_close: Binding<bool>,
     on_dismiss: Option<Callback>,
     body_padding: Insets,
@@ -328,23 +346,105 @@ impl Component for DialogContents {
         let theme = theme.as_deref().unwrap_or(&ORE_COLORS);
         let title = self.title.get();
         let available = (self.height - 2.0 * FRAME_WIDTH).max(0.0);
+        let width = cx.available_width();
         let mut children = Vec::with_capacity(3);
         let header_height = if !title.is_empty() || self.title_content.is_some() {
-            let height = HEADER_HEIGHT.min(available);
-            children.push(self.header(title, height, theme.surface_light));
+            let size = cx.font_size(20.0);
+            let title_width = (width
+                - 32.0
+                - if self.show_close.get() {
+                    CLOSE_SIZE + 12.0
+                } else {
+                    0.0
+                })
+            .max(0.0);
+            let label = Label::new(title.clone(), size, theme.text)
+                .with_metrics(cx.inherited::<TextMetrics>())
+                .wrap(true);
+            let lines = label
+                .height_for_width(title_width)
+                .min(2.0 * label.height());
+            let height = HEADER_HEIGHT.max(lines + 20.0).min(available * 0.45);
+            children.push(self.header(title, height, size, theme.surface_light));
             height
         } else {
             0.0
         };
-        // 操作区优先留出空间，正文在剩余高度内独立滚动。
-        let footer_height = self
+        let actions = self
             .actions
             .as_ref()
-            .map_or(0.0, |_| self.action_height.min(available - header_height));
-        let body_height = available - header_height - footer_height;
-        children.push(self.body(body_height));
-        if let Some(actions) = &self.actions {
-            children.push(self.footer(actions(), footer_height, theme));
+            .map_or_else(Vec::new, |compose| compose());
+        let action_width = width - self.action_padding.left - self.action_padding.right;
+        let gaps = actions.len().saturating_sub(1) as f32 * ACTION_GAP;
+        let stacked = actions.len() > 1
+            && self.stack_actions.as_ref().map_or_else(
+                || {
+                    let minimum = cx.font_size(104.0);
+                    let total = actions
+                        .iter()
+                        .map(|node| {
+                            let layout = node.layout();
+                            layout.width.or(layout.min_width).unwrap_or(minimum)
+                                + layout.margin.left
+                                + layout.margin.right
+                        })
+                        .sum::<f32>();
+                    total + gaps > action_width
+                },
+                Binding::get,
+            );
+        let action_insets = self.action_padding.top
+            + self.action_padding.bottom
+            + if self.footer_divider {
+                FRAME_WIDTH
+            } else {
+                0.0
+            };
+        let mut action_height = cx.font_size(17.0).max(17.0) + 23.0;
+        if actions.len() == 1 {
+            // 显式声明的行、列或自定义操作面板沿用调用方提供的可用高度。
+            action_height = action_height.max(self.action_height - action_insets);
+        }
+        let heights = actions.iter().map(|node| {
+            let layout = node.layout();
+            layout
+                .height
+                .unwrap_or(action_height)
+                .max(layout.min_height.unwrap_or(0.0))
+                + layout.margin.top
+                + layout.margin.bottom
+        });
+        let buttons_height = if stacked {
+            heights.sum::<f32>() + gaps
+        } else {
+            heights.fold(0.0, f32::max)
+        };
+        let needed = buttons_height + action_insets;
+        // 软键盘挤压窗口时，正文与过高的操作区分别滚动，保留可聚焦的按钮。
+        let remaining = available - header_height;
+        let body_min = if self.content.is_some() || self.text.is_some() {
+            (cx.font_size(16.0) + 24.0).min(remaining * 0.45)
+        } else {
+            0.0
+        };
+        let preferred = if actions.is_empty() {
+            0.0
+        } else {
+            self.action_height.max(needed)
+        };
+        let footer_height = preferred.min(remaining - body_min);
+        children.push(self.body(remaining - footer_height));
+        if !actions.is_empty() {
+            let actions = actions
+                .into_iter()
+                .map(|node| node.with_default_height(action_height.into()))
+                .collect();
+            let strip = if stacked {
+                Node::column("buttons", Layout::default(), ACTION_GAP, actions)
+            } else {
+                Node::row("buttons", Layout::default(), ACTION_GAP, actions)
+            };
+            children.push(self.footer(strip, footer_height, preferred > footer_height, theme));
         }
         Element::new(DialogFrame {
             color: theme.surface,
@@ -366,21 +466,29 @@ impl DialogContents {
         Node::component("dialog", layout, self)
     }
 
-    fn header(&self, title: String, height: f32, color: u32) -> Node {
+    fn header(&self, title: String, height: f32, size: f32, color: u32) -> Node {
+        let inset = 10.0_f32.min((height - size - 7.0).max(0.0) * 0.5);
+        let content_height = height - 2.0 * inset;
         let layout = Layout {
             height: Some(height),
-            padding: Some(Insets::new(16.0, 12.0, 16.0, 12.0)),
+            padding: Some(Insets::new(16.0, inset, 16.0, inset)),
             ..Layout::default()
         };
         let mut row = vec![if let Some(compose) = &self.title_content {
             Node::column("title", Layout::default(), 0.0, compose())
         } else {
-            Node::component("title", Layout::default(), Text(title.into(), 20.0))
+            Node::component(
+                "title",
+                Layout::default().with_height(content_height),
+                MinecraftText::new(title)
+                    .font_size(20.0)
+                    .wrap(content_height >= 2.0 * (size + 7.0)),
+            )
         }];
         if self.show_close.get() {
             let size = Layout {
-                width: Some(CLOSE_SIZE),
-                height: Some(CLOSE_SIZE),
+                width: Some(CLOSE_SIZE.min(content_height)),
+                height: Some(CLOSE_SIZE.min(content_height)),
                 ..Layout::default()
             };
             row.push(Node::component(
@@ -394,14 +502,26 @@ impl DialogContents {
             layout,
             Header(color),
             0.0,
-            vec![Node::row("content", Layout::default(), 12.0, row)],
+            vec![Node::row(
+                "content",
+                Layout {
+                    align: CrossAxisAlignment::Center,
+                    height: Some(content_height),
+                    ..Layout::default()
+                },
+                12.0,
+                row,
+            )],
         )
     }
 
     fn body(&self, height: f32) -> Node {
+        let mut padding = self.body_padding;
+        padding.top = padding.top.min(height * 0.2);
+        padding.bottom = padding.bottom.min(height * 0.2);
         let layout = Layout {
             height: Some(height),
-            padding: Some(self.body_padding),
+            padding: Some(padding),
             ..Layout::default()
         };
         let content = if let Some(compose) = &self.content {
@@ -410,7 +530,7 @@ impl DialogContents {
             vec![Node::component(
                 "text",
                 Layout::default(),
-                Text(text.clone(), 16.0),
+                MinecraftText::new(text.clone()).font_size(16.0).wrap(true),
             )]
         } else {
             Vec::new()
@@ -428,35 +548,43 @@ impl DialogContents {
         }
     }
 
-    fn footer(&self, actions: Vec<Node>, height: f32, theme: &MinecraftTheme) -> Node {
+    fn footer(&self, strip: Node, height: f32, scroll: bool, theme: &MinecraftTheme) -> Node {
         let mut padding = self.action_padding;
         if self.footer_divider {
             padding.top += FRAME_WIDTH;
         }
+        let actions = if scroll {
+            padding.top = padding.top.min(height * 0.1);
+            padding.bottom = padding.bottom.min(height * 0.1);
+            vec![Node::component_with_children(
+                "scroll",
+                Layout {
+                    height: Some((height - padding.top - padding.bottom).max(0.0)),
+                    padding: Some(Insets::default()),
+                    ..Layout::default()
+                },
+                MinecraftScrollView::new(Vec::new())
+                    .with_children()
+                    .frame(false),
+                0.0,
+                vec![strip],
+            )]
+        } else {
+            vec![strip]
+        };
         let layout = Layout {
             height: Some(height),
             padding: Some(padding),
             ..Layout::default()
         };
         if !self.footer_divider && !self.footer_bevel {
-            return Node::column("actions", layout, 8.0, actions);
+            return Node::column("actions", layout, 0.0, actions);
         }
         let background = FooterBackground {
             divider: self.footer_divider.then_some(theme.border),
             bevel: self.footer_bevel.then_some(theme.surface_light),
         };
-        Node::component_with_children("actions", layout, background, 8.0, actions)
-    }
-}
-
-struct Text(Binding<String>, f32);
-
-impl Component for Text {
-    fn render(&self, cx: &mut ComponentContext<'_>) -> Element {
-        let color = cx
-            .inherited::<MinecraftTheme>()
-            .map_or(WHITE, |theme| theme.text);
-        Label::new(self.0.clone(), self.1, color).into()
+        Node::component_with_children("actions", layout, background, 0.0, actions)
     }
 }
 

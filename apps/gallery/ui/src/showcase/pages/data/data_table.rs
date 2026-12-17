@@ -27,6 +27,12 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
         "bind_selection",
         "disabled",
         "items_per_page_text",
+        "items_per_page_options",
+        "loading_auto_height",
+        "no_data_text",
+        "loading_text",
+        "no_data_content",
+        "loading_content",
     ],
     events: &[
         "on_options_change(FnMut(ValueChange<MinecraftDataTableOptions>))",

@@ -16,6 +16,7 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
         "items",
         "title",
         "style",
+        "icon_size",
         "icon_selection_trail",
         "activation",
         "font_size",
@@ -28,6 +29,7 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
 ui.minecraft_button_tabs("inventory")
     .title("Inventory")
     .style(MinecraftButtonTabsStyle::Black)
+    .icon_size(28.0)
     .items(vec![
         MinecraftTabItem::new("worlds", "Worlds").icon("mc-x-ui-menu-worlds-tab"),
         MinecraftTabItem::new("servers", "Servers").icon("mc-x-ui-menu-server-tab"),
@@ -59,6 +61,7 @@ fn button_tabs(ui: &mut Ui, preview: &Preview) {
         .disabled(preview.disabled());
     ui.minecraft_button_tabs("animated-icons")
         .title(preview.text("button_tabs_animated_icons"))
+        .icon_size(28.0)
         .style(MinecraftButtonTabsStyle::Black)
         .items(icon_items())
         .icon_selection_trail(true)

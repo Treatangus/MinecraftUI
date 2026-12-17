@@ -2,7 +2,7 @@
 
 use std::{any::Any, cell::Cell, rc::Rc};
 
-use crate::{Bounds, Element, Signal, Sound};
+use crate::{Bounds, Element, Layout, Signal, Sound};
 
 /// 读取组件属性与绑定，声明基础元素或子组件。
 pub trait Component: Any {
@@ -13,6 +13,8 @@ pub trait Component: Any {
 pub struct ComponentContext<'a> {
     state: &'a mut Option<Box<dyn Any>>,
     inherited: &'a ContextValues,
+    layout: Layout,
+    measured_width: &'a mut Option<Signal<f32>>,
     effects: &'a mut Vec<ComponentEffect>,
 }
 
@@ -20,11 +22,15 @@ impl<'a> ComponentContext<'a> {
     pub(crate) fn new(
         state: &'a mut Option<Box<dyn Any>>,
         inherited: &'a ContextValues,
+        layout: Layout,
+        measured_width: &'a mut Option<Signal<f32>>,
         effects: &'a mut Vec<ComponentEffect>,
     ) -> Self {
         Self {
             state,
             inherited,
+            layout,
+            measured_width,
             effects,
         }
     }
@@ -32,6 +38,29 @@ impl<'a> ComponentContext<'a> {
     /// 读取最近的祖先所提供的同类型配置。
     pub fn inherited<T: 'static>(&self) -> Option<Rc<T>> {
         self.inherited.get()
+    }
+
+    /// 当前声明的尺寸约束。实际边界由运行时在测量后分配。
+    pub fn layout(&self) -> Layout {
+        self.layout
+    }
+
+    /// 子内容真正可用的宽度，已扣除内边距和滚动条。首次测量前先用声明值。
+    pub fn available_width(&mut self) -> f32 {
+        let initial = self
+            .layout
+            .width
+            .unwrap_or_else(|| self.inherited.viewport_bounds().width);
+        self.measured_width
+            .get_or_insert_with(|| Signal::new(initial))
+            .get()
+    }
+
+    /// 让文字的测量与绘制共享宿主的字号比例。
+    pub fn font_size(&self, base: f32) -> f32 {
+        self.inherited
+            .get::<SceneResources>()
+            .map_or(base, |scene| base * scene.font_scale.get())
     }
 
     /// 读取根视口的逻辑边界，窗口尺寸变化时重新渲染当前组件。
@@ -103,9 +132,11 @@ pub(crate) struct ComponentEffect {
 #[derive(Clone, Default)]
 pub(crate) struct ContextValues(Option<Rc<ContextEntry>>);
 
-struct SceneResources {
-    viewport: Signal<Bounds>,
-    sound: Rc<SoundOutput>,
+pub(crate) struct SceneResources {
+    pub viewport: Signal<Bounds>,
+    pub sound: Rc<SoundOutput>,
+    pub font_scale: Signal<f32>,
+    pub width_changed: Cell<bool>,
 }
 
 #[derive(Default)]
@@ -129,8 +160,19 @@ struct ContextEntry {
 }
 
 impl ContextValues {
-    pub(crate) fn for_scene(viewport: Signal<Bounds>, sound: Rc<SoundOutput>) -> Self {
-        Self::default().extend(Some(Rc::new(SceneResources { viewport, sound })))
+    pub(crate) fn viewport_bounds(&self) -> Bounds {
+        self.get::<SceneResources>()
+            .map_or_else(Bounds::default, |scene| scene.viewport.peek())
+    }
+
+    pub(crate) fn for_scene(resources: Rc<SceneResources>) -> Self {
+        Self::default().extend(Some(resources))
+    }
+
+    pub(crate) fn width_changed(&self) {
+        if let Some(resources) = self.get::<SceneResources>() {
+            resources.width_changed.set(true);
+        }
     }
 
     pub(crate) fn extend(&self, value: Option<Rc<dyn Any>>) -> Self {

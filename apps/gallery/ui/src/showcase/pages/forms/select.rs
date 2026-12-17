@@ -15,6 +15,7 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     render: select,
     properties: &[
         "options",
+        "icon_size",
         "label",
         "presentation",
         "placeholder",
@@ -28,9 +29,10 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
 let difficulty = Signal::new(Some("easy".to_owned()));
 ui.minecraft_select("difficulty", difficulty)
     .label("Difficulty")
-    .presentation(MinecraftSelectPresentation::Dialog)
+    .presentation(MinecraftSelectPresentation::Auto)
+    .icon_size(24.0)
     .options(vec![
-        MinecraftSelectOption::new("easy", "Easy").icon("mc-home"),
+        MinecraftSelectOption::new("easy", "Easy").icon("mc-home").icon_size(18.0),
         MinecraftSelectOption::new("normal", "Normal").icon("mc-world"),
         MinecraftSelectOption::new("hard", "Hard").icon("mc-warning"),
     ]);
@@ -65,6 +67,13 @@ fn select(ui: &mut Ui, preview: &Preview) {
     ui.minecraft_text("shared")
         .text(preview.text("select_shared"))
         .font_size(13.0);
+    ui.minecraft_text("auto_label")
+        .text(preview.text("select_auto"));
+    ui.minecraft_select("auto", Signal::new(Some("option_normal".into())))
+        .options(options.clone())
+        .label(preview.text("dropdown"))
+        .presentation(MinecraftSelectPresentation::Auto)
+        .disabled(preview.disabled());
     icon_examples(ui, preview);
 
     ui.minecraft_text("readonly_label")
@@ -115,6 +124,11 @@ fn icon_examples(ui: &mut Ui, preview: &Preview) {
     ] {
         ui.minecraft_text(label).text(preview.text(label));
         ui.minecraft_select(id, Signal::new(Some("option_normal".into())))
+            .icon_size(if presentation == MinecraftSelectPresentation::Dialog {
+                28.0
+            } else {
+                20.0
+            })
             .options(options.clone())
             .label(preview.text("dropdown"))
             .presentation(presentation)

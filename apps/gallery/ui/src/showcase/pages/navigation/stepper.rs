@@ -20,6 +20,8 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
         "previous_label",
         "next_label",
         "content",
+        "disabled",
+        "available_width",
     ],
     events: &["on_change(FnMut(ValueChange<Option<MinecraftStepperValue>>))"],
     dsl: r#"

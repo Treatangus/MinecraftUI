@@ -1,6 +1,8 @@
 //! 栅格行及对齐方式的示例。
 
-use minecraftui::{MinecraftCol, MinecraftGridJustify, Ui};
+use minecraftui::{
+    CrossAxisAlignment, Length, MainAxisAlignment, MinecraftCol, MinecraftGridJustify, Ui,
+};
 
 use crate::showcase::Preview;
 use crate::showcase::catalog::{ComponentPage, Group};
@@ -14,6 +16,8 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     properties: &[
         "col",
         "available_width",
+        "viewport_width",
+        "content",
         "dense",
         "no_gutters",
         "justify",
@@ -33,11 +37,32 @@ ui.minecraft_row("world_grid")
 };
 
 fn row(ui: &mut Ui, preview: &Preview) {
-    let width = (preview.example_width() - 30.0).max(0.0);
+    ui.row("levels")
+        .justify(MainAxisAlignment::SpaceBetween)
+        .align(CrossAxisAlignment::Center)
+        .gap(8.0)
+        .content(|ui| {
+            ui.minecraft_text("channel")
+                .text(preview.text("settings_master"));
+            ui.minecraft_text("level").text("50%");
+        });
+    ui.row("split")
+        .gap(8.0)
+        .wrap(true)
+        .align(CrossAxisAlignment::Center)
+        .content(|ui| {
+            ui.minecraft_text("fixed")
+                .width(Length::Percent(35.0))
+                .wrap(true)
+                .text(preview.text("settings_music"));
+            ui.minecraft_slider("flex")
+                .min_size(148.0, 44.0)
+                .width(Length::Fill)
+                .bind_value(preview.volume.clone());
+        });
     let (left, right) = (preview.clone(), preview.clone());
     ui.minecraft_row("balanced")
         .dense(true)
-        .available_width(width)
         .justify(MinecraftGridJustify::Center)
         .col("left", MinecraftCol::new().cols(5), move |ui| {
             ui.minecraft_button("one")

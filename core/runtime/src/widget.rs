@@ -46,7 +46,7 @@ pub struct FormattedTextStyle {
 }
 
 /// 共用同一组格式的连续文字。
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FormattedTextRun {
     pub text: Box<str>,
     pub style: FormattedTextStyle,
@@ -84,13 +84,13 @@ impl PixelTexture {
 }
 
 /// 从纹理取矩形像素，映射到按左上、右上、右下、左下排列的四点。
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TexturedQuad {
     pub source: [u16; 4],
     pub corners: [(f32, f32); 4],
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Command {
     Rect {
         x: f32,
@@ -200,6 +200,10 @@ pub enum Command {
         x: f32,
         y: f32,
     },
+    /// 相对于画布原点等比缩放后续命令，使用 PopTransform 恢复。
+    PushScale {
+        scale: f32,
+    },
     PopTransform,
 }
 #[derive(Clone, Copy, Debug)]
@@ -255,6 +259,15 @@ pub struct VisualState {
 }
 
 pub trait Control: Any {
+    fn semantic_role(&self) -> Option<crate::SemanticRole> {
+        None
+    }
+    fn accessibility_label(&self) -> Option<String> {
+        None
+    }
+    fn accessibility_checked(&self) -> Option<bool> {
+        None
+    }
     /// 实例加入场景后执行，适合登记该实例需要的资源。
     fn mount(&mut self) {}
     /// 同级 ID 和类型匹配时更新声明属性，返回是否已保留原实例。
@@ -266,6 +279,19 @@ pub trait Control: Any {
     /// 布局位置或尺寸变化后通知实例。
     fn layout_changed(&mut self, _bounds: Bounds) {}
     fn height(&self) -> f32;
+    fn height_for_width(&self, _width: f32) -> f32 {
+        self.height()
+    }
+    fn intrinsic_width(&self) -> Option<f32> {
+        None
+    }
+    fn allows_child_input(&self) -> bool {
+        false
+    }
+    /// 容器为滚动条等固定装饰保留的横向空间。
+    fn reserved_width(&self, _width: f32, _padding: Option<Insets>) -> f32 {
+        0.0
+    }
     /// 附加在声明高度下方的流式区域，例如展开的下拉选项。
     fn extra_height(&self) -> f32 {
         0.0
@@ -305,6 +331,8 @@ pub trait Control: Any {
     fn tracks_pointer(&self) -> bool {
         false
     }
+    /// 只在指针实际移动且未按下时通知命中元素。
+    fn pointer_hover(&mut self, _x: f32, _y: f32) {}
     fn hit_test(&self, bounds: Bounds, x: f32, y: f32) -> bool {
         bounds.contains(x, y)
     }
@@ -355,6 +383,10 @@ pub trait Control: Any {
     /// 用单调时钟推进控件动画，返回是否需要下一帧。
     fn advance(&mut self, _now_ms: u64) -> bool {
         false
+    }
+    /// 返回下次动画帧的等待毫秒数，连续动画默认按帧推进。
+    fn advance_animation(&mut self, now_ms: u64) -> Option<u64> {
+        self.advance(now_ms).then_some(0)
     }
     /// 声明控件类型是否支持动画。实际运行条件由 `wants_animation` 提供。
     fn has_animation(&self) -> bool {

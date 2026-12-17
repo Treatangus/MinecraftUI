@@ -1,6 +1,6 @@
 //! 自动补全的筛选、禁用和验证示例。
 
-use minecraftui::{Signal, Ui};
+use minecraftui::{Binding, Signal, Ui};
 
 use crate::showcase::Preview;
 use crate::showcase::catalog::{ComponentPage, Group};
@@ -15,6 +15,7 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     render: autocomplete,
     properties: &[
         "options",
+        "icon_size",
         "placeholder",
         "empty_text",
         "no_filter",
@@ -29,14 +30,24 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     dsl: r#"
 ui.minecraft_autocomplete("biome", Signal::new(None))
     .placeholder("Search")
-    .options(vec![MinecraftSelectOption::new("forest", "Forest")]);
+    .icon_size(20.0)
+    .options(vec![MinecraftSelectOption::new("forest", "Forest").icon("mc-world")]);
 "#,
 };
 
 fn autocomplete(ui: &mut Ui, preview: &Preview) {
     let options = difficulty_options(preview);
+    let suggestions = options.clone();
     ui.minecraft_autocomplete("find", Signal::new(None))
-        .options(options.clone())
+        .icon_size(20.0)
+        .options(Binding::derive(move || {
+            suggestions
+                .get()
+                .into_iter()
+                .zip(["mc-home", "mc-world", "mc-warning"])
+                .map(|(option, icon)| option.icon(icon))
+                .collect::<Vec<_>>()
+        }))
         .placeholder(preview.text("search"))
         .empty_text(preview.text("empty"))
         .disabled(preview.disabled());

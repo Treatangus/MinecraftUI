@@ -16,8 +16,15 @@ members = [
 default-members = ["apps/gallery/desktop"]
 resolver = "3"
 
+[workspace.package]
+version = "0.2.0"
+
 [profile.dev]
 debug = 1
 
 [profile.release]
 strip = "debuginfo"
+
+# Android 动态库保留 JNI 动态导出，移除静态符号表和调试信息。
+[profile.release.package.minecraftui-gallery-android]
+strip = "symbols"

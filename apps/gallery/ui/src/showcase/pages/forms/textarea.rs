@@ -19,6 +19,7 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
         "auto_grow",
         "readonly",
         "disabled",
+        "font_size",
     ],
     events: &["on_change(FnMut(ValueChange<String>))"],
     dsl: r#"

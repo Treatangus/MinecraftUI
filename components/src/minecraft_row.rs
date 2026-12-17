@@ -104,13 +104,16 @@ impl MinecraftRow {
         }
     }
 
-    fn rows(&self) -> Vec<Node> {
+    fn rows(&self, container_width: f32) -> Vec<Node> {
         if self.columns.is_empty() {
             return Vec::new();
         }
         let viewport = read_width(self.viewport_width.as_ref());
-        let available = read_width(self.available_width.as_ref()).or(viewport);
-        let breakpoint = MinecraftGridBreakpoint::from_width(viewport.or(available).unwrap_or(0.0));
+        let width = read_width(self.available_width.as_ref())
+            .unwrap_or(container_width)
+            .min(container_width);
+        let available = Some(width);
+        let breakpoint = MinecraftGridBreakpoint::from_width(viewport.unwrap_or(width).min(width));
         let justify = breakpoint.resolve(&self.justifications).unwrap_or_default();
         let mut columns: Vec<_> = self
             .columns
@@ -181,8 +184,8 @@ impl MinecraftRow {
 }
 
 impl Component for MinecraftRow {
-    fn render(&self, _: &mut ComponentContext<'_>) -> Element {
-        let mut rows = self.rows();
+    fn render(&self, cx: &mut ComponentContext<'_>) -> Element {
+        let mut rows = self.rows(cx.available_width());
         if let Some(content) = &self.content {
             rows.push(Node::row(
                 "content",

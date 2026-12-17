@@ -35,6 +35,10 @@ macro_rules! theme_colors {
         impl MinecraftTheme {
             /// 覆盖已经设置的颜色角色，并保留其余配色。
             pub fn with_colors(mut self, colors: MinecraftThemeColors) -> Self {
+                // 选中行默认与正文连成一片，单独设置过的导航色继续按祖先主题继承。
+                if self.surface_selected == self.background && let Some(background) = colors.background {
+                    self.surface_selected = background;
+                }
                 $(self.$name = colors.$name.unwrap_or(self.$name);)+
                 self
             }
@@ -45,9 +49,18 @@ macro_rules! theme_colors {
 theme_colors! {
     background: oreui_colors::BACKGROUND,
     surface: oreui_colors::SURFACE,
+    surface_selected: oreui_colors::BACKGROUND,
     surface_pressed: oreui_colors::POPUP_PRESSED,
     surface_light: oreui_colors::SURFACE_LIGHT,
+    group_dark: oreui_colors::GROUP_DARK,
+    group_light: oreui_colors::GROUP_LIGHT,
+    divider_dark: oreui_colors::DIVIDER_DARK,
+    divider_light: oreui_colors::DIVIDER_LIGHT,
     text: oreui_colors::TEXT,
+    text_secondary: oreui_colors::DISABLED_FACE,
+    track: oreui_colors::DISABLED_EDGE,
+    track_fill: oreui_colors::PRIMARY,
+    thumb: oreui_colors::DISABLED_FACE,
     muted: oreui_colors::TEXT_MUTED,
     border: oreui_colors::INK,
     border_muted: oreui_colors::DISABLED_EDGE,

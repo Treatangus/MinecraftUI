@@ -21,6 +21,8 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
         "content",
         "footer",
         "body_height",
+        "actions_width",
+        "gap",
     ],
     events: &[],
     dsl: r#"
@@ -52,7 +54,7 @@ fn world_settings_panel(ui: &mut Ui, preview: &Preview, width: f32, action: &Dem
             action,
             &[("panel_reload", MinecraftButtonStyle::Gray)],
         ))
-        .body_height(196.0)
+        .body_height(super::example_support::demo_height(preview))
         .gap(8.0)
         .content(move |ui| {
             // 正文的高度受限，滚动时标题和保存按钮留在视口外。

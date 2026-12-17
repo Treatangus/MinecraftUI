@@ -2,7 +2,7 @@
 
 use minecraftui_core::{Binding, Component, ComponentContext, Element, Layout, Node, Signal};
 
-use crate::{MinecraftScrollView, MinecraftSpacer};
+use crate::{MinecraftScrollView, MinecraftScrollbarMode, MinecraftSpacer};
 
 const DEFAULT_OVERSCAN: usize = 4;
 
@@ -13,6 +13,7 @@ pub struct MinecraftVirtualScroll {
     overscan: usize,
     offset: Option<Signal<f32>>,
     disabled: Binding<bool>,
+    scrollbar: MinecraftScrollbarMode,
     key: Option<Box<dyn Fn(usize) -> String>>,
     row: Box<dyn Fn(usize) -> Node>,
 }
@@ -30,6 +31,7 @@ impl MinecraftVirtualScroll {
             overscan: DEFAULT_OVERSCAN,
             offset: None,
             disabled: false.into(),
+            scrollbar: MinecraftScrollbarMode::Auto,
             key: None,
             row: Box::new(row),
         }
@@ -55,6 +57,11 @@ impl MinecraftVirtualScroll {
 
     pub fn disabled(mut self, disabled: impl Into<Binding<bool>>) -> Self {
         self.disabled = disabled.into();
+        self
+    }
+
+    pub fn scrollbar(mut self, mode: MinecraftScrollbarMode) -> Self {
+        self.scrollbar = mode;
         self
     }
 
@@ -96,6 +103,7 @@ impl Component for MinecraftVirtualScroll {
     fn render(&self, cx: &mut ComponentContext<'_>) -> Element {
         let mut scroll = MinecraftScrollView::new(Vec::new())
             .with_children()
+            .scrollbar(self.scrollbar)
             .disabled(self.disabled.clone());
         if let Some(offset) = &self.offset {
             scroll = scroll.bind_offset(offset.clone());

@@ -1,6 +1,6 @@
 //! 适应视口宽度和固定最大尺寸的容器示例。
 
-use minecraftui::Ui;
+use minecraftui::{CrossAxisAlignment, Length, Ui};
 
 use crate::showcase::Preview;
 use crate::showcase::catalog::{ComponentPage, Group};
@@ -37,12 +37,21 @@ fn container(ui: &mut Ui, preview: &Preview) {
                 .disabled(content.disabled());
         });
     let content = preview.clone();
-    ui.minecraft_container("bounded")
-        .fluid(false)
-        .viewport_width(width)
-        .max_size(210.0, 100.0)
-        .content(move |ui| {
-            ui.minecraft_button("bounded")
-                .text(content.text("scroll_three"));
+    ui.column("centered")
+        .align(CrossAxisAlignment::Center)
+        .content(|ui| {
+            ui.minecraft_container("bounded")
+                .width(Length::Percent(80.0))
+                .fluid(false)
+                .viewport_width(width)
+                .max_size(320.0, 240.0)
+                .gap(8.0)
+                .content(move |ui| {
+                    ui.minecraft_text("description")
+                        .text(content.text("layout_region_details"))
+                        .wrap(true);
+                    ui.minecraft_button("bounded")
+                        .text(content.text("scroll_three"));
+                });
         });
 }

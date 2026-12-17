@@ -4,10 +4,11 @@ use std::{cell::RefCell, rc::Rc};
 
 use minecraftui_core::{
     Activation, Binding, Bounds, Command, Component, ComponentContext, Control, Element,
-    ElementExt, Insets, Sound, VisualState,
+    ElementExt, Insets, Sound, TextMetrics, VisualState,
 };
 
-use crate::ore_ui::{self, DISABLED_SHADOW, TEXT, label, rect};
+use crate::ore_ui::{self, DISABLED_SHADOW, label, rect};
+use crate::oreui_theme::{MinecraftTheme, ORE_COLORS};
 
 #[derive(Clone)]
 pub struct MinecraftLink {
@@ -15,6 +16,8 @@ pub struct MinecraftLink {
     text: Binding<String>,
     on_click: Option<Rc<RefCell<dyn FnMut()>>>,
     font_size: f32,
+    theme: Option<Rc<MinecraftTheme>>,
+    metrics: Option<Rc<TextMetrics>>,
 }
 
 impl MinecraftLink {
@@ -24,6 +27,8 @@ impl MinecraftLink {
             text: text.into(),
             on_click: None,
             font_size: 16.0,
+            theme: None,
+            metrics: None,
         }
     }
 
@@ -52,8 +57,14 @@ impl MinecraftLink {
 }
 
 impl Component for MinecraftLink {
-    fn render(&self, _: &mut ComponentContext<'_>) -> Element {
-        let element = Element::new(self.clone());
+    fn render(&self, cx: &mut ComponentContext<'_>) -> Element {
+        let face = Self {
+            font_size: cx.font_size(self.font_size),
+            metrics: cx.inherited::<TextMetrics>(),
+            theme: cx.inherited::<MinecraftTheme>(),
+            ..self.clone()
+        };
+        let element = Element::new(face).with_accessibility_label(self.text.clone());
         if let Some(callback) = self.on_click.clone() {
             return element.with_activation(Activation::button(self.disabled.clone(), move |_| {
                 (callback.borrow_mut())();
@@ -65,6 +76,19 @@ impl Component for MinecraftLink {
 }
 
 impl ElementExt for MinecraftLink {
+    fn intrinsic_width(&self) -> Option<f32> {
+        Some(
+            TextMetrics::measure_with(
+                self.metrics.as_deref(),
+                &self.text.get(),
+                self.font_size,
+                f32::INFINITY,
+            )
+            .width()
+            .ceil(),
+        )
+    }
+
     fn height(&self) -> f32 {
         Control::height(self)
     }
@@ -99,19 +123,23 @@ impl Control for MinecraftLink {
 
     fn paint(&self, bounds: Bounds, state: VisualState, out: &mut Vec<Command>) {
         let text = self.text.get();
+        let theme = self.theme.as_deref().unwrap_or(&ORE_COLORS);
         let color = if self.disabled.get() {
             DISABLED_SHADOW
         } else if state.hovered || state.focused {
-            0xff8cb3ff
+            if theme.info == ORE_COLORS.info {
+                0xff8cb3ff
+            } else {
+                theme.info
+            }
         } else {
-            TEXT
+            theme.text
         };
         label(out, &text, bounds, self.font_size, color, false);
-        let underline = self.font_size
-            * text
-                .chars()
-                .map(|ch| if ch.is_ascii() { 0.65_f32 } else { 1.0 })
-                .sum::<f32>();
+        // 下划线跟随实际绘制的字形和末尾省略号。
+        let underline =
+            TextMetrics::measure_with(self.metrics.as_deref(), &text, self.font_size, bounds.width)
+                .width();
         rect(
             out,
             bounds.x,

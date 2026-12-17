@@ -14,18 +14,21 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     properties: &[
         "label",
         "items",
+        "icon_size",
         "location",
         "menu_width",
         "trigger_content",
         "close_on_content_click",
         "disabled",
         "elevation",
+        "item",
     ],
     events: &[],
     dsl: r#"
 ui.minecraft_menu("world_actions", Signal::new(false))
     .label("More actions")
-    .items(vec![MinecraftMenuItem::new("Copy seed")])
+    .icon_size(20.0)
+    .items(vec![MinecraftMenuItem::new("Open world").icon("mc-world")])
     .close_on_content_click(true);
 "#,
 };
@@ -33,20 +36,26 @@ ui.minecraft_menu("world_actions", Signal::new(false))
 fn menu(ui: &mut Ui, preview: &Preview) {
     let gallery = preview.clone();
     let items = || {
-        ["list_open", "list_create", "list_import"]
-            .into_iter()
-            .map(|id| {
-                let pop = preview.pop.clone();
-                let message = preview.text(id);
-                MinecraftMenuItem::new(message.clone())
-                    .disabled(id == "list_import")
-                    .on_click(move |_| {
-                        pop.show(message.get(), 2200, MinecraftSnackbarVariant::Info);
-                    })
-            })
-            .collect()
+        [
+            ("list_open", "mc-world"),
+            ("list_create", "mc-plus"),
+            ("list_import", "mc-download"),
+        ]
+        .into_iter()
+        .map(|(id, icon)| {
+            let pop = preview.pop.clone();
+            let message = preview.text(id);
+            MinecraftMenuItem::new(message.clone())
+                .icon(icon)
+                .disabled(id == "list_import")
+                .on_click(move |_| {
+                    pop.show(message.get(), 2200, MinecraftSnackbarVariant::Info);
+                })
+        })
+        .collect()
     };
     ui.minecraft_menu("open", Signal::new(false))
+        .icon_size(20.0)
         .items(items())
         .disabled(preview.disabled())
         .trigger_content(move |ui, open| {

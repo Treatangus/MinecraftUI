@@ -1,8 +1,8 @@
 //! 顶栏布局、文字按钮与图标按钮示例。
 
 use minecraftui::{
-    Label, Layout, MinecraftAppbar, MinecraftAppbarButton, MinecraftAppbarIcon,
-    MinecraftAppbarPosition, Node, Signal, Ui,
+    Layout, MinecraftAppbar, MinecraftAppbarButton, MinecraftAppbarIcon, MinecraftAppbarPosition,
+    Node, Signal, Ui,
 };
 
 use super::example_support::{DemoAction, action_result, demo_heading, demo_width};
@@ -60,12 +60,18 @@ fn appbar(ui: &mut Ui, preview: &Preview) {
 
 fn editor_title_width(preview: &Preview) -> f32 {
     let title = preview.text("appbar_editor").get();
-    (title.chars().map(Label::estimate).sum::<f32>() * 16.0).ceil() + 25.0
+    let size = 16.0 * preview.font_scale.get();
+    preview
+        .text_metrics
+        .measure(&title, size, f32::INFINITY)
+        .width()
+        .ceil()
+        + 25.0
 }
 
 fn editor_bar(ui: &mut Ui, preview: &Preview, action: &DemoAction) {
     let done = text_action(preview, action, "appbar_done");
-    let done_width = done.measured_width(&preview.text_metrics);
+    let done_width = done.measured_width_at_scale(&preview.text_metrics, preview.font_scale.get());
     let back = icon_action(preview, action, "chevron-left", "appbar_back");
     let width = demo_width(preview);
     let title_width = editor_title_width(preview);
@@ -110,8 +116,7 @@ fn docked_bar(ui: &mut Ui, preview: &Preview, action: &DemoAction) {
     // 停靠示例由内层布局保留底部位置，外层示例页继续正常滚动。
     let tools = icon_action(preview, action, "settings", "appbar_tools");
     ui.minecraft_layout("docked_view")
-        .height(116.0)
-        .viewport_height(116.0)
+        .height(180.0)
         .appbar(
             "tools",
             MinecraftAppbar::new()
@@ -137,12 +142,21 @@ pub(in crate::showcase) const APPBAR_BUTTON_PAGE: ComponentPage = ComponentPage 
     icon: "session",
     supports_disabling: true,
     render: appbar_button,
-    properties: &["text", "icon", "color", "disabled", "tip", "content"],
+    properties: &[
+        "text",
+        "icon",
+        "icon_size",
+        "color",
+        "disabled",
+        "tip",
+        "content",
+    ],
     events: &["on_click(FnMut())"],
     dsl: r#"
 ui.minecraft_appbar_button("save")
     .text("Social")
     .icon("friends")
+    .icon_size(20.0)
     .tip("Open social features")
     .on_click(|| { /* Save */ });
 "#,
@@ -160,11 +174,12 @@ pub(in crate::showcase) const APPBAR_ICON_PAGE: ComponentPage = ComponentPage {
     icon: "pin",
     supports_disabling: true,
     render: appbar_icon,
-    properties: &["icon", "tip", "disabled"],
+    properties: &["icon", "icon_size", "tip", "disabled"],
     events: &["on_click(FnMut())"],
     dsl: r#"
 ui.minecraft_appbar_icon("menu")
     .icon("menu")
+    .icon_size(24.0)
     .tip("Open navigation")
     .on_click(|| { /* Toggle navigation */ });
 "#,
@@ -201,6 +216,7 @@ fn text_action_bars(ui: &mut Ui, preview: &Preview, action: &DemoAction) {
             "appbar_social",
             text_action(preview, action, "appbar_social")
                 .icon("friends")
+                .icon_size(20.0)
                 .tip(preview.text("appbar_social_tip")),
         ),
         (
@@ -216,7 +232,8 @@ fn text_action_bars(ui: &mut Ui, preview: &Preview, action: &DemoAction) {
                 .disabled(true),
         ),
     ] {
-        let needed = button.measured_width(&preview.text_metrics);
+        let needed =
+            button.measured_width_at_scale(&preview.text_metrics, preview.font_scale.get());
         if !row.is_empty() && row_width + needed > width {
             let id = row[0].0;
             text_action_bar(ui, id, std::mem::take(&mut row));
@@ -288,7 +305,7 @@ fn icon_action_bars(ui: &mut Ui, preview: &Preview, action: &DemoAction) {
     let width = demo_width(preview);
     let title_width = editor_title_width(preview);
     let back = icon_action(preview, action, "chevron-left", "appbar_back");
-    let menu = icon_action(preview, action, "menu", "navigation");
+    let menu = icon_action(preview, action, "menu", "navigation").icon_size(20.0);
     let undo = icon_action(preview, action, "undo", "appbar_undo");
     let redo = icon_action(preview, action, "redo", "appbar_redo").disabled(true);
 

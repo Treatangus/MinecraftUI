@@ -18,6 +18,10 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
         "danger",
         "stack_actions",
         "elevation",
+        "show_close",
+        "base",
+        "content",
+        "surface_size",
     ],
     events: &[
         "on_confirm(FnMut())",
@@ -34,18 +38,20 @@ ui.minecraft_confirm("delete", Signal::new(false), (700.0, 500.0))
 };
 
 fn confirm_demo(ui: &mut Ui, preview: &Preview) {
-    let open = preview.feedback.confirm.clone();
-    let (reset, confirmed) = (
-        preview.feedback.confirmed.clone(),
-        preview.feedback.confirmed.clone(),
-    );
-    ui.minecraft_button("open")
-        .text(preview.text("show_confirm"))
-        .disabled(preview.disabled())
-        .on_activate(move |_| {
-            reset.set(false);
-            open.set(true);
-        });
+    for (label, adaptive) in [("show_confirm", false), ("confirm_adaptive", true)] {
+        let open = preview.feedback.confirm.clone();
+        let reset = preview.feedback.confirmed.clone();
+        let mode = preview.feedback.confirm_adaptive.clone();
+        ui.minecraft_button(label)
+            .text(preview.text(label))
+            .disabled(preview.disabled())
+            .on_activate(move |_| {
+                reset.set(false);
+                mode.set(adaptive);
+                open.set(true);
+            });
+    }
+    let confirmed = preview.feedback.confirmed.clone();
     let message = preview.text("state_success");
     ui.minecraft_text("result").text(Binding::derive(move || {
         if confirmed.get() {

@@ -1,16 +1,16 @@
 use jni::errors::LogErrorAndDefault;
 use jni::objects::{JByteArray, JClass, JObject, JObjectArray, JString, Reference};
 use jni::{EnvUnowned, jni_sig, jni_str};
-use minecraftui_backend_android::render_surface;
-use minecraftui_core::{Key, Pointer, Sound};
+use minecraftui_backend_android::{AndroidApp, AndroidHost, key_from_code, pointer_from_action};
+use minecraftui_core::{Command, Insets, SemanticRole, Sound};
 use minecraftui_gallery::{
     Gallery, GalleryNavigation, MinecraftFileLocation, MinecraftFilePicker,
     MinecraftFilePickerResult, MinecraftSelectedFile,
 };
-use minecraftui_skia::{MAX_FRAME_BYTES, Renderer};
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::ffi::c_void;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicI64, Ordering};
@@ -21,21 +21,90 @@ type Boolean = u8;
 
 struct Session {
     gallery: Gallery,
-    renderer: Renderer,
-    viewport: Option<(f32, f32)>,
+    semantic_paths: BTreeMap<i32, Vec<String>>,
 }
 
 impl Session {
-    fn resize(&mut self, width: f32, height: f32) {
-        if self.viewport != Some((width, height)) {
-            self.gallery.layout(width, height);
-            self.viewport = Some((width, height));
+    /// 按需生成可见节点。ID 来自稳定路径，跨语言切换和滚动复用。
+    fn semantic_rows(&mut self) -> Vec<String> {
+        let mut paths = BTreeMap::new();
+        let mut rows = Vec::new();
+        for node in self.gallery.semantics() {
+            if node.role == SemanticRole::Backdrop
+                || (node.role == SemanticRole::Group && node.label.is_empty())
+            {
+                continue;
+            }
+            let mut hash = DefaultHasher::new();
+            node.path.hash(&mut hash);
+            let mut id = hash.finish() as i32 & 0x3fff_ffff;
+            // 与系统保留的负编号分开。避免碰撞使旧快照的操作命中另一个控件。
+            while paths.contains_key(&id)
+                || self
+                    .semantic_paths
+                    .get(&id)
+                    .is_some_and(|path| path != &node.path)
+            {
+                id = (id + 1) & 0x3fff_ffff;
+            }
+            paths.insert(id, node.path);
+            let role = match node.role {
+                SemanticRole::TextField => "EditText",
+                SemanticRole::Slider => "SeekBar",
+                SemanticRole::ScrollView => "ScrollView",
+                SemanticRole::Button | SemanticRole::Option => "Button",
+                SemanticRole::Checkbox => "CheckBox",
+                SemanticRole::Radio => "RadioButton",
+                SemanticRole::Switch => "Switch",
+                SemanticRole::Group | SemanticRole::Backdrop => "TextView",
+            };
+            let checked = match node.checked {
+                Some(false) => 0,
+                Some(true) => 1,
+                None if node.role == SemanticRole::Checkbox => 2,
+                None => -1,
+            };
+            let bounds = node.bounds;
+            // 标签放在最后一列，保留文案里的制表符和换行。输入框仅传语义名称。
+            rows.push(format!(
+                "{id}\t{role}\t{}\t{}\t{}\t{}\t{}\t{}\t{checked}\t{}",
+                bounds.x,
+                bounds.y,
+                bounds.x + bounds.width,
+                bounds.y + bounds.height,
+                u8::from(node.focused),
+                u8::from(node.disabled),
+                node.label,
+            ));
         }
+        self.semantic_paths = paths;
+        rows
+    }
+}
+
+impl AndroidApp for Session {
+    fn layout(&mut self, width: f32, height: f32) {
+        self.gallery.layout(width, height);
+    }
+
+    fn configure(&mut self, font_scale: f32, safe: Insets) {
+        self.gallery.set_font_scale(font_scale);
+        self.gallery
+            .set_safe_area(safe.left, safe.top, safe.right, safe.bottom);
+    }
+
+    fn draw(&mut self, now_ms: u64, render: impl FnOnce(&[Command]) -> bool) -> bool {
+        self.gallery
+            .with_prepared_frame(now_ms, |_, commands| render(commands))
+    }
+
+    fn frame_delay(&self) -> Option<u64> {
+        self.gallery.frame_delay()
     }
 }
 
 thread_local! {
-    static SESSIONS: RefCell<BTreeMap<i64, Session>> = const { RefCell::new(BTreeMap::new()) };
+    static SESSIONS: RefCell<BTreeMap<i64, AndroidHost<Session>>> = const { RefCell::new(BTreeMap::new()) };
 }
 static NEXT_HANDLE: AtomicI64 = AtomicI64::new(1);
 
@@ -44,7 +113,7 @@ fn boundary<T: Default>(call: impl FnOnce() -> T) -> T {
     catch_unwind(AssertUnwindSafe(call)).unwrap_or_default()
 }
 
-fn with_session<T: Default>(handle: i64, call: impl FnOnce(&mut Session) -> T) -> T {
+fn with_host<T: Default>(handle: i64, call: impl FnOnce(&mut AndroidHost<Session>) -> T) -> T {
     // 每个会话的界面、渲染器和事件回调归 Activity 线程所有。
     boundary(|| {
         SESSIONS.with(|sessions| {
@@ -54,6 +123,10 @@ fn with_session<T: Default>(handle: i64, call: impl FnOnce(&mut Session) -> T) -
                 .map_or_else(T::default, call)
         })
     })
+}
+
+fn with_session<T: Default>(handle: i64, call: impl FnOnce(&mut Session) -> T) -> T {
+    with_host(handle, |host| call(&mut host.app))
 }
 
 #[unsafe(no_mangle)]
@@ -77,11 +150,10 @@ extern "system" fn Java_dev_minecraftui_gallery_Native_create(
                 gallery.restore_segmented_level(level);
             }
         }
-        let session = Session {
+        let session = AndroidHost::new(Session {
             gallery,
-            renderer: Renderer::new(),
-            viewport: None,
-        };
+            semantic_paths: BTreeMap::new(),
+        });
         SESSIONS.with(|sessions| sessions.borrow_mut().insert(handle, session));
         handle
     })
@@ -146,9 +218,80 @@ extern "system" fn Java_dev_minecraftui_gallery_Native_pause(
     _class: Object,
     handle: i64,
 ) {
+    with_host(handle, |host| {
+        while host.app.gallery.take_sound().is_some() {}
+        host.trim();
+    });
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_minecraftui_gallery_Native_trimMemory(
+    _env: Env,
+    _class: Object,
+    handle: i64,
+) {
+    with_host(handle, |host| {
+        host.app.semantic_paths.clear();
+        host.trim();
+    });
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_minecraftui_gallery_Native_semanticNodes<'caller>(
+    mut env: EnvUnowned<'caller>,
+    _class: JClass<'caller>,
+    handle: i64,
+) -> Object {
+    env.with_env(|env| -> jni::errors::Result<Object> {
+        let rows = with_session(handle, Session::semantic_rows);
+        let empty = JString::from_str(env, "")?;
+        let array = JObjectArray::<JString>::new(env, rows.len(), &empty)?;
+        for (index, row) in rows.into_iter().enumerate() {
+            env.with_local_frame(4, |env| -> jni::errors::Result<()> {
+                let row = JString::from_str(env, row)?;
+                array.set_element(env, index, &row)
+            })?;
+        }
+        Ok(array.into_raw().cast())
+    })
+    .resolve::<LogErrorAndDefault>()
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_minecraftui_gallery_Native_semanticAction(
+    _env: Env,
+    _class: Object,
+    handle: i64,
+    id: i32,
+    action: i32,
+    time_ms: i64,
+) -> Boolean {
     with_session(handle, |session| {
-        while session.gallery.take_sound().is_some() {}
-        session.renderer.trim();
+        let Some(path) = session.semantic_paths.get(&id) else {
+            return 0;
+        };
+        session.gallery.set_time(time_ms.max(0) as u64);
+        Boolean::from(match action {
+            0 => session.gallery.activate_semantic(path),
+            1 | 2 => session.gallery.adjust_semantic(path, action == 1),
+            _ => false,
+        })
+    })
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_minecraftui_gallery_Native_configure(
+    _env: Env,
+    _class: Object,
+    handle: i64,
+    font_scale: f32,
+    left: f32,
+    top: f32,
+    right: f32,
+    bottom: f32,
+) {
+    with_host(handle, |host| {
+        host.configure(font_scale, Insets::new(left, top, right, bottom))
     });
 }
 
@@ -184,12 +327,13 @@ extern "system" fn Java_dev_minecraftui_gallery_Native_snapshotNavigation<'calle
         // Bundle 按版本保存这一小段导航数据，页面使用稳定名称。
         let compact = state.compact_sidebar.map_or(0, |value| 1 + u8::from(value));
         let wire = format!(
-            "1\t{}\t{}\t{compact}\t{}\t{}\t{}",
+            "2\t{}\t{}\t{compact}\t{}\t{}\t{}\t{}",
             state.page,
             state.language,
             state.sidebar_scroll,
             state.content_scroll,
-            u8::from(state.examples_disabled)
+            u8::from(state.examples_disabled),
+            state.sidebar_appearance,
         );
         Ok(JString::from_str(env, wire)?.as_raw().cast())
     })
@@ -205,33 +349,42 @@ extern "system" fn Java_dev_minecraftui_gallery_Native_restoreNavigation<'caller
 ) {
     env.with_env(|env| -> jni::errors::Result<()> {
         let saved = saved.try_to_string(env)?;
-        let parts: Vec<_> = saved.split('\t').collect();
-        if let [
-            "1",
+        // 第 2 版最多八个字段，多出的分隔符说明快照格式有误。
+        let parts: Vec<_> = saved.splitn(9, '\t').collect();
+        let [
+            version,
             page,
             language,
             compact,
             sidebar_scroll,
             content_scroll,
             disabled,
+            appearance @ ..,
         ] = parts.as_slice()
-        {
-            let compact_sidebar = match *compact {
-                "1" => Some(false),
-                "2" => Some(true),
-                _ => None,
-            };
-            with_session(handle, |session| {
-                session.gallery.restore_navigation(GalleryNavigation {
-                    page: (*page).to_owned(),
-                    language: (*language).to_owned(),
-                    compact_sidebar,
-                    sidebar_scroll: sidebar_scroll.parse().unwrap_or_default(),
-                    content_scroll: content_scroll.parse().unwrap_or_default(),
-                    examples_disabled: *disabled == "1",
-                })
-            });
-        }
+        else {
+            return Ok(());
+        };
+        let sidebar_appearance = match (*version, appearance) {
+            ("1", []) => "",
+            ("2", [value]) if !value.contains(['\r', '\n']) => *value,
+            _ => return Ok(()),
+        };
+        let compact_sidebar = match *compact {
+            "1" => Some(false),
+            "2" => Some(true),
+            _ => None,
+        };
+        with_session(handle, |session| {
+            session.gallery.restore_navigation(GalleryNavigation {
+                page: (*page).to_owned(),
+                language: (*language).to_owned(),
+                compact_sidebar,
+                sidebar_scroll: sidebar_scroll.parse().unwrap_or_default(),
+                content_scroll: content_scroll.parse().unwrap_or_default(),
+                examples_disabled: *disabled == "1",
+                sidebar_appearance: sidebar_appearance.to_owned(),
+            })
+        });
         Ok(())
     })
     .resolve::<LogErrorAndDefault>();
@@ -245,9 +398,7 @@ extern "system" fn Java_dev_minecraftui_gallery_Native_resize(
     width: f32,
     height: f32,
 ) {
-    if width.is_finite() && height.is_finite() && width > 0.0 && height > 0.0 {
-        with_session(handle, |session| session.resize(width, height));
-    }
+    with_host(handle, |host| host.resize(width, height));
 }
 
 #[unsafe(no_mangle)]
@@ -259,20 +410,18 @@ extern "system" fn Java_dev_minecraftui_gallery_Native_pointer(
     x: f32,
     y: f32,
     time_ms: i64,
+    touch: Boolean,
 ) -> Boolean {
-    if !x.is_finite() || !y.is_finite() {
+    let Some(pointer) = pointer_from_action(action, x, y) else {
         return 0;
-    }
-    let pointer = match action {
-        0 => Pointer::Move { x, y },
-        1 => Pointer::Down { x, y },
-        2 => Pointer::Up { x, y },
-        3 => Pointer::Cancel,
-        4 => Pointer::Scroll { delta_y: y },
-        _ => return 0,
     };
     with_session(handle, |session| {
-        Boolean::from(session.gallery.pointer_at(pointer, time_ms.max(0) as u64))
+        let time = time_ms.max(0) as u64;
+        Boolean::from(if touch != 0 {
+            session.gallery.touch_at(pointer, time)
+        } else {
+            session.gallery.pointer_at(pointer, time)
+        })
     })
 }
 
@@ -284,21 +433,8 @@ extern "system" fn Java_dev_minecraftui_gallery_Native_key(
     code: i32,
     time_ms: i64,
 ) -> Boolean {
-    let key = match code {
-        0 => Key::Tab,
-        1 => Key::BackTab,
-        2 => Key::Enter,
-        3 => Key::Space,
-        4 => Key::Left,
-        5 => Key::Right,
-        6 => Key::Up,
-        7 => Key::Down,
-        8 => Key::Home,
-        9 => Key::End,
-        10 => Key::Escape,
-        11 => Key::Backspace,
-        12 => Key::Delete,
-        _ => return 0,
+    let Some(key) = key_from_code(code) else {
+        return 0;
     };
     with_session(handle, |session| {
         session.gallery.set_time(time_ms.max(0) as u64);
@@ -453,32 +589,10 @@ extern "system" fn Java_dev_minecraftui_gallery_Native_render(
     density: f32,
     time_ms: i64,
 ) -> i64 {
-    if !density.is_finite() || density <= 0.0 {
-        return -1;
-    }
-    with_session(handle, |session| {
+    with_host(handle, |host| {
         // SAFETY: Android 保证 env 和 Java Surface 引用在本次调用期间有效。
-        let posted = unsafe {
-            render_surface(env, surface, MAX_FRAME_BYTES, |frame| {
-                session.resize(frame.width as f32 / density, frame.height as f32 / density);
-                session
-                    .gallery
-                    .with_prepared_frame(time_ms.max(0) as u64, |_, commands| {
-                        session.renderer.draw(
-                            commands,
-                            frame.pixels,
-                            frame.width,
-                            frame.height,
-                            frame.row_bytes,
-                            density,
-                        )
-                    })
-            })
-        };
-        posted
-            .then(|| session.gallery.frame_delay())
-            .flatten()
-            .and_then(|delay| i64::try_from(delay).ok())
+        unsafe { host.render(env, surface, density, time_ms.max(0) as u64) }
     })
+    .and_then(|delay| i64::try_from(delay).ok())
     .unwrap_or(-1)
 }

@@ -24,6 +24,13 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
         "disabled",
         "content",
         "actions",
+        "gap",
+        "prepend",
+        "title",
+        "subtitle",
+        "append",
+        "item",
+        "text",
     ],
     events: &["on_click(FnMut())", "on_navigate(FnMut(&str))"],
     dsl: r#"
@@ -210,6 +217,9 @@ pub(in crate::showcase) const CARD_ITEM_PAGE: ComponentPage = ComponentPage {
         "append",
         "prepend_width",
         "append_width",
+        "title",
+        "subtitle",
+        "content",
     ],
     events: &[],
     dsl: r#"

@@ -4,13 +4,12 @@ use std::{cell::RefCell, rc::Rc};
 
 use minecraftui_core::{
     Activation, Binding, Bounds, Command, Component, ComponentContext, Element, ElementExt, Insets,
-    Layout, Node, Sound, VisualState,
+    Layout, Node, Sound, TextMetrics, VisualState,
 };
 
-use crate::ore_ui::{Bevel, estimate, label, paint_framed, rect};
-use crate::oreui_colors::{
-    DISABLED_EDGE, DISABLED_FACE, DISABLED_TEXT, INK, PRIMARY, PRIMARY_ACTIVE, SURFACE_LIGHT, TEXT,
-};
+use crate::ore_ui::{Bevel, label, paint_framed, rect};
+use crate::oreui_colors::{DISABLED_EDGE, DISABLED_FACE, DISABLED_TEXT};
+use crate::oreui_theme::{MinecraftTheme, ORE_COLORS};
 
 const HEIGHT: f32 = 30.0;
 const BODY_PADDING: f32 = 12.0;
@@ -91,13 +90,20 @@ impl MinecraftChip {
 }
 
 impl Component for MinecraftChip {
-    fn render(&self, _: &mut ComponentContext<'_>) -> Element {
+    fn render(&self, cx: &mut ComponentContext<'_>) -> Element {
+        let theme = cx.inherited::<MinecraftTheme>();
+        let theme = theme.as_deref().unwrap_or(&ORE_COLORS);
+        let font_size = cx.font_size(self.font_size);
         let text = self.text.get();
         let selected = self.selected.get();
         let disabled = self.disabled.get();
-        let height = (self.font_size + 12.0).max(HEIGHT);
+        let height = (font_size + 12.0).max(HEIGHT);
         let trailing_inset = if self.closable { 2.0 } else { BODY_PADDING };
-        let label_width = (text.chars().map(estimate).sum::<f32>() * self.font_size).ceil();
+        let metrics = cx.inherited::<TextMetrics>();
+        let label_width =
+            TextMetrics::measure_with(metrics.as_deref(), &text, font_size, f32::INFINITY)
+                .width()
+                .ceil();
         let width = label_width + BODY_PADDING + trailing_inset;
         let mut children = vec![Node::component(
             "body",
@@ -105,7 +111,7 @@ impl Component for MinecraftChip {
             ChipAction {
                 content: ChipContent::Label {
                     text,
-                    size: self.font_size,
+                    size: font_size,
                     trailing_inset,
                 },
                 height,
@@ -145,9 +151,13 @@ impl Component for MinecraftChip {
         Element::new(ChipFace {
             width,
             height,
-            face: self
-                .color
-                .unwrap_or(if selected { PRIMARY } else { SURFACE_LIGHT }),
+            face: self.color.unwrap_or(if selected {
+                theme.primary
+            } else {
+                theme.surface_light
+            }),
+            border: theme.border,
+            shadow: theme.primary_active,
             selected,
             disabled,
         })
@@ -159,11 +169,17 @@ struct ChipFace {
     width: f32,
     height: f32,
     face: u32,
+    border: u32,
+    shadow: u32,
     selected: bool,
     disabled: bool,
 }
 
 impl ElementExt for ChipFace {
+    fn intrinsic_width(&self) -> Option<f32> {
+        Some(self.width)
+    }
+
     fn height(&self) -> f32 {
         self.height
     }
@@ -184,11 +200,11 @@ impl ElementExt for ChipFace {
         let (palette, border, depth) = if self.disabled {
             (Bevel::flat(DISABLED_FACE), DISABLED_EDGE, 0.0)
         } else if self.selected {
-            (Bevel::highlighted(self.face, 20, 0), INK, 3.0)
+            (Bevel::highlighted(self.face, 20, 0), self.border, 3.0)
         } else {
-            (Bevel::highlighted(self.face, 15, 10), INK, 0.0)
+            (Bevel::highlighted(self.face, 15, 10), self.border, 0.0)
         };
-        paint_framed(out, bounds, palette, border, (depth, PRIMARY_ACTIVE));
+        paint_framed(out, bounds, palette, border, (depth, self.shadow));
     }
 }
 
@@ -211,12 +227,18 @@ struct ChipAction {
 }
 
 impl Component for ChipAction {
-    fn render(&self, _: &mut ComponentContext<'_>) -> Element {
+    fn render(&self, cx: &mut ComponentContext<'_>) -> Element {
         let mut element = Element::new(ChipActionFace {
+            color: cx
+                .inherited::<MinecraftTheme>()
+                .map_or(ORE_COLORS.text, |theme| theme.text),
             content: self.content.clone(),
             height: self.height,
             disabled: self.disabled.get(),
         });
+        if let ChipContent::Label { text, .. } = &self.content {
+            element = element.with_accessibility_label(text.clone());
+        }
         if self.interactive {
             // 主体和移除按钮各自接收指针及键盘事件。
             let callback = self.callback.clone();
@@ -233,6 +255,7 @@ impl Component for ChipAction {
 }
 
 struct ChipActionFace {
+    color: u32,
     content: ChipContent,
     height: f32,
     disabled: bool,
@@ -251,7 +274,11 @@ impl ElementExt for ChipActionFace {
         out: &mut Vec<Command>,
     ) {
         let bounds = padding.unwrap_or_default().apply(bounds);
-        let color = if self.disabled { DISABLED_TEXT } else { TEXT };
+        let color = if self.disabled {
+            DISABLED_TEXT
+        } else {
+            self.color
+        };
         if !self.disabled && (state.hovered || state.focused || state.press > 0.0) {
             let surface = Insets::new(EDGE, EDGE, EDGE, EDGE).apply(bounds);
             let overlay = if state.press > 0.0 {

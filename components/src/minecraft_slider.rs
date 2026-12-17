@@ -7,7 +7,8 @@ use minecraftui_core::{
     Insets, Key, Pointer, RangeInput, Signal, Sound, ValueChange, VisualState,
 };
 
-use crate::ore_ui::{self, Bevel, DISABLED_EDGE, INK, inset, rect};
+use crate::ore_ui::{self, Bevel, DISABLED_EDGE, SLIDE_MS, SWAY_MS, inset, rect};
+use crate::oreui_theme::{MinecraftTheme, ORE_COLORS};
 
 const DISABLED_RAIL: u32 = 0xffcfd0d4;
 const DISABLED_THUMB_SHADOW: u32 = 0xffb0b1b5;
@@ -19,6 +20,7 @@ pub struct MinecraftSlider {
     disabled: Binding<bool>,
     readonly: Binding<bool>,
     vertical: bool,
+    frame: bool,
     color: Option<u32>,
     min: u8,
     max: u8,
@@ -29,6 +31,7 @@ pub struct MinecraftSlider {
 }
 
 struct SliderState {
+    theme: Option<Rc<MinecraftTheme>>,
     props: MinecraftSlider,
     local_value: u8,
     continuous_start: Option<u8>,
@@ -45,6 +48,7 @@ impl MinecraftSlider {
             disabled: false.into(),
             readonly: false.into(),
             vertical: false,
+            frame: true,
             color: None,
             min,
             max,
@@ -91,6 +95,12 @@ impl MinecraftSlider {
         self
     }
 
+    /// 嵌入设置项时可只画轨道和滑块，沿用父级背景。
+    pub fn frame(mut self, frame: bool) -> Self {
+        self.frame = frame;
+        self
+    }
+
     /// 设置填充段颜色，保留轨道的矩阵边缘。
     pub fn color(mut self, color: u32) -> Self {
         self.color = Some(color);
@@ -109,6 +119,7 @@ impl Component for MinecraftSlider {
         let state = cx
             .state(|| {
                 Rc::new(RefCell::new(SliderState {
+                    theme: None,
                     props: self.clone(),
                     local_value: self.initial,
                     continuous_start: None,
@@ -119,10 +130,17 @@ impl Component for MinecraftSlider {
             })
             .clone();
         state.borrow_mut().update(self);
+        state.borrow_mut().theme = cx.inherited::<MinecraftTheme>();
         let drag = state.clone();
         let keyboard = state.clone();
+        let reading = state.clone();
         let paint = SliderPaint(state.clone());
         Element::new(paint)
+            .with_accessibility_label(Binding::from_reader(move || {
+                let slider = reading.borrow();
+                let value = slider.current();
+                format!("{value} ({}–{})", slider.props.min, slider.props.max)
+            }))
             .track_pointer()
             .with_range_input(RangeInput::new(
                 self.disabled.clone(),
@@ -406,7 +424,10 @@ impl SliderState {
             return;
         }
         let disabled = self.props.disabled.get();
-        ore_ui::paint_panel(out, inset(b, 2.0), VisualState::default());
+        let theme = self.theme.as_deref().unwrap_or(&ORE_COLORS);
+        if self.props.frame {
+            ore_ui::paint_panel(out, inset(b, 2.0), theme);
+        }
         let content = padding.apply(b);
         if content.width < 8.0 || content.height < 4.0 {
             return;
@@ -422,14 +443,12 @@ impl SliderState {
                 (0.0, 0),
             );
         } else {
-            ore_ui::paint_bevel(
+            ore_ui::paint_framed(
                 out,
                 track,
-                Bevel {
-                    face: 0xff8c8d90,
-                    light: 0xffbababc,
-                    shade: 0xffa3a4a6,
-                },
+                Bevel::highlighted(theme.track, 40, 20),
+                theme.border,
+                (0.0, 0),
             );
         }
         let (thumb_center, fill_width) = if let Some(segments) = self.props.segments {
@@ -465,25 +484,25 @@ impl SliderState {
             },
             if disabled {
                 Bevel::highlighted(DISABLED_RAIL, 40, 20)
-            } else if let Some(color) = self.props.color {
-                Bevel::highlighted(color, 40, 20)
             } else {
-                Bevel {
-                    face: 0xff3c8527,
-                    light: 0xff8aba7d,
-                    shade: 0xff639d52,
-                }
+                Bevel::highlighted(self.props.color.unwrap_or(theme.track_fill), 40, 20)
             },
         );
         if let Some(dividers) = &rail.dividers {
-            for index in 1..dividers.count {
+            // 稠密档位仅抽稀可见刻度，吸附和键盘调值仍保留所有逻辑档位。
+            let stride = (8.0 / dividers.stride).ceil().max(1.0) as usize;
+            for index in (1..dividers.count).filter(|i| usize::from(*i) % stride == 0) {
                 rect(
                     out,
                     dividers.center(f32::from(index)) - dividers.width * 0.5,
                     track.y,
                     dividers.width,
                     track.height,
-                    if disabled { DISABLED_EDGE } else { INK },
+                    if disabled {
+                        DISABLED_EDGE
+                    } else {
+                        theme.border
+                    },
                 );
             }
         }
@@ -504,8 +523,10 @@ impl SliderState {
                 handle,
                 VisualState {
                     hovered,
+                    focused: state.focused,
                     ..VisualState::default()
                 },
+                theme,
             );
         }
     }
@@ -603,6 +624,12 @@ impl SliderState {
     }
 
     fn adjust(&mut self, key: Key) -> bool {
+        if matches!(
+            (self.props.vertical, key),
+            (false, Key::Up | Key::Down) | (true, Key::Left | Key::Right)
+        ) {
+            return false;
+        }
         if self.props.disabled.get()
             || self.props.readonly.get()
             || self.drag.is_some()
@@ -712,7 +739,9 @@ struct SliderTrack {
 impl SliderTrack {
     fn new(bounds: Bounds, segments: Option<u8>) -> Self {
         let margin = TRACK_MARGIN.min(bounds.width * 0.25);
-        let thumb_height = THUMB_SIZE.min(bounds.height);
+        let thumb_height = THUMB_SIZE
+            .min(bounds.height)
+            .min((bounds.width - 2.0 * margin) * 0.5);
         let track_height = TRACK_HEIGHT.min(bounds.height);
         let bounds = Bounds {
             x: bounds.x + margin,
@@ -725,26 +754,25 @@ impl SliderTrack {
             .filter(|&count| count > 1 && inside.width > 0.0)
             .map(|count| {
                 let segments = f32::from(count);
-                let width = 2.0_f32.min(inside.width / (2.0 * segments));
+                let width = 2.0_f32.min(inside.width);
+                // 轨道过窄时在滑块可移动范围内均分，避免首档退到端点以外。
+                let dense = (inside.width + width) / segments < thumb_height * 0.5;
+                let inset = if dense {
+                    (thumb_height * 0.5 - 2.0 + width * 0.5).max(0.0)
+                } else {
+                    0.0
+                };
                 Dividers {
                     count,
-                    origin: inside.x - width * 0.5,
-                    stride: (inside.width + width) / segments,
+                    origin: inside.x - width * 0.5 + inset,
+                    stride: (inside.width + width - 2.0 * inset) / segments,
                     width,
                 }
             });
-        let mut thumb_width = (bounds.width * 0.5)
-            .clamp(4.0, THUMB_SIZE)
-            .min(bounds.width);
-        if let Some(dividers) = &dividers {
-            // 窄轨道上收窄滑块，让首个内部档位仍与端点区分开。
-            let first_center = dividers.center(1.0) - bounds.x;
-            thumb_width = thumb_width.min((2.0 * (first_center - 1.0)).max(4.0));
-        }
         Self {
             bounds,
             inside,
-            thumb_width,
+            thumb_width: thumb_height,
             thumb_height,
             dividers,
         }
@@ -793,7 +821,8 @@ impl SliderTrack {
             let divider_center = dividers.center(position.step);
             let end_inset = self.linear_center(0.0) - dividers.origin;
             let thumb_center = divider_center + position.end_adjustment * end_inset;
-            let fill_end = divider_center + position.end_adjustment * dividers.width * 0.5;
+            let fill_end =
+                divider_center + position.end_adjustment * (self.inside.x - dividers.origin);
             (thumb_center, fill_end)
         } else {
             let fraction = position.step / f32::from(segments);
@@ -812,9 +841,6 @@ impl SliderTrack {
 
 // 拖动方向和停靠动画
 
-const SLIDE_MS: u64 = 100;
-const SNAP_MS: u64 = 105;
-const SWAY_MS: u64 = 175;
 const MAX_SWAY: f32 = 4.0;
 
 fn smooth_step(progress: f32) -> f32 {
@@ -836,14 +862,14 @@ impl SlideCurve {
                     ore_ui::interpolate(slide.from_offset_x, 0.0, progress),
                 ))
             }
-            Self::Snap { .. } if elapsed < SNAP_MS => {
+            Self::Snap { .. } if elapsed < SLIDE_MS => {
                 // 吸附结束时速度降到零，与回摆的起点平滑衔接。
-                let progress = smooth_step(ore_ui::animation_progress(elapsed, SNAP_MS));
+                let progress = smooth_step(ore_ui::animation_progress(elapsed, SLIDE_MS));
                 Some((slide.from.interpolate(slide.target, progress), 0.0))
             }
-            Self::Snap { sway } if sway != 0.0 && elapsed < SNAP_MS + SWAY_MS => {
+            Self::Snap { sway } if sway != 0.0 && elapsed < SLIDE_MS + SWAY_MS => {
                 // 只回摆一次，并让起步和收尾的速度都降到零。
-                let progress = ore_ui::animation_progress(elapsed - SNAP_MS, SWAY_MS);
+                let progress = ore_ui::animation_progress(elapsed - SLIDE_MS, SWAY_MS);
                 let phase = std::f32::consts::TAU * smooth_step(progress);
                 let offset = sway * phase.sin() * (1.0 - progress);
                 Some((slide.target, offset))

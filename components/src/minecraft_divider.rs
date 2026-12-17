@@ -7,8 +7,8 @@ use minecraftui_core::{
 
 use crate::ore_ui::rect;
 use crate::oreui_colors::{DISABLED_EDGE, INK};
+use crate::oreui_size::BORDER_WIDTH as THICKNESS;
 
-const THICKNESS: f32 = 2.0;
 const VERTICAL_HEIGHT: f32 = 24.0;
 
 /// 定向分隔线，默认使用 Ore UI 的边框颜色。

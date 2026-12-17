@@ -11,6 +11,7 @@ use minecraftui_core::{
 use crate::minecraft_icon::paint_named_icon;
 use crate::ore_ui::{Elevation, inset, rect};
 use crate::oreui_colors::INK;
+use crate::oreui_size::{DEFAULT_ICON_SIZE, valid_icon_size};
 
 const DEFAULT_BACKGROUND: u32 = 0xff242425;
 const BORDER: f32 = 3.0;
@@ -66,6 +67,7 @@ pub struct MinecraftAvatar {
     elevation: u8,
     png: Option<&'static [u8]>,
     icon: Binding<String>,
+    icon_size: f32,
     text: Binding<String>,
     alt: Binding<String>,
     on_click: Option<ClickHandler>,
@@ -81,6 +83,7 @@ impl Default for MinecraftAvatar {
             elevation: 0,
             png: None,
             icon: "".into(),
+            icon_size: DEFAULT_ICON_SIZE,
             text: "".into(),
             alt: "".into(),
             on_click: None,
@@ -132,6 +135,12 @@ impl MinecraftAvatar {
         self
     }
 
+    /// 设置占位图标的逻辑边长，图片和头像外框使用各自的尺寸。
+    pub fn icon_size(mut self, size: f32) -> Self {
+        self.icon_size = valid_icon_size(size).unwrap_or(self.icon_size);
+        self
+    }
+
     /// 设置短文字或姓名首字母。显示时转换为大写。
     pub fn text(mut self, text: impl Into<Binding<String>>) -> Self {
         self.text = text.into();
@@ -176,6 +185,7 @@ impl Component for MinecraftAvatar {
             elevation: Elevation::inherited(cx, self.elevation),
             png: self.png,
             icon: self.icon.clone(),
+            icon_size: self.icon_size,
             text: self.text.clone(),
             alt: self.alt.clone(),
         });
@@ -199,6 +209,7 @@ struct AvatarFace {
     elevation: Elevation,
     png: Option<&'static [u8]>,
     icon: Binding<String>,
+    icon_size: f32,
     text: Binding<String>,
     alt: Binding<String>,
 }
@@ -304,7 +315,7 @@ impl AvatarFace {
             });
             index
         });
-        if !paint_named_icon(&self.icon.get(), (edge * 0.55).round(), color, bounds, out) {
+        if !paint_named_icon(&self.icon.get(), self.icon_size, color, bounds, out) {
             let text = self.text.get();
             let text = if text.is_empty() {
                 self.alt.get()

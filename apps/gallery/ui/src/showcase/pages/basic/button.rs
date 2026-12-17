@@ -29,6 +29,7 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
 ui.minecraft_button("save")
     .text("Save")
     .icon("save")
+    .icon_size(24.0)
     .style(MinecraftButtonStyle::Green);
 "#,
 };

@@ -2,6 +2,7 @@
 
 use minecraftui::{MinecraftLayoutOffsets, Ui};
 
+use super::example_support::demo_height;
 use crate::showcase::Preview;
 use crate::showcase::catalog::{ComponentPage, Group};
 
@@ -21,7 +22,7 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     events: &[],
     dsl: r#"
 ui.minecraft_main("viewport")
-    .scroll_height(220.0)
+    .height(320.0)
     .gap(8.0)
     .content(|ui| { ui.minecraft_text("seed").text("World seed"); });
 "#,
@@ -30,8 +31,7 @@ ui.minecraft_main("viewport")
 fn main_content(ui: &mut Ui, preview: &Preview) {
     let content = preview.clone();
     ui.minecraft_main("main")
-        .height(155.0)
-        .scroll_height(144.0)
+        .height(demo_height(preview))
         .offsets(MinecraftLayoutOffsets {
             start: 12.0,
             end: 8.0,
@@ -45,8 +45,13 @@ fn main_content(ui: &mut Ui, preview: &Preview) {
                 "scroll_three",
                 "scroll_four",
                 "scroll_five",
+                "scroll_six",
+                "scroll_seven",
+                "scroll_eight",
             ] {
-                ui.minecraft_text(key).text(content.text(key)).height(25.0);
+                ui.minecraft_setting_item(key)
+                    .title(content.text(key))
+                    .description(content.text("layout_region_details"));
             }
         });
 }

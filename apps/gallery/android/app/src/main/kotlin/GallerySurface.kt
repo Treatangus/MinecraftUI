@@ -2,12 +2,14 @@ package dev.minecraftui.gallery
 
 import android.content.Context
 import android.graphics.PixelFormat
+import android.graphics.Rect
 import android.os.SystemClock
 import android.text.InputType
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.SurfaceHolder
 import android.view.SurfaceView
+import android.view.accessibility.AccessibilityNodeProvider
 import android.view.inputmethod.BaseInputConnection
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
@@ -28,6 +30,22 @@ internal class GallerySurface(
     private var textInput = false
     private var textMultiline = false
     private val keyboard = context.getSystemService(InputMethodManager::class.java)
+    private val safeArea = Rect()
+    private val accessibility = GalleryAccessibility(
+        this,
+        snapshot = { Native.semanticNodes(handle) },
+        perform = { id, action ->
+            val handled = Native.semanticAction(handle, id, action, SystemClock.uptimeMillis())
+            if (handled) {
+                requestFocus()
+                updateKeyboard(Native.acceptsText(handle), show = action == 0)
+                playPendingSounds()
+                startFilePicker()
+                requestFrame()
+            }
+            handled
+        },
+    )
     private val density: Float
         get() = resources.displayMetrics.density
 
@@ -37,20 +55,24 @@ internal class GallerySurface(
     }
     private val delayedFrame = Runnable { requestFrame() }
     // 保留 Runnable 的强引用，Rust 侧只持有 JNI 弱引用。
-    private val reactiveFrame = Runnable { requestFrame() }
+    private val reactiveFrame = Runnable {
+        accessibility.changed()
+        requestFrame()
+    }
 
     init {
-        val locales = resources.configuration.locales
-        if (!locales.isEmpty) Native.setLocale(handle, locales[0].toLanguageTag())
+        syncConfiguration()
         Native.setFrameWaker(handle, reactiveFrame)
         isFocusable = true
         isFocusableInTouchMode = true
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
         holder.setFormat(PixelFormat.RGBA_8888)
         holder.addCallback(this)
     }
 
     fun resume() {
         resumed = true
+        accessibility.changed()
         requestFrame()
     }
 
@@ -59,6 +81,7 @@ internal class GallerySurface(
         cancelPointer()
         updateKeyboard(false)
         cancelFrame()
+        accessibility.clear()
         sounds.pause()
         Native.pause(handle)
     }
@@ -73,7 +96,44 @@ internal class GallerySurface(
 
     fun refreshViewport() {
         cancelPointer()
+        syncConfiguration()
+        accessibility.changed()
         requestFrame()
+    }
+
+    fun setSafeArea(left: Int, top: Int, right: Int, bottom: Int) {
+        if (safeArea.left == left && safeArea.top == top &&
+            safeArea.right == right && safeArea.bottom == bottom
+        ) return
+        safeArea.set(left, top, right, bottom)
+        syncInsets()
+        accessibility.changed()
+        requestFrame()
+    }
+
+    private fun syncConfiguration() {
+        val locales = resources.configuration.locales
+        if (!locales.isEmpty) Native.setLocale(handle, locales[0].toLanguageTag())
+        syncInsets()
+    }
+
+    private fun syncInsets() {
+        val scale = density
+        Native.configure(
+            handle, resources.configuration.fontScale,
+            safeArea.left / scale, safeArea.top / scale, safeArea.right / scale, safeArea.bottom / scale,
+        )
+    }
+
+    fun trimMemory() {
+        accessibility.clear()
+        if (handle != 0L) Native.trimMemory(handle)
+    }
+
+    fun handleBack(): Boolean {
+        val handled = sendKey(Native.KEY_ESCAPE)
+        updateKeyboard(Native.acceptsText(handle))
+        return handled
     }
 
     fun finishFilePicker(id: Long, status: Int, files: Array<String> = emptyArray(), bytes: ByteArray? = null) {
@@ -98,6 +158,7 @@ internal class GallerySurface(
 
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
         Native.resize(handle, width / density, height / density)
+        accessibility.changed()
         requestFrame()
     }
 
@@ -129,6 +190,8 @@ internal class GallerySurface(
     private fun drawFrame() {
         if (hasSurface && handle != 0L && holder.surface.isValid) {
             val delay = Native.render(handle, holder.surface, density, SystemClock.uptimeMillis())
+            accessibility.invalidateSnapshot()
+            if (resumed && textInput && !Native.acceptsText(handle)) updateKeyboard(false)
             playPendingSounds()
             if (delay == 0L) requestFrame()
             if (delay > 0L && resumed && !framePending) {
@@ -168,8 +231,10 @@ internal class GallerySurface(
         else finishFilePicker(id, 2)
     }
 
-    private fun dispatchPointer(action: Int, timeMs: Long, x: Float = 0f, y: Float = 0f): Boolean {
-        val changed = Native.pointer(handle, action, x, y, timeMs)
+    private fun dispatchPointer(
+        action: Int, timeMs: Long, x: Float = 0f, y: Float = 0f, touch: Boolean = false,
+    ): Boolean {
+        val changed = Native.pointer(handle, action, x, y, timeMs, touch)
         if (changed) requestFrame()
         playPendingSounds()
         if (action == Native.POINTER_UP) startFilePicker()
@@ -178,11 +243,15 @@ internal class GallerySurface(
 
     private fun dispatchPosition(action: Int, event: MotionEvent, index: Int) {
         // 系统提供物理像素，运行时布局以逻辑像素计算。
-        dispatchPointer(action, event.eventTime, event.getX(index) / density, event.getY(index) / density)
+        dispatchPointer(
+            action, event.eventTime, event.getX(index) / density, event.getY(index) / density,
+            touch = event.getToolType(index) == MotionEvent.TOOL_TYPE_FINGER,
+        )
     }
 
     private fun dispatchMoves(event: MotionEvent, index: Int) {
         val scale = density
+        val touch = event.getToolType(index) == MotionEvent.TOOL_TYPE_FINGER
         var changed = false
         // 按采样顺序补齐批次中的触点，保留各触点的时间供惯性测速。
         for (sample in 0 until event.historySize) {
@@ -192,6 +261,7 @@ internal class GallerySurface(
                 event.getHistoricalX(index, sample) / scale,
                 event.getHistoricalY(index, sample) / scale,
                 event.getHistoricalEventTime(sample),
+                touch,
             )
             changed = changed || sampleChanged
         }
@@ -201,6 +271,7 @@ internal class GallerySurface(
             event.getX(index) / scale,
             event.getY(index) / scale,
             event.eventTime,
+            touch,
         )
         if (changed || latestChanged) requestFrame()
         playPendingSounds()
@@ -232,6 +303,7 @@ internal class GallerySurface(
                     dispatchPosition(Native.POINTER_UP, event, event.actionIndex)
                     activePointer = MotionEvent.INVALID_POINTER_ID
                     updateKeyboard(Native.acceptsText(handle), show = true)
+                    accessibility.changed()
                     performClick()
                 }
             }
@@ -241,6 +313,11 @@ internal class GallerySurface(
     }
 
     override fun performClick(): Boolean = super.performClick()
+
+    override fun getAccessibilityNodeProvider(): AccessibilityNodeProvider = accessibility
+
+    override fun dispatchHoverEvent(event: MotionEvent): Boolean =
+        accessibility.explore(event) || super.dispatchHoverEvent(event)
 
     override fun onHoverEvent(event: MotionEvent): Boolean {
         if (activePointer != MotionEvent.INVALID_POINTER_ID) return true
@@ -267,6 +344,9 @@ internal class GallerySurface(
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_BUTTON_B) {
+            return event.repeatCount > 0 || handleBack() || super.onKeyDown(keyCode, event)
+        }
         if (Native.acceptsText(handle) && !event.isCtrlPressed && !event.isMetaPressed) {
             val character = event.unicodeChar
             if (character > 0 && !Character.isISOControl(character) && Character.isValidCodePoint(character)) {
@@ -275,7 +355,8 @@ internal class GallerySurface(
         }
         val code = when (keyCode) {
             KeyEvent.KEYCODE_TAB -> if (event.isShiftPressed) Native.KEY_BACK_TAB else Native.KEY_TAB
-            KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_DPAD_CENTER ->
+            KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_BUTTON_A ->
                 Native.KEY_ENTER
             KeyEvent.KEYCODE_SPACE -> Native.KEY_SPACE
             KeyEvent.KEYCODE_DPAD_LEFT -> Native.KEY_LEFT
@@ -315,7 +396,7 @@ internal class GallerySurface(
             keyboard?.restartInput(this)
             if (!editing) keyboard?.hideSoftInputFromWindow(windowToken, 0)
         }
-        if (editing && show) keyboard?.showSoftInput(this, InputMethodManager.SHOW_IMPLICIT)
+        if (editing && show) keyboard?.showSoftInput(this, 0)
     }
 
     private fun insertText(text: String): Boolean {
@@ -324,10 +405,15 @@ internal class GallerySurface(
         return true
     }
 
-    private fun sendKey(code: Int) {
-        if (Native.key(handle, code, SystemClock.uptimeMillis())) requestFrame()
+    private fun sendKey(code: Int): Boolean {
+        val handled = Native.key(handle, code, SystemClock.uptimeMillis())
+        if (handled) {
+            accessibility.changed()
+            requestFrame()
+        }
         playPendingSounds()
         startFilePicker()
+        return handled
     }
 
     private inner class GalleryInputConnection : BaseInputConnection(this@GallerySurface, true) {

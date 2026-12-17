@@ -12,14 +12,27 @@ internal object Native {
     @JvmStatic external fun destroy(handle: Long)
     @JvmStatic external fun setFrameWaker(handle: Long, waker: Runnable?)
     @JvmStatic external fun setLocale(handle: Long, languageTag: String)
+    @JvmStatic external fun configure(
+        handle: Long,
+        fontScale: Float,
+        left: Float,
+        top: Float,
+        right: Float,
+        bottom: Float,
+    )
     @JvmStatic external fun pause(handle: Long)
+    @JvmStatic external fun trimMemory(handle: Long)
+    @JvmStatic external fun semanticNodes(handle: Long): Array<String>?
+    @JvmStatic external fun semanticAction(handle: Long, id: Int, action: Int, timeMs: Long): Boolean
     @JvmStatic external fun snapshot(handle: Long): Long
     @JvmStatic external fun snapshotNavigation(handle: Long): String?
     @JvmStatic external fun restoreNavigation(handle: Long, state: String)
     @JvmStatic external fun resize(handle: Long, width: Float, height: Float)
     // 返回下次绘制前的毫秒数，-1 表示等待下一次外部更新。
     @JvmStatic external fun render(handle: Long, surface: Surface, density: Float, timeMs: Long): Long
-    @JvmStatic external fun pointer(handle: Long, action: Int, x: Float, y: Float, timeMs: Long): Boolean
+    @JvmStatic external fun pointer(
+        handle: Long, action: Int, x: Float, y: Float, timeMs: Long, touch: Boolean,
+    ): Boolean
     @JvmStatic external fun key(handle: Long, code: Int, timeMs: Long): Boolean
     @JvmStatic external fun acceptsText(handle: Long): Boolean
     @JvmStatic external fun textMultiline(handle: Long): Boolean

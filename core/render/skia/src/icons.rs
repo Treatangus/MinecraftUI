@@ -10,6 +10,7 @@ use skia_safe::{
 use crate::color_argb;
 
 const CACHE_CAPACITY: usize = 256;
+const BITMAP_CACHE_BYTES: usize = 4 * 1024 * 1024;
 const PIXEL_CACHE_CAPACITY: usize = 128;
 const PIXEL_CACHE_BYTES: usize = 4 * 1024 * 1024;
 type CacheKey = (usize, usize);
@@ -25,6 +26,7 @@ struct PixelEntry {
 pub(crate) struct IconCache {
     paths: HashMap<CacheKey, Option<Path>>,
     bitmaps: HashMap<CacheKey, Option<Image>>,
+    bitmap_bytes: usize,
     pixels: HashMap<PixelKey, PixelEntry>,
     pixel_bytes: usize,
 }
@@ -69,16 +71,32 @@ impl IconCache {
 
     pub(crate) fn draw_png(&mut self, canvas: &Canvas, bounds: Bounds, png: &'static [u8]) {
         let key = cache_key(png);
-        if self.bitmaps.len() == CACHE_CAPACITY && !self.bitmaps.contains_key(&key) {
-            self.bitmaps.clear();
-        }
-        let image = self
-            .bitmaps
-            .entry(key)
-            .or_insert_with(|| Image::from_encoded(Data::new_copy(png)));
+        let image = if let Some(cached) = self.bitmaps.get(&key) {
+            cached.clone()
+        } else {
+            let image = Image::from_encoded(Data::new_copy(png));
+            // Skia 可延迟解码，按压缩数据与展开后的 RGBA 像素同时计费。
+            let bytes = image.as_ref().map_or(0, |image| {
+                (image.width() as usize)
+                    .saturating_mul(image.height() as usize)
+                    .saturating_mul(4)
+                    .saturating_add(png.len())
+            });
+            if bytes <= BITMAP_CACHE_BYTES {
+                if self.bitmaps.len() >= CACHE_CAPACITY
+                    || self.bitmap_bytes + bytes > BITMAP_CACHE_BYTES
+                {
+                    self.bitmaps.clear();
+                    self.bitmap_bytes = 0;
+                }
+                self.bitmap_bytes += bytes;
+                self.bitmaps.insert(key, image.clone());
+            }
+            image
+        };
         if let Some(image) = image {
             canvas.draw_image_rect_with_sampling_options(
-                &*image,
+                &image,
                 None,
                 bounds_rect(bounds),
                 FilterMode::Nearest,

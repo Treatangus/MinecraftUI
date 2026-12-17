@@ -2,7 +2,9 @@
 
 use std::rc::Rc;
 
-use minecraftui_core::{Component, ComponentContext, Element, Insets, Layout, Node, Rect, Signal};
+use minecraftui_core::{
+    Component, ComponentContext, Element, Insets, Layout, Length, Node, Rect, Signal,
+};
 
 use crate::{minecraft_app::ShellSlot, minecraft_scroll_view::MinecraftScrollView};
 
@@ -65,7 +67,7 @@ impl MinecraftMain {
 }
 
 impl Component for MinecraftMain {
-    fn render(&self, _: &mut ComponentContext<'_>) -> Element {
+    fn render(&self, cx: &mut ComponentContext<'_>) -> Element {
         let children = self.content.as_ref().map_or_else(Vec::new, |slot| slot());
         let offsets = Insets::new(
             self.offsets.start,
@@ -73,7 +75,8 @@ impl Component for MinecraftMain {
             self.offsets.end,
             self.offsets.bottom,
         );
-        let content = if let Some(height) = self.scroll_height {
+        let bounded = cx.layout().has_bounded_height();
+        let content = if self.scroll_height.is_some() || bounded {
             let mut scroll = MinecraftScrollView::new(Vec::new()).with_children();
             if let Some(offset) = &self.scroll_offset {
                 scroll = scroll.bind_offset(offset.clone());
@@ -81,7 +84,8 @@ impl Component for MinecraftMain {
             Node::component_with_children(
                 "scroll",
                 Layout {
-                    height: Some(height),
+                    height: self.scroll_height,
+                    height_rule: self.scroll_height.is_none().then_some(Length::Fill),
                     padding: Some(Insets::default()),
                     ..Layout::default()
                 },
@@ -96,6 +100,7 @@ impl Component for MinecraftMain {
             "main",
             Layout {
                 padding: Some(offsets),
+                height_rule: bounded.then_some(Length::Fill),
                 ..Layout::default()
             },
             0.0,

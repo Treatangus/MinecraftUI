@@ -3,18 +3,23 @@
 use std::{cell::RefCell, rc::Rc};
 
 use minecraftui_core::{
-    Binding, Component, ComponentContext, Element, Insets, Layout, Node, Rect, Signal,
+    Binding, Bounds, Command, Component, ComponentContext, Element, ElementExt, Insets, Label,
+    Layout, Length, Node, Rect, Signal, VisualState,
 };
 
+use crate::minecraft_layout::SideEdges;
 use crate::minecraft_list_item::SharedIconTrail;
+use crate::minecraft_scroll_view::ScrollOverlay;
+use crate::ore_ui::rect;
+use crate::oreui_size::{
+    BORDER_WIDTH, DEFAULT_ICON_SIZE, GROUP_HEIGHT, LIST_INSET, valid_icon_size,
+};
+use crate::oreui_theme::{MinecraftTheme, ORE_COLORS};
 use crate::{
-    MinecraftDivider, MinecraftList, MinecraftListEvent, MinecraftListItem,
-    MinecraftListSelectionStyle, MinecraftScrollView, MinecraftText,
+    MinecraftList, MinecraftListEvent, MinecraftListItem, MinecraftListSelectionStyle,
+    MinecraftListStyle, MinecraftScrollView,
 };
 
-const PADDING: f32 = 3.0;
-const GAP: f32 = 3.0;
-const HEADING_HEIGHT: f32 = 24.0;
 type ChangeHandler = Rc<RefCell<dyn FnMut(MinecraftListEvent)>>;
 
 /// 有稳定键和标题的一组导航项。所有组共用一个选中值。
@@ -43,9 +48,12 @@ pub struct MinecraftSidebar {
     items: Vec<MinecraftListItem>,
     groups: Vec<MinecraftSidebarGroup>,
     compact: Binding<bool>,
+    compact_labels: Binding<bool>,
     disabled: Binding<bool>,
     selection_style: MinecraftListSelectionStyle,
+    style: MinecraftListStyle,
     icon_selection_trail: bool,
+    icon_size: f32,
     selection: Option<Signal<String>>,
     viewport_height: Option<Binding<f32>>,
     scroll_offset: Option<Signal<f32>>,
@@ -53,18 +61,20 @@ pub struct MinecraftSidebar {
 }
 
 impl MinecraftSidebar {
-    /// 包含内边距和滚动条预留空间的图标栏宽度。
-    pub const COMPACT_WIDTH: f32 =
-        MinecraftList::COMPACT_WIDTH + MinecraftScrollView::SCROLLBAR_GUTTER + 2.0 * PADDING;
+    /// 紧凑侧栏只占方形图标行和两条边，滚动指示条覆盖在行内。
+    pub const COMPACT_WIDTH: f32 = MinecraftList::COMPACT_WIDTH + 2.0 * BORDER_WIDTH;
 
     pub fn new() -> Self {
         Self {
             items: Vec::new(),
             groups: Vec::new(),
             compact: false.into(),
+            compact_labels: false.into(),
             disabled: false.into(),
-            selection_style: MinecraftListSelectionStyle::Outline,
+            selection_style: MinecraftListSelectionStyle::Fill,
+            style: MinecraftListStyle::Flat,
             icon_selection_trail: false,
+            icon_size: DEFAULT_ICON_SIZE,
             selection: None,
             viewport_height: None,
             scroll_offset: None,
@@ -90,6 +100,12 @@ impl MinecraftSidebar {
         self
     }
 
+    /// 收起时在图标下方显示单行名称，完整名称仍用于悬停提示与无障碍朗读。
+    pub fn compact_labels(mut self, visible: impl Into<Binding<bool>>) -> Self {
+        self.compact_labels = visible.into();
+        self
+    }
+
     pub fn disabled(mut self, disabled: impl Into<Binding<bool>>) -> Self {
         self.disabled = disabled.into();
         self
@@ -100,9 +116,20 @@ impl MinecraftSidebar {
         self
     }
 
+    pub fn style(mut self, style: MinecraftListStyle) -> Self {
+        self.style = style;
+        self
+    }
+
     /// 切换选中项时，在主图标边缘播放白色轨迹。
     pub fn icon_selection_trail(mut self, enabled: bool) -> Self {
         self.icon_selection_trail = enabled;
+        self
+    }
+
+    /// 同时约束展开和折叠状态的导航图标及选中轨迹。
+    pub fn icon_size(mut self, size: f32) -> Self {
+        self.icon_size = valid_icon_size(size).unwrap_or(self.icon_size);
         self
     }
 
@@ -130,34 +157,32 @@ impl MinecraftSidebar {
 
     fn list(
         &self,
-        id: &str,
         items: &[MinecraftListItem],
         selection: &Signal<String>,
         compact: bool,
         trail: Option<&SharedIconTrail>,
+        gutter: f32,
+        after_heading: bool,
     ) -> Node {
+        let labels = compact && self.compact_labels.get();
         let items = items
             .iter()
             .cloned()
-            .map(|item| item.with_icon_trail(trail.cloned()))
+            .map(|item| item.with_sidebar_options(trail.cloned(), labels))
             .collect();
         let mut list = MinecraftList::new(items)
+            .style(self.style)
+            .icon_size(self.icon_size)
             .show_radio(false)
             .compact(compact)
+            .navigation(gutter, after_heading)
             .selection_style(self.selection_style)
             .disabled(self.disabled.clone())
             .bind_single(selection.clone());
         if let Some(callback) = self.on_change.clone() {
             list = list.on_change(move |event| callback.borrow_mut()(event));
         }
-        Node::component(
-            id,
-            Layout {
-                width: compact.then_some(MinecraftList::COMPACT_WIDTH),
-                ..Layout::default()
-            },
-            list,
-        )
+        Node::component("items", Layout::default(), list)
     }
 }
 
@@ -171,10 +196,18 @@ impl Default for MinecraftSidebar {
 struct SidebarState {
     local_selection: Option<Signal<String>>,
     trail: Option<SharedIconTrail>,
+    overlay: ScrollOverlay,
 }
 
 impl Component for MinecraftSidebar {
     fn render(&self, cx: &mut ComponentContext<'_>) -> Element {
+        let bounded = cx.layout().has_bounded_height();
+        let docked = cx.inherited::<SideEdges>().is_some();
+        let narrow_dock =
+            docked && cx.available_width() <= Self::COMPACT_WIDTH - 2.0 * BORDER_WIDTH;
+        let font_size = cx.font_size(14.0);
+        let theme = cx.inherited::<MinecraftTheme>();
+        let colors = theme.as_deref().unwrap_or(&ORE_COLORS);
         let state = cx.state(SidebarState::default);
         let selection = self.selection.clone().unwrap_or_else(|| {
             state
@@ -198,79 +231,133 @@ impl Component for MinecraftSidebar {
             state.trail = None;
             None
         };
-        let compact = self.compact.get();
+        let compact = narrow_dock || self.compact.get();
+        let height = self.viewport_height.as_ref().map(Binding::get);
+        let scrolling = height.is_some() || bounded;
+        // 仅展开时为文字预留滚动槽，收起后图标按整行居中。
+        let gutter = if scrolling && !compact {
+            MinecraftScrollView::SCROLLBAR_GUTTER
+        } else {
+            0.0
+        };
         let mut sections = Vec::with_capacity(1 + self.groups.len());
         if !self.items.is_empty() {
-            sections.push(self.list("items", &self.items, &selection, compact, trail.as_ref()));
+            sections.push(self.list(
+                &self.items,
+                &selection,
+                compact,
+                trail.as_ref(),
+                gutter,
+                false,
+            ));
         }
         for group in &self.groups {
-            let layout = Layout {
-                height: Some(HEADING_HEIGHT),
-                width: compact.then_some(MinecraftList::COMPACT_WIDTH),
-                ..Layout::default()
-            };
-            // 标题和分隔线等高，折叠时不改变相邻条目的滚动位置。
-            let heading = if compact {
-                MinecraftDivider::new().into_node("heading", layout)
-            } else {
-                Node::component(
-                    "heading",
-                    Layout {
-                        padding: Some(Insets::new(8.0, 0.0, 0.0, 0.0)),
-                        ..layout
-                    },
-                    MinecraftText::new(group.title.clone())
-                        .font_size(13.0)
-                        .color(0xffd0d1d4),
-                )
-            };
+            // 折叠后只保留组间留白和分隔线。
+            let heading = Node::component(
+                "heading",
+                Layout::default(),
+                GroupHeading {
+                    title: (!compact).then(|| group.title.clone()),
+                    font_size,
+                    gutter,
+                    text: colors.text_secondary,
+                    dark: colors.group_dark,
+                    light: colors.group_light,
+                },
+            );
             sections.push(Node::column(
                 format!("group:{}", group.id),
                 Layout::default(),
-                GAP,
+                0.0,
                 vec![
                     heading,
-                    self.list("items", &group.items, &selection, compact, trail.as_ref()),
+                    self.list(
+                        &group.items,
+                        &selection,
+                        compact,
+                        trail.as_ref(),
+                        gutter,
+                        true,
+                    ),
                 ],
             ));
         }
 
-        let padding = Some(PADDING.into());
-        let height = self.viewport_height.as_ref().map(Binding::get);
-        let pane = if let Some(height) = height {
+        let pane = if scrolling {
             let mut scroll = MinecraftScrollView::new(Vec::new())
                 .with_children()
                 .frame(false);
             if let Some(offset) = &self.scroll_offset {
                 scroll = scroll.bind_offset(offset.clone());
             }
-            Node::component_with_children(
-                "pane",
+            scroll.overlay_node(
+                &mut state.overlay,
                 Layout {
-                    padding,
-                    height: Some(height),
+                    height,
+                    height_rule: height.is_none().then_some(Length::Fill),
                     ..Layout::default()
                 },
-                scroll,
-                GAP,
                 sections,
+                compact,
             )
         } else {
-            Node::column(
-                "pane",
-                Layout {
-                    padding,
-                    ..Layout::default()
-                },
-                GAP,
-                sections,
-            )
+            Node::column("pane", Layout::default(), 0.0, sections)
         };
-        let element = Element::new(Rect::new(0.0)).with_children(0.0, vec![pane]);
+        // 停靠时父布局已经分配和绘制两条边。独立侧栏在同一宽度内自行留边。
+        let surface = Rect::new(0.0).with_fill(colors.surface);
+        let (surface, pane) = if docked {
+            (surface, pane)
+        } else {
+            let surface = surface.with_foreground(SideEdges(colors.border), Insets::default());
+            let inset = Layout {
+                padding: Some(Insets::new(BORDER_WIDTH, 0.0, BORDER_WIDTH, 0.0)),
+                ..Layout::default()
+            };
+            (surface, Node::column("interior", inset, 0.0, vec![pane]))
+        };
+        let element = Element::new(surface).with_children(0.0, vec![pane]);
         if let Some(trail) = trail {
             element.with_animation(move |now| trail.borrow_mut().advance(now))
         } else {
             element
         }
+    }
+}
+
+#[derive(Clone)]
+struct GroupHeading {
+    title: Option<Binding<String>>,
+    font_size: f32,
+    gutter: f32,
+    text: u32,
+    dark: u32,
+    light: u32,
+}
+
+impl Component for GroupHeading {
+    fn render(&self, _: &mut ComponentContext<'_>) -> Element {
+        Element::new(self.clone())
+    }
+}
+
+impl ElementExt for GroupHeading {
+    fn height(&self) -> f32 {
+        if self.title.is_some() {
+            GROUP_HEIGHT.max(self.font_size * 1.4 + 12.0)
+        } else {
+            12.0
+        }
+    }
+
+    fn paint(&self, bounds: Bounds, _: Option<Insets>, _: VisualState, out: &mut Vec<Command>) {
+        if let Some(title) = &self.title {
+            let area =
+                Insets::new(LIST_INSET, 4.0, self.gutter + 4.0, 2.0 * BORDER_WIDTH).apply(bounds);
+            Label::paint_text(out, &title.get(), area, self.font_size, self.text, false);
+        }
+        let edge = BORDER_WIDTH.min(bounds.height * 0.5);
+        let y = bounds.y + bounds.height - 2.0 * edge;
+        rect(out, bounds.x, y, bounds.width, edge, self.dark);
+        rect(out, bounds.x, y + edge, bounds.width, edge, self.light);
     }
 }

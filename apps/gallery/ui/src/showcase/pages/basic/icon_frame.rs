@@ -11,13 +11,14 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     icon: "star",
     supports_disabling: false,
     render: icon_frame,
-    properties: &["icon", "selected", "size"],
+    properties: &["icon", "icon_size", "selected", "size"],
     events: &[],
     dsl: r#"
 let selected = Signal::new(false);
 let active = selected.clone();
 ui.minecraft_icon_frame("worlds")
     .icon("mc-x-ui-menu-worlds-tab")
+    .icon_size(40.0)
     .size((48.0, 48.0))
     .selected(Binding::derive(move || active.get()));
 ui.minecraft_button("switch_selection")
@@ -33,11 +34,13 @@ fn icon_frame(ui: &mut Ui, preview: &Preview) {
         ui.minecraft_icon_frame("worlds")
             .size((48.0, 48.0))
             .icon("mc-x-ui-menu-worlds-tab")
+            .icon_size(40.0)
             .selected(Binding::derive(move || worlds.get()));
         let servers = selected.clone();
         ui.minecraft_icon_frame("servers")
             .size((48.0, 48.0))
             .icon("mc-x-ui-menu-server-tab")
+            .icon_size(32.0)
             .selected(Binding::derive(move || !servers.get()));
     });
     ui.minecraft_button("switch_selection")

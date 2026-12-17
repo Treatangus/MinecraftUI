@@ -4,24 +4,24 @@ use std::{cell::RefCell, rc::Rc};
 
 use minecraftui_core::{
     Activation, Binding, Bounds, Command, Component, ComponentContext, Element, ElementExt,
-    InputSource, Insets, Key, Layout, Node, Pointer, RangeInput, Rect, Signal, Sound, ValueChange,
-    VisualState,
+    InputSource, Insets, Key, Layout, Node, Pointer, RangeInput, Rect, Signal, Sound, TextMetrics,
+    ValueChange, VisualState,
 };
 
 use crate::minecraft_button::button_height;
 use crate::minecraft_button_tabs::{MinecraftButtonTabsStyle, paint_button_tab};
 use crate::minecraft_icon_frame::{IconSelectionTrail, paint_selection_icon};
-use crate::ore_ui::{Bevel, estimate, label, paint_bevel, paint_framed};
+use crate::ore_ui::{Bevel, label, paint_bevel, paint_framed};
 use crate::oreui_colors::{
     DISABLED_EDGE, DISABLED_FACE, DISABLED_SHADOW, DISABLED_TEXT, INK, PRIMARY, PRIMARY_ACTIVE,
     SURFACE, SURFACE_LIGHT, TEXT,
 };
+use crate::oreui_size::{DEFAULT_ICON_SIZE, valid_icon_size};
 
 const TAB_GAP: f32 = 4.0;
 const TAB_HEIGHT: f32 = 38.0;
 const PANEL_GAP: f32 = 10.0;
 const TEXT_INSET: f32 = 14.0;
-const ICON_SIZE: f32 = 22.0;
 const ICON_GAP: f32 = 6.0;
 
 pub(crate) type TabChange = Rc<RefCell<dyn FnMut(ValueChange<String>)>>;
@@ -50,6 +50,7 @@ pub struct MinecraftTabItem {
     disabled: Binding<bool>,
     color: Option<u32>,
     icon: Option<Binding<String>>,
+    icon_size: Option<f32>,
 }
 
 impl MinecraftTabItem {
@@ -60,6 +61,7 @@ impl MinecraftTabItem {
             disabled: false.into(),
             color: None,
             icon: None,
+            icon_size: None,
         }
     }
 
@@ -79,9 +81,15 @@ impl MinecraftTabItem {
         self
     }
 
-    /// 设置按钮选项卡的图标。选中动画由整组的 `icon_selection_trail` 属性控制。
+    /// 为普通或按钮选项卡添加图标。按钮选项卡可另行启用图标轨迹。
     pub fn icon(mut self, name: impl Into<Binding<String>>) -> Self {
         self.icon = Some(name.into());
+        self
+    }
+
+    /// 覆盖所在选项卡组的图标边长。
+    pub fn icon_size(mut self, size: f32) -> Self {
+        self.icon_size = valid_icon_size(size).or(self.icon_size);
         self
     }
 }
@@ -130,6 +138,12 @@ impl MinecraftTabs {
 
     pub fn font_size(mut self, size: f32) -> Self {
         self.props.set_font_size(size);
+        self
+    }
+
+    /// 设置本组选项的默认图标边长。
+    pub fn icon_size(mut self, size: f32) -> Self {
+        self.props.set_icon_size(size);
         self
     }
 
@@ -204,6 +218,7 @@ pub(crate) struct TabsProps {
     pub(crate) selection: Option<Signal<String>>,
     pub(crate) on_change: Option<TabChange>,
     size: f32,
+    icon_size: f32,
 }
 
 impl TabsProps {
@@ -214,6 +229,7 @@ impl TabsProps {
             selection: None,
             on_change: None,
             size: 16.0,
+            icon_size: DEFAULT_ICON_SIZE,
         }
     }
 
@@ -221,6 +237,10 @@ impl TabsProps {
         if size.is_finite() && size > 0.0 {
             self.size = size;
         }
+    }
+
+    pub(crate) fn set_icon_size(&mut self, size: f32) {
+        self.icon_size = valid_icon_size(size).unwrap_or(self.icon_size);
     }
 
     pub(crate) fn strip(
@@ -234,19 +254,32 @@ impl TabsProps {
         let selection = self.selection.clone().unwrap_or_else(|| local.clone());
         let current = selection.get();
         let has_button_style = matches!(style, TabStyle::Button { .. });
+        let font_size = cx.font_size(self.size);
+        let metrics = cx.inherited::<TextMetrics>();
+        let tab_height = if has_button_style {
+            button_height(font_size)
+        } else {
+            (font_size + 18.0).max(TAB_HEIGHT)
+        };
         let items: Vec<_> = self
             .items
             .iter()
             .map(|item| {
                 let label = item.label.get();
-                let label_width = (label.chars().map(estimate).sum::<f32>() * self.size).ceil();
-                let icon = if has_button_style {
-                    item.icon
-                        .as_ref()
-                        .map(Binding::get)
-                        .filter(|name| !name.is_empty())
+                let label_width =
+                    TextMetrics::measure_with(metrics.as_deref(), &label, font_size, f32::INFINITY)
+                        .width()
+                        .ceil();
+                let icon = item
+                    .icon
+                    .as_ref()
+                    .map(Binding::get)
+                    .filter(|name| !name.trim().is_empty());
+                let icon_size = item.icon_size.unwrap_or(self.icon_size).min(tab_height);
+                let icon_width = if icon.is_some() {
+                    icon_size + if label.is_empty() { 0.0 } else { ICON_GAP }
                 } else {
-                    None
+                    0.0
                 };
                 ResolvedTab {
                     value: item.value.clone(),
@@ -254,8 +287,9 @@ impl TabsProps {
                     disabled: item.disabled.get(),
                     color: item.color,
                     icon,
+                    icon_size,
                     label_width,
-                    preferred_width: (label_width + TEXT_INSET * 2.0).max(52.0),
+                    preferred_width: (label_width + icon_width + TEXT_INSET * 2.0).max(52.0),
                 }
             })
             .collect();
@@ -281,12 +315,8 @@ impl TabsProps {
             geometry: StripGeometry {
                 vertical,
                 style,
-                font_size: self.size,
-                tab_height: if has_button_style {
-                    button_height(self.size)
-                } else {
-                    (self.size + 18.0).max(TAB_HEIGHT)
-                },
+                font_size,
+                tab_height,
             },
         }
     }
@@ -298,6 +328,7 @@ struct ResolvedTab {
     disabled: bool,
     color: Option<u32>,
     icon: Option<String>,
+    icon_size: f32,
     label_width: f32,
     preferred_width: f32,
 }
@@ -410,6 +441,11 @@ impl Component for TabStrip {
             state: state.clone(),
         })
         .track_pointer();
+        if let Some(index) = cursor {
+            face = face
+                .with_accessibility_label(self.model.items[index].label.clone())
+                .with_accessibility_checked(Some(self.model.active == Some(index)));
+        }
         if active_icon.is_some() {
             let state = state.clone();
             face = face.with_animation(move |now| state.icon_trail.borrow_mut().advance(now));
@@ -656,7 +692,7 @@ fn paint_icon_tab(
     color: u32,
     trail: &IconSelectionTrail,
 ) {
-    let side = ICON_SIZE.min(bounds.width).min(bounds.height);
+    let side = item.icon_size.min(bounds.width).min(bounds.height);
     if side <= 0.0 {
         return;
     }

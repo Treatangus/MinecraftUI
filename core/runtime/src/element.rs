@@ -8,6 +8,20 @@ use crate::{
 pub trait ElementExt: 'static {
     fn height(&self) -> f32;
 
+    /// 允许文字等图元在知道可用宽度后计算换行高度。
+    fn height_for_width(&self, _width: f32) -> f32 {
+        self.height()
+    }
+
+    fn intrinsic_width(&self) -> Option<f32> {
+        None
+    }
+
+    /// 列表行等可交互容器允许插槽内的控件单独获取焦点。
+    fn allows_child_input(&self) -> bool {
+        false
+    }
+
     /// 返回显示子节点沿纵轴的绘制偏移。
     fn painted_child_offset(&self, _bounds: Bounds, _state: VisualState) -> f32 {
         0.0
@@ -25,6 +39,10 @@ pub trait ElementExt: 'static {
 /// 节点在界面中的交互语义。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SemanticRole {
+    TextField,
+    Slider,
+    ScrollView,
+    Group,
     Button,
     Checkbox,
     Radio,
@@ -65,6 +83,8 @@ impl Activation {
 
 /// 组件渲染返回的元素，包含图元、交互和可选的显示子树。
 pub struct Element {
+    pub(crate) accessibility_label: Option<Binding<String>>,
+    pub(crate) accessibility_checked: Option<Binding<Option<bool>>>,
     pub(crate) primitive: Box<dyn ElementExt>,
     pub(crate) activation: Option<Activation>,
     pub(crate) animation: Option<Animation>,
@@ -81,6 +101,8 @@ impl Element {
     pub fn new(primitive: impl ElementExt) -> Self {
         Self {
             primitive: Box::new(primitive),
+            accessibility_label: None,
+            accessibility_checked: None,
             activation: None,
             animation: None,
             tracks_pointer: false,
@@ -93,6 +115,18 @@ impl Element {
         }
     }
 
+    /// 组件提供的默认可访问名称。应用可以在节点上覆盖。
+    pub fn with_accessibility_label(mut self, label: impl Into<Binding<String>>) -> Self {
+        self.accessibility_label = Some(label.into());
+        self
+    }
+
+    /// 从控件的真实值读取选中状态。复选框以 None 表示部分选中。
+    pub fn with_accessibility_checked(mut self, checked: impl Into<Binding<Option<bool>>>) -> Self {
+        self.accessibility_checked = Some(checked.into());
+        self
+    }
+
     /// 让根元素接收激活事件。显示子节点依然使用根元素的输入范围。
     pub fn with_activation(mut self, activation: Activation) -> Self {
         self.activation = Some(activation);
@@ -100,7 +134,15 @@ impl Element {
     }
 
     /// 以场景单调时钟推进动画。回调返回是否仍需要下一帧。
-    pub fn with_animation(mut self, advance: impl FnMut(u64) -> bool + 'static) -> Self {
+    pub fn with_animation(self, mut advance: impl FnMut(u64) -> bool + 'static) -> Self {
+        self.with_timed_animation(move |now| advance(now).then_some(0))
+    }
+
+    /// 返回下次推进前的等待毫秒数。零表示下一帧，None 表示休眠到下一次输入或信号更新。
+    pub fn with_timed_animation(
+        mut self,
+        advance: impl FnMut(u64) -> Option<u64> + 'static,
+    ) -> Self {
         self.animation = Some(Box::new(advance));
         self
     }
@@ -143,7 +185,7 @@ impl Element {
     }
 }
 
-type Animation = Box<dyn FnMut(u64) -> bool>;
+type Animation = Box<dyn FnMut(u64) -> Option<u64>>;
 type RangePointer = Box<dyn FnMut(Bounds, Pointer, u64) -> (bool, Option<Sound>)>;
 
 /// 指针拖动和方向键调整共享的数值输入能力。
@@ -176,9 +218,13 @@ impl RangeInput {
 
 /// 可滚动元素在布局阶段提供子视口，在输入阶段更新滚动距离。
 pub trait ScrollInput: 'static {
+    fn reserved_width(&self, _width: f32, _padding: Option<Insets>) -> f32 {
+        0.0
+    }
     fn disabled(&self) -> bool;
     fn focusable(&self) -> bool;
     fn hit(&self, bounds: Bounds, x: f32, y: f32) -> bool;
+    fn hover(&mut self, _x: f32, _y: f32) {}
     fn child_viewport(
         &self,
         bounds: Bounds,
@@ -221,6 +267,8 @@ pub trait TextInput: 'static {
 
 // 在迁移期复用场景的稳定槽位，图元和激活处理各自只实现所需能力。
 pub(crate) struct MountedElement {
+    pub(crate) accessibility_label: Option<Binding<String>>,
+    pub(crate) accessibility_checked: Option<Binding<Option<bool>>>,
     pub(crate) primitive: Box<dyn ElementExt>,
     pub(crate) activation: Option<Activation>,
     pub(crate) animation: Option<Animation>,
@@ -233,6 +281,26 @@ pub(crate) struct MountedElement {
 }
 
 impl Control for MountedElement {
+    fn semantic_role(&self) -> Option<SemanticRole> {
+        if self.text_input.is_some() {
+            Some(SemanticRole::TextField)
+        } else if self.range_input.is_some() {
+            Some(SemanticRole::Slider)
+        } else if self.scroll_input.is_some() {
+            Some(SemanticRole::ScrollView)
+        } else {
+            self.activation.as_ref().map(|event| event.role)
+        }
+    }
+
+    fn accessibility_label(&self) -> Option<String> {
+        self.accessibility_label.as_ref().map(Binding::get)
+    }
+
+    fn accessibility_checked(&self) -> Option<bool> {
+        self.accessibility_checked.as_ref().and_then(Binding::get)
+    }
+
     fn update_from(&mut self, next: &mut dyn Control) -> bool {
         let Some(next) = next.as_any_mut().downcast_mut::<Self>() else {
             return false;
@@ -243,6 +311,24 @@ impl Control for MountedElement {
 
     fn height(&self) -> f32 {
         self.primitive.height()
+    }
+
+    fn height_for_width(&self, width: f32) -> f32 {
+        self.primitive.height_for_width(width)
+    }
+
+    fn intrinsic_width(&self) -> Option<f32> {
+        self.primitive.intrinsic_width()
+    }
+
+    fn allows_child_input(&self) -> bool {
+        self.primitive.allows_child_input()
+    }
+
+    fn reserved_width(&self, width: f32, padding: Option<Insets>) -> f32 {
+        self.scroll_input
+            .as_ref()
+            .map_or(0.0, |input| input.reserved_width(width, padding))
     }
 
     fn painted_child_offset(&self, bounds: Bounds, state: VisualState) -> f32 {
@@ -279,11 +365,20 @@ impl Control for MountedElement {
                 .scroll_input
                 .as_ref()
                 .is_some_and(|input| input.disabled())
-            || self.text_input.as_ref().is_some_and(|input| input.disabled())
+            || self
+                .text_input
+                .as_ref()
+                .is_some_and(|input| input.disabled())
     }
 
     fn tracks_pointer(&self) -> bool {
         self.tracks_pointer
+    }
+
+    fn pointer_hover(&mut self, x: f32, y: f32) {
+        if let Some(input) = &mut self.scroll_input {
+            input.hover(x, y);
+        }
     }
 
     fn pointer_target(&self) -> bool {
@@ -386,11 +481,15 @@ impl Control for MountedElement {
     }
 
     fn accepts_text(&self) -> bool {
-        self.text_input.as_ref().is_some_and(|input| input.accepts_text())
+        self.text_input
+            .as_ref()
+            .is_some_and(|input| input.accepts_text())
     }
 
     fn input_text(&mut self, text: &str) -> bool {
-        self.text_input.as_mut().is_some_and(|input| input.text(text))
+        self.text_input
+            .as_mut()
+            .is_some_and(|input| input.text(text))
     }
 
     fn advance_caret(&mut self, now: u64) -> Option<u64> {
@@ -398,7 +497,9 @@ impl Control for MountedElement {
     }
 
     fn text_multiline(&self) -> bool {
-        self.text_input.as_ref().is_some_and(|input| input.multiline())
+        self.text_input
+            .as_ref()
+            .is_some_and(|input| input.multiline())
     }
 
     fn scroll(&mut self, delta: f32) -> bool {
@@ -415,9 +516,10 @@ impl Control for MountedElement {
 
     fn handle_key(&mut self, key: Key) -> bool {
         self.text_input.as_mut().is_some_and(|input| input.key(key))
-            || self.scroll_input
-            .as_mut()
-            .is_some_and(|input| input.key(key))
+            || self
+                .scroll_input
+                .as_mut()
+                .is_some_and(|input| input.key(key))
     }
 
     fn has_escape_handler(&self) -> bool {
@@ -476,9 +578,7 @@ impl Control for MountedElement {
         self.animation.is_some()
     }
 
-    fn advance(&mut self, now_ms: u64) -> bool {
-        self.animation
-            .as_mut()
-            .is_some_and(|advance| advance(now_ms))
+    fn advance_animation(&mut self, now_ms: u64) -> Option<u64> {
+        self.animation.as_mut().and_then(|advance| advance(now_ms))
     }
 }

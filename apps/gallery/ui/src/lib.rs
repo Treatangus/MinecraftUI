@@ -5,7 +5,7 @@ mod showcase;
 
 use std::rc::Rc;
 
-use minecraftui::{Bounds, Command, FrameObserver, Key, Pointer, Scene, Sound};
+use minecraftui::{Bounds, Command, FrameObserver, Insets, Key, Pointer, Scene, Sound};
 use showcase::Preview;
 
 pub use minecraftui::{
@@ -19,6 +19,8 @@ pub struct GalleryNavigation {
     /// 手动选择的语言标签。空字符串表示跟随当前系统语言。
     pub language: String,
     pub compact_sidebar: Option<bool>,
+    /// 展示应用的侧栏外观，随导航快照一起恢复。
+    pub sidebar_appearance: String,
     pub sidebar_scroll: f32,
     pub content_scroll: f32,
     pub examples_disabled: bool,
@@ -31,6 +33,9 @@ pub struct Gallery {
     draw_buffer: Vec<Command>,
     preview: Preview,
     mask_started: Option<u64>,
+    surface: Bounds,
+    safe_area: Insets,
+    ui_scale: f32,
 }
 
 impl Default for Gallery {
@@ -48,6 +53,9 @@ impl Gallery {
             draw_buffer: Vec::new(),
             preview,
             mask_started: None,
+            surface: Bounds::default(),
+            safe_area: Insets::default(),
+            ui_scale: 1.0,
         }
     }
 
@@ -60,12 +68,56 @@ impl Gallery {
             return;
         }
         let (width, height) = (width.max(0.0), height.max(0.0));
-        self.preview.resize(width, height);
-        self.scene.layout(Bounds {
+        self.surface = Bounds {
             width,
             height,
             ..Bounds::default()
-        });
+        };
+        self.relayout();
+    }
+
+    fn relayout(&mut self) {
+        self.resize_preview();
+        self.scene.layout(self.surface);
+    }
+
+    fn resize_preview(&self) {
+        // 根场景与触摸共用完整的 Surface 坐标，只有顶栏内容避让挖孔。
+        let scale = self.ui_scale;
+        self.preview.resize(
+            self.surface.width / scale,
+            self.surface.height / scale,
+            Insets::new(
+                self.safe_area.left / scale,
+                self.safe_area.top / scale,
+                self.safe_area.right / scale,
+                0.0,
+            ),
+        );
+    }
+
+    /// 接收宿主报告的物理遮挡，窗口和页面背景始终铺满绘制区域。
+    pub fn set_safe_area(&mut self, left: f32, top: f32, right: f32, bottom: f32) {
+        let area = Insets::new(left, top, right, bottom);
+        if self.safe_area != area {
+            self.safe_area = area;
+            self.relayout();
+        }
+    }
+
+    pub fn set_ui_scale(&mut self, scale: f32) {
+        if scale.is_finite() && scale > 0.0 && self.ui_scale != scale {
+            self.ui_scale = scale;
+            self.resize_preview();
+            self.scene.set_ui_scale(scale);
+        }
+    }
+
+    pub fn set_font_scale(&mut self, scale: f32) {
+        if scale.is_finite() && scale > 0.0 && self.preview.font_scale.set(scale) {
+            self.scene.set_font_scale(scale);
+            self.relayout();
+        }
     }
 
     pub fn commands(&self) -> Vec<Command> {
@@ -107,7 +159,19 @@ impl Gallery {
     }
 
     pub fn key(&mut self, key: Key) -> bool {
-        self.scene.key(key)
+        self.scene.key(key) || (key == Key::Escape && self.preview.close_navigation())
+    }
+
+    pub fn semantics(&self) -> Vec<minecraftui::SemanticNode> {
+        self.scene.semantics()
+    }
+
+    pub fn activate_semantic(&mut self, path: &[String]) -> bool {
+        self.scene.activate_semantic(path)
+    }
+
+    pub fn adjust_semantic(&mut self, path: &[String], forward: bool) -> bool {
+        self.scene.adjust_semantic(path, forward)
     }
 
     pub fn accepts_text(&self) -> bool {
@@ -129,6 +193,11 @@ impl Gallery {
     /// 保留平台的触摸采样时间，供拖动控件计算速度。
     pub fn pointer_at(&mut self, pointer: Pointer, event_ms: u64) -> bool {
         self.scene.pointer_at(pointer, event_ms)
+    }
+
+    /// 触屏保留手指采样时间，并启用小控件的最小命中区域。
+    pub fn touch_at(&mut self, pointer: Pointer, event_ms: u64) -> bool {
+        self.scene.touch_at(pointer, event_ms)
     }
 
     pub fn set_time(&mut self, ms: u64) {

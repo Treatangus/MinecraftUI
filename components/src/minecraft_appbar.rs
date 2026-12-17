@@ -3,8 +3,8 @@
 use std::rc::Rc;
 
 use minecraftui_core::{
-    Binding, Bounds, Command, Component, ComponentContext, Element, ElementExt, Insets, Label,
-    Layout, Node, VisualState,
+    Binding, Bounds, Command, Component, ComponentContext, Element, ElementExt, Insets, Layout,
+    Node, TextMetrics, VisualState,
 };
 
 use crate::{
@@ -155,9 +155,6 @@ impl MinecraftAppbar {
     pub(crate) fn is_fixed(&self) -> bool {
         self.fixed
     }
-    pub(crate) fn layout_height(&self) -> f32 {
-        self.height
-    }
     pub(crate) fn layout_order(&self) -> i32 {
         self.order
     }
@@ -165,16 +162,16 @@ impl MinecraftAppbar {
         self.position
     }
 
-    fn title_node(&self, height: f32) -> Option<Node> {
+    fn title_node(&self, cx: &ComponentContext<'_>, height: f32) -> Option<Node> {
         let title = self.title.as_ref()?.get();
         if title.is_empty() {
             return None;
         }
         // 向上取整并留出误差余量，避免恰好等宽时被单行标签提前截断。
-        let width = title
-            .chars()
-            .map(|letter| Label::estimate(letter) * TITLE_SIZE)
-            .sum::<f32>()
+        let size = cx.font_size(TITLE_SIZE).min(height);
+        let metrics = cx.inherited::<TextMetrics>();
+        let width = TextMetrics::measure_with(metrics.as_deref(), &title, size, f32::INFINITY)
+            .width()
             .ceil()
             + 1.0;
         Some(Node::component(
@@ -184,13 +181,13 @@ impl MinecraftAppbar {
                 padding: Some(Insets::new(TITLE_PADDING, 0.0, TITLE_PADDING, 0.0)),
                 ..Layout::default()
             },
-            BarLabel::new(title.into(), TITLE_SIZE, height),
+            BarLabel::new(title.into(), size, height),
         ))
     }
 }
 
 impl Component for MinecraftAppbar {
-    fn render(&self, _: &mut ComponentContext<'_>) -> Element {
+    fn render(&self, cx: &mut ComponentContext<'_>) -> Element {
         let height = (self.height - BOTTOM_EDGE - SEPARATOR).max(0.0);
         let mut children = Vec::with_capacity(5);
         if let Some(leading) = &self.leading {
@@ -202,7 +199,7 @@ impl Component for MinecraftAppbar {
                 Some(leading),
             ));
         }
-        children.extend(self.title_node(height));
+        children.extend(self.title_node(cx, height));
         if self.left.is_some() {
             let width = self.left_width.unwrap_or(SIDE_WIDTH);
             children.push(bar_slot(

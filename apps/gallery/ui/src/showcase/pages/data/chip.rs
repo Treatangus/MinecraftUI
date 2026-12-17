@@ -11,7 +11,14 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     icon: "object-select",
     supports_disabling: true,
     render: chip,
-    properties: &["text", "selected", "closable", "color", "disabled"],
+    properties: &[
+        "text",
+        "selected",
+        "closable",
+        "color",
+        "disabled",
+        "font_size",
+    ],
     events: &["on_click(FnMut())", "on_close(FnMut())"],
     dsl: r#"
 ui.minecraft_chip("biome")

@@ -208,6 +208,15 @@ impl Floating {
         self
     }
 
+    /// 模态浮层测量与摆放共用的可用区域。窄屏时按短边缩小外边距。
+    pub fn available_bounds(&self, viewport: Bounds) -> Bounds {
+        if self.scrim.is_none() {
+            return viewport;
+        }
+        let margin = MODAL_MARGIN.min(viewport.width.min(viewport.height) * 0.1);
+        Insets::from(margin).apply(viewport)
+    }
+
     pub(crate) fn surface(&self, viewport: Bounds, anchor: Bounds, size: (f32, f32)) -> Bounds {
         if self.scrim.is_none() {
             return self
@@ -218,9 +227,7 @@ impl Floating {
             return Bounds::default();
         }
 
-        // 视口极小时仍保留内容可用空间。
-        let margin = MODAL_MARGIN.min(viewport.width.min(viewport.height) * 0.1);
-        let available = Insets::from(margin).apply(viewport);
+        let available = self.available_bounds(viewport);
         let width = size.0.min(available.width);
         let height = size.1.min(available.height);
         Bounds {

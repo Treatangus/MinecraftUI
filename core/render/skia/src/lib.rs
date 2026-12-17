@@ -1,9 +1,11 @@
 mod icons;
 mod images;
+mod retained;
 mod text;
 mod texture;
 
 pub use images::decode_png_texture;
+pub use retained::{FrameUpdate, RetainedFrame};
 pub use text::text_metrics;
 
 use std::sync::Once;
@@ -12,8 +14,8 @@ use icons::IconCache;
 use images::PngCache;
 use minecraftui_core::{Bounds, Command, FormattedTextRun, LabelAlign};
 use skia_safe::{
-    AlphaType, Canvas, Color, ColorSpace, ColorType, Font, ImageInfo, Paint, PaintStyle, RRect,
-    Rect, Typeface, graphics, surfaces,
+    AlphaType, Canvas, Color, ColorSpace, ColorType, Font, ImageInfo, Matrix, Paint, PaintStyle,
+    RRect, Rect, Typeface, graphics, surfaces,
 };
 use text::{TextFace, with_engine};
 use texture::TextureCache;
@@ -102,6 +104,27 @@ impl Renderer {
         row_bytes: usize,
         scale: f32,
     ) -> bool {
+        self.draw_frame(
+            list,
+            pixels,
+            width,
+            height,
+            row_bytes,
+            scale,
+            FrameUpdate::Full,
+        )
+    }
+
+    fn draw_frame(
+        &mut self,
+        list: &[Command],
+        pixels: &mut [u8],
+        width: usize,
+        height: usize,
+        row_bytes: usize,
+        scale: f32,
+        update: FrameUpdate,
+    ) -> bool {
         // 在包装宿主缓冲区之前校验尺寸、步幅和内存预算。
         let Some(minimum_row) = width.checked_mul(4) else {
             return false;
@@ -132,10 +155,25 @@ impl Renderer {
             return false;
         };
         let canvas = surface.canvas();
+        // 在设备坐标下限定清屏与重绘范围，再应用窗口和应用自身的缩放。
+        if let FrameUpdate::Region {
+            left,
+            top,
+            right,
+            bottom,
+        } = update
+        {
+            canvas.clip_rect(
+                Rect::new(left as f32, top as f32, right as f32, bottom as f32),
+                None,
+                false,
+            );
+        }
         canvas.clear(Color::from_argb(255, 72, 73, 74));
         canvas.scale((scale, scale));
 
         let mut paint = Paint::default();
+        let mut transform = canvas.local_to_device_as_3x3();
         let frame_save_count = canvas.save_count();
         let mut commands = list.iter();
         while let Some(command) = commands.next() {
@@ -151,15 +189,27 @@ impl Renderer {
                 Command::PopClip | Command::PopTransform => {
                     if canvas.save_count() > frame_save_count {
                         canvas.restore();
+                        if matches!(command, Command::PopTransform) {
+                            transform = canvas.local_to_device_as_3x3();
+                        }
                     }
                 }
                 Command::PushRotation { center, degrees } => {
                     canvas.save();
                     canvas.rotate(*degrees, Some((*center).into()));
+                    transform = canvas.local_to_device_as_3x3();
                 }
                 Command::PushTranslation { x, y } => {
                     canvas.save();
                     canvas.translate((*x, *y));
+                    transform = canvas.local_to_device_as_3x3();
+                }
+                Command::PushScale { scale } => {
+                    canvas.save();
+                    if scale.is_finite() && *scale > 0.0 {
+                        canvas.scale((*scale, *scale));
+                        transform = canvas.local_to_device_as_3x3();
+                    }
                 }
                 Command::PushRoundedClip {
                     bounds,
@@ -184,7 +234,8 @@ impl Renderer {
                 } if *width > 0.0 && *height > 0.0 => {
                     paint.set_anti_alias(false);
                     paint.set_color(color_argb(*color));
-                    canvas.draw_rect(Rect::from_xywh(*x, *y, *width, *height), &paint);
+                    let (x, y) = snap_edges(&transform, [*x, x + width], [*y, y + height]);
+                    canvas.draw_rect(Rect::new(x[0], y[0], x[1], y[1]), &paint);
                 }
                 Command::RoundedRect {
                     bounds,
@@ -214,8 +265,7 @@ impl Renderer {
                 Command::RectMatrix { x, y, colors } => {
                     paint.set_anti_alias(false);
                     // 相邻矩阵单元共用像素边界，避免非整数缩放时出现缝隙。
-                    let snap = |edge: f32| (edge * scale).round() / scale;
-                    let (x, y) = (x.map(snap), y.map(snap));
+                    let (x, y) = snap_edges(&transform, *x, *y);
                     for (row, colors) in colors.iter().enumerate() {
                         for (column, color) in colors.iter().enumerate() {
                             if *color >> 24 != 0 && x[column] < x[column + 1] && y[row] < y[row + 1]
@@ -459,4 +509,22 @@ fn paint_glyph_run(
 fn color_argb(argb: u32) -> Color {
     let [alpha, red, green, blue] = argb.to_be_bytes();
     Color::from_argb(alpha, red, green, blue)
+}
+
+/// 普通线条和九宫矩阵共用设备像素边界，平移和嵌套缩放都计入取整。
+fn snap_edges<const N: usize>(
+    transform: &Matrix,
+    x: [f32; N],
+    y: [f32; N],
+) -> ([f32; N], [f32; N]) {
+    if !transform.is_scale_translate() || transform.scale_x() <= 0.0 || transform.scale_y() <= 0.0 {
+        return (x, y);
+    }
+    let snap = |edges: [f32; N], scale: f32, offset: f32| {
+        edges.map(|edge| ((edge * scale + offset).round() - offset) / scale)
+    };
+    (
+        snap(x, transform.scale_x(), transform.translate_x()),
+        snap(y, transform.scale_y(), transform.translate_y()),
+    )
 }

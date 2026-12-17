@@ -2,6 +2,10 @@
 
 #![cfg(target_os = "android")]
 
+mod host;
+
+pub use host::{AndroidApp, AndroidHost, key_from_code, pointer_from_action};
+
 use std::ffi::c_void;
 use std::ptr::{self, NonNull};
 

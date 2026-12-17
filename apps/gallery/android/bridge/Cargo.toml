@@ -1,6 +1,6 @@
 [package]
 name = "minecraftui-gallery-android"
-version = "0.1.0"
+version.workspace = true
 edition = "2024"
 publish = false
 
@@ -13,4 +13,3 @@ jni = "0.22.4"
 minecraftui-backend-android = { path = "../../../../core/platform/android" }
 minecraftui-core = { path = "../../../../core/runtime" }
 minecraftui-gallery = { path = "../../ui" }
-minecraftui-skia = { path = "../../../../core/render/skia" }

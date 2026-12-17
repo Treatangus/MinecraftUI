@@ -10,9 +10,9 @@ use minecraftui_core::{
 use crate::minecraft_scroll_view::MinecraftScrollView;
 use crate::ore_ui::{Bevel, paint_framed, rect};
 use crate::oreui_colors::{BACKGROUND, INK, SURFACE};
+use crate::oreui_size::BORDER_WIDTH as BORDER;
 use crate::oreui_theme::MinecraftTheme;
 
-const BORDER: f32 = 2.0;
 const TITLE_COLOR: u32 = 0xffffffff;
 const SUBTITLE_COLOR: u32 = 0xffd0d1d4;
 const BODY_PADDING: f32 = 14.0;

@@ -17,6 +17,8 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
         "show_first_last",
         "bind_page",
         "disabled",
+        "rtl",
+        "available_width",
     ],
     events: &["on_change(FnMut(ValueChange<usize>))"],
     dsl: r#"

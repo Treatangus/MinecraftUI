@@ -12,6 +12,11 @@ pub(in crate::showcase::pages) fn demo_width(preview: &Preview) -> f32 {
     (preview.example_width() - 30.0).max(1.0)
 }
 
+/// 示例保留可见的上下文，横屏时仍能放下完整的操作行。
+pub(in crate::showcase::pages) fn demo_height(preview: &Preview) -> f32 {
+    (preview.viewport_size.get().1 * 0.52).clamp(280.0, 380.0)
+}
+
 pub(in crate::showcase::pages) fn demo_heading(ui: &mut Ui, preview: &Preview, key: &'static str) {
     ui.minecraft_text(key)
         .text(preview.text(key))

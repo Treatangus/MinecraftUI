@@ -52,7 +52,9 @@ mod minecraft_radio;
 mod minecraft_radio_group;
 mod minecraft_row;
 mod minecraft_scroll_view;
+mod minecraft_section;
 mod minecraft_select;
+mod minecraft_setting_item;
 mod minecraft_sidebar;
 mod minecraft_skeleton;
 mod minecraft_skin_viewer;
@@ -122,7 +124,8 @@ pub use minecraft_icon_frame::MinecraftIconFrame;
 pub use minecraft_layout::MinecraftLayout;
 pub use minecraft_link::MinecraftLink;
 pub use minecraft_list::{
-    MinecraftList, MinecraftListEvent, MinecraftListMode, MinecraftListSelectionStyle,
+    MinecraftList, MinecraftListDivider, MinecraftListEvent, MinecraftListMode,
+    MinecraftListSelectionStyle, MinecraftListStyle,
 };
 pub use minecraft_list_item::MinecraftListItem;
 pub use minecraft_loading_mask::MinecraftLoadingMask;
@@ -140,8 +143,10 @@ pub use minecraft_radio_group::{
     MinecraftRadioGroup, MinecraftRadioGroupDirection, MinecraftRadioOption,
 };
 pub use minecraft_row::{MinecraftGridJustify, MinecraftRow};
-pub use minecraft_scroll_view::MinecraftScrollView;
+pub use minecraft_scroll_view::{MinecraftScrollView, MinecraftScrollbarMode};
+pub use minecraft_section::MinecraftSection;
 pub use minecraft_select::{MinecraftSelect, MinecraftSelectOption, MinecraftSelectPresentation};
+pub use minecraft_setting_item::MinecraftSettingItem;
 pub use minecraft_sidebar::{MinecraftSidebar, MinecraftSidebarGroup};
 pub mod oreui_size;
 pub use minecraft_skeleton::MinecraftSkeleton;

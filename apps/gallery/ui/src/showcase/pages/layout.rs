@@ -10,4 +10,5 @@ pub(in crate::showcase) mod main;
 pub(in crate::showcase) mod panel;
 pub(in crate::showcase) mod row;
 pub(in crate::showcase) mod scroll_view;
+pub(in crate::showcase) mod settings;
 pub(in crate::showcase) mod spacer;

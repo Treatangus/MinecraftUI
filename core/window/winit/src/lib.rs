@@ -1,3 +1,6 @@
+#[cfg(windows)]
+mod gamepad;
+
 use std::error::Error;
 use std::num::NonZeroU32;
 use std::rc::Rc;
@@ -6,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use minecraftui_audio::{self as audio, Cue};
 use minecraftui_core::{Command, Key, Pointer, Sound};
-use minecraftui_skia::{MAX_FRAME_BYTES, Renderer};
+use minecraftui_skia::{FrameUpdate, Renderer, RetainedFrame};
 use softbuffer::{Context, Surface};
 use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalSize, PhysicalPosition};
@@ -90,7 +93,8 @@ struct Desktop<A> {
 struct FrameWindow {
     window: Rc<Window>,
     surface: Surface<OwnedDisplayHandle, Rc<Window>>,
-    rgba: Vec<u8>,
+    frame: RetainedFrame,
+    presented: bool,
     occluded: bool,
     render_error: bool,
     next_frame: Option<Instant>,
@@ -100,6 +104,8 @@ struct FrameWindow {
     active_touch: Option<u64>,
     modifiers: ModifiersState,
     text_input: bool,
+    #[cfg(windows)]
+    gamepad: gamepad::Gamepad,
 }
 
 impl FrameWindow {
@@ -114,7 +120,8 @@ impl FrameWindow {
         Ok(Self {
             window,
             surface,
-            rgba: Vec::new(),
+            frame: RetainedFrame::default(),
+            presented: false,
             occluded: false,
             render_error: false,
             next_frame: None,
@@ -124,6 +131,8 @@ impl FrameWindow {
             active_touch: None,
             modifiers: ModifiersState::empty(),
             text_input: false,
+            #[cfg(windows)]
+            gamepad: gamepad::Gamepad::default(),
         })
     }
 
@@ -159,41 +168,64 @@ impl FrameWindow {
         };
         let pixel_width = width.get() as usize;
         let pixel_height = height.get() as usize;
-        let row_bytes = pixel_width.checked_mul(4).ok_or("invalid row size")?;
-        let byte_count = row_bytes
-            .checked_mul(pixel_height)
-            .filter(|size| *size <= MAX_FRAME_BYTES)
-            .ok_or("window size exceeds the frame buffer budget")?;
-        if byte_count > self.rgba.len() {
-            self.rgba.try_reserve_exact(byte_count - self.rgba.len())?;
-        }
-        self.rgba.resize(byte_count, 0);
-        if self.rgba.capacity().saturating_sub(byte_count) > byte_count {
-            self.rgba.shrink_to_fit();
-        }
-        if !renderer.draw(
+        let previous_presented = std::mem::take(&mut self.presented);
+        let update = self.frame.draw(
+            renderer,
             commands,
-            &mut self.rgba,
             pixel_width,
             pixel_height,
-            row_bytes,
             self.window.scale_factor() as f32,
-        ) {
-            return Err("Skia could not draw the frame".into());
-        }
+        )?;
 
         self.surface.resize(width, height)?;
         let mut target = self.surface.buffer_mut()?;
-        for (target, source) in target.iter_mut().zip(self.rgba.chunks_exact(4)) {
-            // Softbuffer 接收 0x00RRGGBB，Skia 按 RGBA 字节顺序写入。
-            *target = u32::from_be_bytes([0, source[0], source[1], source[2]]);
-        }
+        // 双缓冲切换、首次展示和提交失败后，目标缓冲均须重新填满。
+        let update = if previous_presented && target.age() == 1 {
+            update
+        } else {
+            FrameUpdate::Full
+        };
+        let pixels = self.frame.pixels();
+        let damage = match update {
+            FrameUpdate::Full => {
+                copy_rgba(&mut target, pixels);
+                None
+            }
+            FrameUpdate::Region {
+                left,
+                top,
+                right,
+                bottom,
+            } => {
+                for row in top..bottom {
+                    let start = row * pixel_width + left;
+                    let end = row * pixel_width + right;
+                    copy_rgba(&mut target[start..end], &pixels[start * 4..end * 4]);
+                }
+                Some(softbuffer::Rect {
+                    x: left as u32,
+                    y: top as u32,
+                    width: NonZeroU32::new((right - left) as u32).expect("更新区域宽度为正"),
+                    height: NonZeroU32::new((bottom - top) as u32).expect("更新区域高度为正"),
+                })
+            }
+            FrameUpdate::Unchanged => None,
+        };
         self.window.pre_present_notify();
-        target.present()?;
+        if let Some(rect) = damage {
+            target.present_with_damage(&[rect])?;
+        } else {
+            target.present()?;
+        }
+        self.presented = true;
         Ok(())
     }
 
     fn pause(&mut self, app: &mut impl DesktopApp) -> bool {
+        #[cfg(windows)]
+        {
+            self.gamepad = gamepad::Gamepad::default();
+        }
         self.cursor = None;
         self.mouse_down = false;
         self.active_touch = None;
@@ -201,6 +233,29 @@ impl FrameWindow {
         self.next_frame = None;
         audio::stop();
         app.pointer(Pointer::Cancel)
+    }
+
+    fn finish_input(&mut self, app: &mut impl DesktopApp, previous_volume: u8, changed: bool) {
+        let text_input = self.window.has_focus() && app.accepts_text();
+        if self.text_input != text_input {
+            self.text_input = text_input;
+            self.window.set_ime_allowed(text_input);
+        }
+        let volume = app.output_volume();
+        if previous_volume != 0 && volume == 0 {
+            audio::stop();
+        }
+        play_pending_sounds(app, volume);
+        if changed && self.drawable() {
+            self.window.request_redraw();
+        }
+    }
+}
+
+fn copy_rgba(target: &mut [u32], pixels: &[u8]) {
+    for (target, source) in target.iter_mut().zip(pixels.chunks_exact(4)) {
+        // Softbuffer 接收 0x00RRGGBB，Skia 按 RGBA 字节顺序写入。
+        *target = u32::from_be_bytes([0, source[0], source[1], source[2]]);
     }
 }
 
@@ -243,7 +298,7 @@ impl<A: DesktopApp> ApplicationHandler for Desktop<A> {
     }
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
-        // 动画结束后等待系统事件，空闲时无需定时唤醒。
+        // 只在动画或手柄采样到期时唤醒，手柄轮询本身不触发重绘。
         let next_frame = self
             .window
             .as_mut()
@@ -257,6 +312,22 @@ impl<A: DesktopApp> ApplicationHandler for Desktop<A> {
                 window.window.request_redraw();
                 None
             });
+        #[cfg(windows)]
+        let next_frame = if let Some(window) = self.window.as_mut()
+            && window.window.has_focus()
+            && window.drawable()
+        {
+            let (due, key) = window.gamepad.poll(Instant::now());
+            if let Some(key) = key {
+                self.app.set_time(self.clock.elapsed().as_millis() as u64);
+                let volume = self.app.output_volume();
+                let changed = self.app.key(key);
+                window.finish_input(&mut self.app, volume, changed);
+            }
+            Some(next_frame.map_or(due, |frame| frame.min(due)))
+        } else {
+            next_frame
+        };
         event_loop.set_control_flow(next_frame.map_or(ControlFlow::Wait, ControlFlow::WaitUntil));
     }
 
@@ -290,14 +361,14 @@ impl<A: DesktopApp> ApplicationHandler for Desktop<A> {
                     changed = true;
                 } else {
                     window.pause(&mut self.app);
-                    window.rgba = Vec::new();
+                    window.frame = RetainedFrame::default();
                 }
             }
             WindowEvent::Occluded(occluded) => {
                 window.occluded = occluded;
                 if occluded {
                     window.pause(&mut self.app);
-                    window.rgba = Vec::new();
+                    window.frame = RetainedFrame::default();
                     self.renderer.trim();
                 } else {
                     window.layout(&mut self.app);
@@ -440,19 +511,7 @@ impl<A: DesktopApp> ApplicationHandler for Desktop<A> {
             }
             _ => {}
         }
-        let text_input = window.window.has_focus() && self.app.accepts_text();
-        if window.text_input != text_input {
-            window.text_input = text_input;
-            window.window.set_ime_allowed(text_input);
-        }
-        let volume = self.app.output_volume();
-        if previous_volume != 0 && volume == 0 {
-            audio::stop();
-        }
-        play_pending_sounds(&mut self.app, volume);
-        if changed && window.drawable() {
-            window.window.request_redraw();
-        }
+        window.finish_input(&mut self.app, previous_volume, changed);
     }
 }
 

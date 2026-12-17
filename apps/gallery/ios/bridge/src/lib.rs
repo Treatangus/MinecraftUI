@@ -75,6 +75,20 @@ pub unsafe extern "C" fn minecraftui_ios_set_locale(
     }
 }
 
+/// SAFETY: 调用者在 UIKit 主线程上独占借用有效的宿主句柄。
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn minecraftui_ios_set_font_scale(host: *mut Host, scale: f32) {
+    if scale.is_finite() && scale > 0.0 {
+        // SAFETY: 字号更新与绘制在同一线程串行执行。
+        unsafe {
+            with_host(host, (), |host| {
+                host.gallery.set_font_scale(scale);
+                host.viewport = (0.0, 0.0);
+            });
+        }
+    }
+}
+
 /// SAFETY: UIKit 独占借用有效的宿主句柄与输出缓冲区。
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn minecraftui_ios_draw(
@@ -184,6 +198,7 @@ pub unsafe extern "C" fn minecraftui_ios_pointer(
     x: f32,
     y: f32,
     now: u64,
+    touch: bool,
 ) -> bool {
     if !x.is_finite() || !y.is_finite() {
         return false;
@@ -198,8 +213,11 @@ pub unsafe extern "C" fn minecraftui_ios_pointer(
     // SAFETY: UIKit 在主线程同步借用宿主句柄。
     unsafe {
         with_host(host, false, |host| {
-            host.gallery.set_time(now);
-            host.gallery.pointer(event)
+            if touch {
+                host.gallery.touch_at(event, now)
+            } else {
+                host.gallery.pointer_at(event, now)
+            }
         })
     }
 }

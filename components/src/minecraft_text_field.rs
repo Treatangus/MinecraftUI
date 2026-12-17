@@ -4,12 +4,12 @@ use std::{cell::RefCell, ops::Range, rc::Rc};
 
 use minecraftui_core::{
     Binding, Bounds, Command, Component, ComponentContext, Element, ElementExt, InputSource,
-    Insets, Key, Signal, TextInput, ValueChange, VisualState,
+    Insets, Key, Signal, TextInput, TextMetrics, ValueChange, VisualState,
 };
 
 use crate::ore_ui::{
-    Bevel, DISABLED_EDGE, DISABLED_FACE, DISABLED_SHADOW, DISABLED_TEXT, INK, TEXT, estimate,
-    inset, label, paint_framed, rect,
+    Bevel, DISABLED_EDGE, DISABLED_FACE, DISABLED_SHADOW, DISABLED_TEXT, INK, TEXT, inset, label,
+    paint_framed, rect,
 };
 
 const DEFAULT_PADDING: Insets = Insets {
@@ -19,6 +19,7 @@ const DEFAULT_PADDING: Insets = Insets {
     bottom: 4.0,
 };
 const FOCUS_GREEN: u32 = 0xff6cc349;
+const CARET_WIDTH: f32 = 2.0;
 const CARET_INTERVAL_MS: u64 = 500;
 
 type Callback<T> = Rc<RefCell<dyn FnMut(T)>>;
@@ -192,8 +193,17 @@ impl EditorOptions {
         let state = cx
             .state(|| Rc::new(RefCell::new(Editor::new(self.clone(), mode.clone()))))
             .clone();
-        state.borrow_mut().update(self, mode);
-        Element::new(EditorPaint(state.clone())).with_text_input(EditorInput(state))
+        {
+            let mut editor = state.borrow_mut();
+            editor.update(self, mode);
+            editor.options.font_size = cx.font_size(self.font_size);
+            editor.metrics = cx.inherited::<TextMetrics>();
+            editor.default_padding = cx.layout().padding.is_none();
+        }
+        // 只公开提示词，密码框和普通输入框都不把用户输入作为名称。
+        Element::new(EditorPaint(state.clone()))
+            .with_text_input(EditorInput(state))
+            .with_accessibility_label(self.placeholder.clone())
     }
 }
 
@@ -224,7 +234,10 @@ struct Editor {
     options: EditorOptions,
     mode: EditorMode,
     local_text: Signal<String>,
+    metrics: Option<Rc<TextMetrics>>,
+    default_padding: bool,
     cursor: Option<usize>,
+    first_byte: usize,
     preferred_x: Option<f32>,
     view_width: f32,
     focused: bool,
@@ -238,7 +251,10 @@ impl Editor {
             options,
             mode,
             local_text: Signal::new(String::new()),
+            metrics: None,
+            default_padding: true,
             cursor: None,
+            first_byte: 0,
             preferred_x: None,
             view_width: 0.0,
             focused: false,
@@ -259,6 +275,7 @@ impl Editor {
                 self.local_text = Signal::new(self.value());
             }
             self.cursor = None;
+            self.first_byte = 0;
             self.preferred_x = None;
             self.reset_caret();
         }
@@ -310,24 +327,79 @@ impl Editor {
         self.font_size() * 1.35
     }
 
-    fn natural_height(&self) -> f32 {
+    fn natural_height(&self, width: Option<f32>) -> f32 {
         match &self.mode {
             EditorMode::Single => 40.0_f32.max(self.font_size() + 18.0),
             EditorMode::Multi {
                 rows, auto_grow, ..
             } => {
-                let rows = if auto_grow.get() {
-                    (*rows).max(self.value().split('\n').count())
+                // 运行时已扣除显式内边距，默认内边距和边框由编辑器自己扣除。
+                let padding = if self.default_padding {
+                    DEFAULT_PADDING
                 } else {
-                    *rows
+                    Insets::default()
                 };
-                80.0_f32.max(rows as f32 * self.line_height() + 15.0)
+                let mut count = *rows;
+                if auto_grow.get() {
+                    let available =
+                        width.unwrap_or(f32::INFINITY) - padding.left - padding.right - 4.0;
+                    if available > 0.0 {
+                        count = count.max(self.wrapped_lines(&self.value(), available).len());
+                    }
+                }
+                80.0_f32.max(count as f32 * self.line_height() + padding.top + padding.bottom + 4.0)
             }
         }
     }
 
     fn advance(&self, character: char, obscured: bool) -> f32 {
-        self.font_size() * estimate(if obscured { '•' } else { character })
+        // StyledText 使用固定 UI 字体族。用同一字体回退链的前进量，保留空格的宽度。
+        let glyph = if obscured { '•' } else { character };
+        let mut bytes = [0; 4];
+        TextMetrics::measure_with(
+            self.metrics.as_deref(),
+            glyph.encode_utf8(&mut bytes),
+            self.font_size(),
+            f32::INFINITY,
+        )
+        .advance
+    }
+
+    fn wrapped_lines(&self, text: &str, width: f32) -> Vec<Range<usize>> {
+        wrap_lines(text, width, |character| self.advance(character, false))
+    }
+
+    fn visible_line(&self, text: &str, cursor: usize, width: f32, obscured: bool) -> Range<usize> {
+        let mut start = 0;
+        if self.focused {
+            // 仅在光标离开视口时移动左边界，点击已显示的字符时保留当前位置。
+            start = text.floor_char_boundary(self.first_byte.min(cursor));
+            let mut occupied = CARET_WIDTH;
+            for (index, character) in text[start..cursor].char_indices().rev() {
+                occupied += self.advance(character, obscured);
+                if occupied > width {
+                    start += index + character.len_utf8();
+                    break;
+                }
+            }
+        }
+        // 保留最右侧部分可见的字符，裁剪之后的内容无需发送给渲染器。
+        let mut occupied = 0.0;
+        for (index, character) in text[start..].char_indices() {
+            occupied += self.advance(character, obscured);
+            if occupied > width {
+                return start..start + index + character.len_utf8();
+            }
+        }
+        // 删除字符或窗口变宽后，尽量将左侧内容补回可见区域。
+        for (index, character) in text[..start].char_indices().rev() {
+            occupied += self.advance(character, obscured);
+            if occupied + CARET_WIDTH > width {
+                break;
+            }
+            start = index;
+        }
+        start..text.len()
     }
 
     fn content_bounds(&self, bounds: Bounds, padding: Option<Insets>) -> Bounds {
@@ -338,30 +410,20 @@ impl Editor {
         let cursor = self.cursor_in(text);
         let obscured = self.options.password.get();
         let (lines, first, shown) = if self.mode.multiline() {
-            let lines = wrap_lines(text, width, |character| self.advance(character, obscured));
+            let lines = self.wrapped_lines(text, width);
             let caret_row = line_at(&lines, cursor);
             let shown = (height / self.line_height()).floor().max(1.0) as usize;
             let first = if self.focused {
-                caret_row.saturating_sub(shown.saturating_sub(1))
+                line_at(&lines, self.first_byte)
+                    .min(caret_row)
+                    .max(caret_row.saturating_sub(shown - 1))
+                    .min(lines.len().saturating_sub(shown))
             } else {
                 0
             };
             (lines, first, shown)
         } else {
-            let mut start = cursor;
-            let mut visible = 0.0;
-            if self.focused {
-                for (index, character) in text[..cursor].char_indices().rev() {
-                    visible += self.advance(character, obscured);
-                    if visible + 2.0 > width {
-                        break;
-                    }
-                    start = index;
-                }
-            } else {
-                start = 0;
-            }
-            (vec![start..text.len()], 0, 1)
+            (vec![self.visible_line(text, cursor, width, obscured)], 0, 1)
         };
         View {
             lines,
@@ -423,7 +485,7 @@ fn wrap_lines(text: &str, width: f32, advance: impl Fn(char) -> f32) -> Vec<Rang
             continue;
         }
         let step = advance(character);
-        if occupied + step + 2.0 > width && index > start {
+        if occupied + step + CARET_WIDTH > width && index > start {
             lines.push(start..index);
             start = index;
             occupied = 0.0;
@@ -450,7 +512,11 @@ struct EditorPaint(Rc<RefCell<Editor>>);
 
 impl ElementExt for EditorPaint {
     fn height(&self) -> f32 {
-        self.0.borrow().natural_height()
+        self.0.borrow().natural_height(None)
+    }
+
+    fn height_for_width(&self, width: f32) -> f32 {
+        self.0.borrow().natural_height(Some(width))
     }
 
     fn paint(
@@ -480,11 +546,12 @@ impl ElementExt for EditorPaint {
         );
         let content = editor.content_bounds(bounds, padding);
         editor.view_width = content.width;
-        if content.width < 2.0 || content.height < editor.font_size() {
+        if content.width < CARET_WIDTH || content.height < editor.font_size() {
             return;
         }
         let value = editor.value();
         let view = editor.view(&value, content.width, content.height);
+        editor.first_byte = view.lines[view.first].start;
         let caret_row = line_at(&view.lines, view.cursor);
         let line_height = if editor.mode.multiline() {
             editor.line_height()
@@ -536,9 +603,9 @@ impl ElementExt for EditorPaint {
                     .sum();
                 rect(
                     out,
-                    row_bounds.x + caret_width,
+                    row_bounds.x + caret_width.min((row_bounds.width - CARET_WIDTH).max(0.0)),
                     row_bounds.y + (line_height - editor.font_size()) * 0.5,
-                    2.0,
+                    CARET_WIDTH,
                     editor.font_size(),
                     FOCUS_GREEN,
                 );
@@ -670,11 +737,7 @@ impl TextInput for EditorInput {
             Key::Left => previous(),
             Key::Right => following(),
             Key::Home | Key::End | Key::Up | Key::Down if editor.mode.multiline() => {
-                let lines = wrap_lines(
-                    &value,
-                    editor.view_width.max(editor.font_size()),
-                    |character| editor.advance(character, false),
-                );
+                let lines = editor.wrapped_lines(&value, editor.view_width.max(CARET_WIDTH));
                 let current = line_at(&lines, cursor);
                 if matches!(key, Key::Up | Key::Down) {
                     let target = if key == Key::Up {

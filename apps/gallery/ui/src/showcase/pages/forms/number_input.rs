@@ -19,6 +19,10 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
         "label",
         "readonly",
         "disabled",
+        "description",
+        "hint",
+        "placeholder",
+        "required",
     ],
     events: &["on_change(FnMut(ValueChange<Option<f64>>))"],
     dsl: r#"

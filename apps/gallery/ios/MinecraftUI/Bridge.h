@@ -14,6 +14,7 @@ void minecraftui_ios_set_frame_waker(MinecraftUIHost * _Nonnull host,
                                     void * _Nullable context);
 void minecraftui_ios_set_locale(MinecraftUIHost * _Nonnull host,
                                 const uint8_t * _Nonnull tag, size_t length);
+void minecraftui_ios_set_font_scale(MinecraftUIHost * _Nonnull host, float scale);
 bool minecraftui_ios_draw(MinecraftUIHost * _Nonnull host, uint8_t * _Nonnull pixels,
                           size_t width, size_t height, size_t row_bytes, size_t capacity,
                           float scale);
@@ -21,7 +22,7 @@ bool minecraftui_ios_render(MinecraftUIHost * _Nonnull host, uint8_t * _Nonnull 
                             size_t width, size_t height, size_t row_bytes, size_t capacity,
                             float scale, uint64_t now, bool * _Nonnull animated);
 bool minecraftui_ios_pointer(MinecraftUIHost * _Nonnull host, uint8_t kind, float x, float y,
-                             uint64_t now);
+                             uint64_t now, bool touch);
 bool minecraftui_ios_key(MinecraftUIHost * _Nonnull host, uint8_t kind, uint64_t now);
 bool minecraftui_ios_accepts_text(MinecraftUIHost * _Nonnull host);
 bool minecraftui_ios_input_text(MinecraftUIHost * _Nonnull host, const uint8_t * _Nonnull text,

@@ -1,3 +1,5 @@
+use crate::{CrossAxisAlignment, Length, MainAxisAlignment, MinecraftAvatarSize, OreUiSize};
+use crate::{MinecraftSection, MinecraftSettingItem};
 use std::{any::Any, ops::RangeInclusive, rc::Rc, sync::Arc};
 
 use crate::{
@@ -92,14 +94,20 @@ impl Ui {
     /// 将声明树挂载为带布局、焦点和输入状态的场景。
     pub fn mount(self) -> Scene {
         // 无名根容器统一承载视口滚动，外层节点的声明 ID 仍可直接查询。
-        Node::column("", Layout::default(), 0.0, self.into_nodes()).mount()
+        let root = Node::column("", Layout::default(), 0.0, self.into_nodes());
+        #[cfg(feature = "skia")]
+        let root = root.with_context(minecraftui_skia::text_metrics());
+        root.mount()
     }
 
     /// 将宿主服务传给场景根节点，供所有后代读取。
     pub fn mount_with_context<T: 'static>(self, value: Rc<T>) -> Scene {
-        Node::column("", Layout::default(), 0.0, self.into_nodes())
-            .with_context(value)
-            .mount()
+        let root = Node::column("", Layout::default(), 0.0, self.into_nodes()).with_context(value);
+        #[cfg(feature = "skia")]
+        if std::any::TypeId::of::<T>() != std::any::TypeId::of::<crate::TextMetrics>() {
+            return root.mount_with_service(minecraftui_skia::text_metrics());
+        }
+        root.mount()
     }
 
     /// 声明可随读取的信号更新的子树。同级节点用业务 ID 保留各自状态。
@@ -366,6 +374,17 @@ impl Ui {
 
     pub fn minecraft_layout(&mut self, id: impl Into<String>) -> Builder<'_, MinecraftLayout> {
         self.component(id, MinecraftLayout::new())
+    }
+
+    pub fn minecraft_section(&mut self, id: impl Into<String>) -> Builder<'_, MinecraftSection> {
+        self.component(id, MinecraftSection::new())
+    }
+
+    pub fn minecraft_setting_item(
+        &mut self,
+        id: impl Into<String>,
+    ) -> Builder<'_, MinecraftSettingItem> {
+        self.component(id, MinecraftSettingItem::new())
     }
 
     pub fn minecraft_main(&mut self, id: impl Into<String>) -> Builder<'_, MinecraftMain> {
@@ -643,6 +662,7 @@ impl Ui {
         self.children.push(Box::new(TypedDeclaration {
             id: id.into(),
             layout: Layout::default(),
+            accessibility_label: None,
             content: Some(content),
             children: None,
             node,
@@ -676,6 +696,7 @@ impl Declaration for Node {
 struct TypedDeclaration<T> {
     id: String,
     layout: Layout,
+    accessibility_label: Option<Binding<String>>,
     content: Option<T>,
     children: Option<Box<ChildContent>>,
     node: fn(String, Layout, T, Option<Box<ChildContent>>) -> Node,
@@ -684,7 +705,11 @@ struct TypedDeclaration<T> {
 impl<T: 'static> Declaration for TypedDeclaration<T> {
     fn into_node(self: Box<Self>) -> Node {
         let content = self.content.expect("挂载前必须完成控件配置");
-        (self.node)(self.id, self.layout, content, self.children)
+        let node = (self.node)(self.id, self.layout, content, self.children);
+        match self.accessibility_label {
+            Some(label) => node.with_accessibility_label(label),
+            None => node,
+        }
     }
 }
 
@@ -713,20 +738,47 @@ pub struct Builder<'ui, T> {
     declaration: &'ui mut TypedDeclaration<T>,
 }
 
-impl<T> Builder<'_, T> {
-    /// 使用逻辑像素宽高元组或尺寸预设。最终宽度受父容器可用空间限制。
-    pub fn size(self, size: impl Into<(f32, f32)>) -> Self {
-        let (width, height) = size.into();
-        self.width(width).height(height)
-    }
+/// 宽高允许分别使用像素、百分比或父容器的剩余空间。
+pub struct Size(Length, Length);
 
-    pub fn width(self, width: f32) -> Self {
-        self.declaration.layout.width = Some(width);
+impl<W: Into<Length>, H: Into<Length>> From<(W, H)> for Size {
+    fn from((width, height): (W, H)) -> Self {
+        Self(width.into(), height.into())
+    }
+}
+
+impl From<OreUiSize> for Size {
+    fn from(size: OreUiSize) -> Self {
+        Self::from(<(f32, f32)>::from(size))
+    }
+}
+
+impl From<MinecraftAvatarSize> for Size {
+    fn from(size: MinecraftAvatarSize) -> Self {
+        Self::from(<(f32, f32)>::from(size))
+    }
+}
+
+impl<T> Builder<'_, T> {
+    /// 为图标按钮或自定义内容提供可朗读的名称，支持响应式多语言文案。
+    pub fn accessibility_label(self, label: impl Into<Binding<String>>) -> Self {
+        self.declaration.accessibility_label = Some(label.into());
         self
     }
 
-    pub fn height(self, height: f32) -> Self {
-        self.declaration.layout.height = Some(height);
+    /// 使用逻辑像素宽高元组或尺寸预设。最终宽度受父容器可用空间限制。
+    pub fn size(self, size: impl Into<Size>) -> Self {
+        let Size(width, height) = size.into();
+        self.width(width).height(height)
+    }
+
+    pub fn width(self, width: impl Into<Length>) -> Self {
+        self.declaration.layout = self.declaration.layout.with_width(width);
+        self
+    }
+
+    pub fn height(self, height: impl Into<Length>) -> Self {
+        self.declaration.layout = self.declaration.layout.with_height(height);
         self
     }
 
@@ -741,6 +793,24 @@ impl<T> Builder<'_, T> {
     pub fn max_size(self, width: f32, height: f32) -> Self {
         self.declaration.layout.max_width = Some(width);
         self.declaration.layout.max_height = Some(height);
+        self
+    }
+
+    /// 未指定高度时，按分配到的宽度和宽高比计算自然高度。
+    pub fn aspect_ratio(self, ratio: f32) -> Self {
+        self.declaration.layout.aspect_ratio = Some(ratio);
+        self
+    }
+
+    /// 在水平容器中按权重分配额外空间。权重为零时不参与扩展。
+    pub fn flex_grow(self, weight: f32) -> Self {
+        self.declaration.layout.flex_grow = Some(weight);
+        self
+    }
+
+    /// 在常规行空间不足时按权重收缩，零表示优先保留当前尺寸。
+    pub fn flex_shrink(self, weight: f32) -> Self {
+        self.declaration.layout.flex_shrink = Some(weight);
         self
     }
 
@@ -839,6 +909,23 @@ control_properties!(MinecraftNumberInput {
 });
 
 impl Builder<'_, StackContent> {
+    /// 水平排列时，放不下的子项移到下一行，行间沿用 gap。
+    pub fn wrap(self, enabled: bool) -> Self {
+        self.declaration.layout.wrap = enabled;
+        self
+    }
+
+    /// 分配主轴上的剩余空间，gap 为最小间距。
+    pub fn justify(self, alignment: MainAxisAlignment) -> Self {
+        self.declaration.layout.justify = alignment;
+        self
+    }
+
+    pub fn align(self, alignment: CrossAxisAlignment) -> Self {
+        self.declaration.layout.align = alignment;
+        self
+    }
+
     /// 指定相邻子节点在排列方向上的间距。
     pub fn gap(mut self, gap: f32) -> Self {
         self.properties().gap = gap;
@@ -910,6 +997,10 @@ impl Builder<'_, MinecraftScrollView> {
 }
 
 impl Builder<'_, MinecraftSwitch> {
+    pub fn frame(self, frame: bool) -> Self {
+        self.configure(|toggle| toggle.frame(frame))
+    }
+
     pub fn text(self, text: impl Into<Binding<String>>) -> Self {
         self.configure(|toggle| toggle.text(text))
     }
@@ -936,6 +1027,10 @@ impl Builder<'_, MinecraftSwitch> {
 }
 
 impl Builder<'_, MinecraftSlider> {
+    pub fn frame(self, frame: bool) -> Self {
+        self.configure(|slider| slider.frame(frame))
+    }
+
     pub fn range(self, range: RangeInclusive<u8>) -> Self {
         self.configure(|slider| slider.range(range))
     }
@@ -971,6 +1066,10 @@ impl Builder<'_, MinecraftSlider> {
 }
 
 impl Builder<'_, MinecraftText> {
+    pub fn wrap(self, enabled: bool) -> Self {
+        self.configure(|label| label.wrap(enabled))
+    }
+
     pub fn text(self, text: impl Into<Binding<String>>) -> Self {
         self.configure(|label| label.text(text))
     }
@@ -1065,6 +1164,7 @@ control_properties!(MinecraftSkinViewer {
 });
 
 control_properties!(MinecraftSelect {
+    icon_size: f32,
     options: impl Into<Binding<Vec<MinecraftSelectOption>>>,
     label: impl Into<Binding<String>>,
     placeholder: impl Into<Binding<String>>,
@@ -1077,6 +1177,7 @@ control_properties!(MinecraftSelect {
 });
 
 control_properties!(MinecraftAutocomplete {
+    icon_size: f32,
     options: impl Into<Binding<Vec<MinecraftSelectOption>>>,
     placeholder: impl Into<Binding<String>>,
     empty_text: impl Into<Binding<String>>,
@@ -1089,6 +1190,7 @@ control_properties!(MinecraftAutocomplete {
 });
 
 control_properties!(MinecraftMenu {
+    icon_size: f32,
     label: impl Into<Binding<String>>,
     disabled: impl Into<Binding<bool>>,
     item: MinecraftMenuItem,
@@ -1157,6 +1259,7 @@ impl Builder<'_, MinecraftPopHost> {
 }
 
 control_properties!(MinecraftScrollView {
+    scrollbar: crate::MinecraftScrollbarMode,
     items: Vec<Binding<String>>,
     font_size: f32,
     disabled: impl Into<Binding<bool>>,
@@ -1188,6 +1291,7 @@ control_properties!(MinecraftChip {
 });
 
 control_properties!(MinecraftIconFrame {
+    icon_size: f32,
     icon: impl Into<Binding<String>>,
     selected: impl Into<Binding<bool>>,
 });
@@ -1200,6 +1304,19 @@ control_properties!(MinecraftIcon {
 
 control_properties!(MinecraftApp { background: impl Into<Binding<u32>>, gap: f32 });
 content_slots!(MinecraftApp { content });
+control_properties!(MinecraftSection {
+    title: impl Into<Binding<String>>,
+    description: impl Into<Binding<String>>,
+    gap: f32,
+});
+content_slots!(MinecraftSection { content });
+control_properties!(MinecraftSettingItem {
+    title: impl Into<Binding<String>>,
+    description: impl Into<Binding<String>>,
+    value: impl Into<Binding<String>>,
+    divider: bool,
+});
+content_slots!(MinecraftSettingItem { content, trailing });
 control_properties!(MinecraftLayout {
     start_width: f32,
     end_width: f32,
@@ -1251,6 +1368,7 @@ content_slots!(MinecraftAppbar {
     right
 });
 control_properties!(MinecraftAppbarButton {
+    icon_size: f32,
     text: impl Into<Binding<String>>,
     icon: impl Into<Binding<String>>,
     disabled: impl Into<Binding<bool>>,
@@ -1260,12 +1378,16 @@ control_properties!(MinecraftAppbarButton {
 });
 content_slots!(MinecraftAppbarButton { content });
 control_properties!(MinecraftAppbarIcon {
+    icon_size: f32,
     icon: impl Into<Binding<String>>,
     disabled: impl Into<Binding<bool>>,
     tip: impl Into<Binding<String>>,
     on_click: impl FnMut() + 'static,
 });
 control_properties!(MinecraftList {
+    icon_size: f32,
+    style: crate::MinecraftListStyle,
+    divider: crate::MinecraftListDivider,
     items: Vec<MinecraftListItem>,
     mode: MinecraftListMode,
     show_radio: bool,
@@ -1277,10 +1399,13 @@ control_properties!(MinecraftList {
     on_change: impl FnMut(MinecraftListEvent) + 'static,
 });
 control_properties!(MinecraftSidebar {
+    icon_size: f32,
+    style: crate::MinecraftListStyle,
     items: Vec<MinecraftListItem>,
     groups: Vec<MinecraftSidebarGroup>,
     icon_selection_trail: bool,
     compact: impl Into<Binding<bool>>,
+    compact_labels: impl Into<Binding<bool>>,
     disabled: impl Into<Binding<bool>>,
     selection_style: MinecraftListSelectionStyle,
     bind_selection: Signal<String>,
@@ -1289,6 +1414,8 @@ control_properties!(MinecraftSidebar {
     on_change: impl FnMut(MinecraftListEvent) + 'static,
 });
 control_properties!(MinecraftListItem {
+    icon_size: f32,
+    style: crate::MinecraftListStyle,
     label: impl Into<Binding<String>>,
     subtitle: impl Into<Binding<String>>,
     disabled: impl Into<Binding<bool>>,
@@ -1308,20 +1435,32 @@ impl Builder<'_, MinecraftListItem> {
     }
 
     pub fn left_content(self, width: f32, compose: impl Fn(&mut Ui) + 'static) -> Self {
-        let children = named_content(compose);
-        self.configure(|item| {
-            item.left_slot(width, move || {
-                Node::column("content", Layout::default(), 0.0, children())
-            })
-        })
+        self.configure(|item| item.left_content(width, compose))
     }
 
     pub fn right_content(self, width: f32, compose: impl Fn(&mut Ui) + 'static) -> Self {
+        self.configure(|item| item.right_content(width, compose))
+    }
+}
+
+/// 让传给 items 的行也能使用与独立列表项相同的 Ui 插槽。
+pub trait MinecraftListItemExt {
+    fn left_content(self, width: f32, compose: impl Fn(&mut Ui) + 'static) -> Self;
+    fn right_content(self, width: f32, compose: impl Fn(&mut Ui) + 'static) -> Self;
+}
+
+impl MinecraftListItemExt for MinecraftListItem {
+    fn left_content(self, width: f32, compose: impl Fn(&mut Ui) + 'static) -> Self {
         let children = named_content(compose);
-        self.configure(|item| {
-            item.right_slot(width, move || {
-                Node::column("content", Layout::default(), 0.0, children())
-            })
+        self.left_slot(width, move || {
+            Node::column("content", Layout::default(), 0.0, children())
+        })
+    }
+
+    fn right_content(self, width: f32, compose: impl Fn(&mut Ui) + 'static) -> Self {
+        let children = named_content(compose);
+        self.right_slot(width, move || {
+            Node::column("content", Layout::default(), 0.0, children())
         })
     }
 }
@@ -1334,6 +1473,7 @@ control_properties!(MinecraftBreadcrumbs {
     disabled: impl Into<Binding<bool>>,
 });
 control_properties!(MinecraftTabs {
+    icon_size: f32,
     items: Vec<MinecraftTabItem>,
     direction: MinecraftTabsDirection,
     activation: MinecraftTabActivation,
@@ -1344,6 +1484,7 @@ control_properties!(MinecraftTabs {
     on_change: impl FnMut(ValueChange<String>) + 'static,
 });
 control_properties!(MinecraftButtonTabs {
+    icon_size: f32,
     items: Vec<MinecraftTabItem>,
     title: impl Into<Binding<String>>,
     style: MinecraftButtonTabsStyle,
@@ -1512,6 +1653,7 @@ control_properties!(MinecraftOverlay {
 content_slots!(MinecraftOverlay { base, content });
 
 control_properties!(MinecraftDialog {
+    stack_actions: impl Into<Binding<bool>>,
     title: impl Into<Binding<String>>,
     text: impl Into<Binding<String>>,
     show_close: impl Into<Binding<bool>>,
@@ -1599,6 +1741,7 @@ content_slots!(MinecraftDrawer {
 });
 
 control_properties!(MinecraftAvatar {
+    icon_size: f32,
     variant: MinecraftAvatarVariant,
     color: impl Into<Binding<u32>>,
     rounded: f32,
@@ -1611,6 +1754,7 @@ control_properties!(MinecraftAvatar {
 });
 
 control_properties!(MinecraftVirtualScroll {
+    scrollbar: crate::MinecraftScrollbarMode,
     overscan: usize,
     item_key: impl Fn(usize) -> String + 'static,
     bind_offset: Signal<f32>,

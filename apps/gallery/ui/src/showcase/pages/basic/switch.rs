@@ -11,7 +11,14 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     icon: "activate",
     supports_disabling: true,
     render: switch,
-    properties: &["text", "bind_checked", "readonly", "disabled"],
+    properties: &[
+        "text",
+        "bind_checked",
+        "readonly",
+        "disabled",
+        "font_size",
+        "frame",
+    ],
     events: &["on_change(FnMut(ValueChange<bool>))"],
     dsl: r#"
 let sounds = Signal::new(true);

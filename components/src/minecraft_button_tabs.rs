@@ -83,6 +83,12 @@ impl MinecraftButtonTabs {
         self
     }
 
+    /// 设置整组图标及其选中轨迹的默认边长。
+    pub fn icon_size(mut self, size: f32) -> Self {
+        self.props.set_icon_size(size);
+        self
+    }
+
     pub fn disabled(mut self, disabled: impl Into<Binding<bool>>) -> Self {
         self.props.disabled = disabled.into();
         self
@@ -146,8 +152,8 @@ impl Component for MinecraftButtonTabs {
 struct ButtonTabsTitle(Rc<str>);
 
 impl Component for ButtonTabsTitle {
-    fn render(&self, _: &mut ComponentContext<'_>) -> Element {
-        Label::new(self.0.to_string(), 14.0, TEXT).into()
+    fn render(&self, cx: &mut ComponentContext<'_>) -> Element {
+        Label::new(self.0.to_string(), cx.font_size(14.0), TEXT).into()
     }
 }
 

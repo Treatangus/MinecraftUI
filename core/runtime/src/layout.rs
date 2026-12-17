@@ -4,13 +4,13 @@ use std::any::Any;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 
-use crate::component::{ContextValues, SoundOutput};
+use crate::component::{ContextValues, SceneResources};
 use crate::element::MountedElement;
 use crate::floating::FloatingEvents;
 use crate::mounted_controls::MountedControls;
 use crate::{
-    Binding, Bounds, Command, Component, ComponentContext, Control, Element, Floating,
-    FrameObserver, Scene, Signal,
+    Binding, Bounds, Command, Component, ComponentContext, Control, CrossAxisAlignment, Element,
+    Floating, FrameObserver, Length, MainAxisAlignment, Scene, Signal,
 };
 
 const BACKDROP_BORDER_WIDTH: f32 = 1.0;
@@ -59,35 +59,66 @@ impl From<f32> for Insets {
 pub struct Layout {
     pub width: Option<f32>,
     pub height: Option<f32>,
+    /// 非固定尺寸在父级完成测量后解析。固定尺寸仍由 width 和 height 持有。
+    pub width_rule: Option<Length>,
+    pub height_rule: Option<Length>,
+    pub justify: MainAxisAlignment,
+    pub align: CrossAxisAlignment,
     pub min_width: Option<f32>,
     pub min_height: Option<f32>,
     pub max_width: Option<f32>,
     pub max_height: Option<f32>,
+    pub aspect_ratio: Option<f32>,
+    pub flex_grow: Option<f32>,
+    pub flex_shrink: Option<f32>,
+    pub wrap: bool,
     pub margin: Insets,
     pub padding: Option<Insets>,
 }
 
 impl Layout {
+    pub fn has_bounded_height(self) -> bool {
+        self.height.is_some() || self.height_rule.is_some_and(|rule| rule != Length::Auto)
+    }
+
+    pub fn with_width(mut self, width: impl Into<Length>) -> Self {
+        (self.width, self.width_rule) = split_length(width.into());
+        self
+    }
+
+    pub fn with_height(mut self, height: impl Into<Length>) -> Self {
+        (self.height, self.height_rule) = split_length(height.into());
+        self
+    }
+
     fn normalized(self) -> Self {
         Self {
             margin: self.margin.normalized(),
             padding: self.padding.map(Insets::normalized),
+            aspect_ratio: self.aspect_ratio.filter(|r| r.is_finite() && *r > 0.0),
+            flex_grow: self.flex_grow.map(length),
+            flex_shrink: self.flex_shrink.map(length),
             ..self
         }
     }
 
     fn width(self, available: f32) -> f32 {
-        dimension(self.width, self.min_width, self.max_width, available).min(available)
-    }
-
-    fn preferred_width(self) -> Option<f32> {
-        self.width
-            .filter(|width| width.is_finite())
-            .map(|width| dimension(Some(width), self.min_width, self.max_width, 0.0))
+        let width = self
+            .width_rule
+            .and_then(|rule| rule.resolve(available))
+            .or(self.width);
+        dimension(width, self.min_width, self.max_width, available).min(available)
     }
 
     fn height(self, natural: f32) -> f32 {
         dimension(self.height, self.min_height, self.max_height, natural)
+    }
+}
+
+fn split_length(size: Length) -> (Option<f32>, Option<Length>) {
+    match size {
+        Length::Px(px) => (Some(px), None),
+        rule => (None, Some(rule)),
     }
 }
 
@@ -125,6 +156,7 @@ enum Axis {
 /// 带 ID 的布局节点。ID 在同一父容器的直接子节点中唯一。
 pub struct Node {
     id: String,
+    accessibility_label: Option<Binding<String>>,
     layout: Layout,
     backdrop: Option<Binding<(u32, u32)>>,
     provided: Option<Rc<dyn Any>>,
@@ -135,11 +167,27 @@ pub struct Node {
 }
 
 impl Node {
+    pub fn with_accessibility_label(mut self, label: impl Into<Binding<String>>) -> Self {
+        self.accessibility_label = Some(label.into());
+        self
+    }
+
+    /// 父组件组合子节点时读取其声明的布局约束。
+    pub fn layout(&self) -> Layout {
+        self.layout
+    }
+
+    /// 组合布局可以识别直接放入插槽的组件，保留其余自定义内容的声明尺寸。
+    pub fn is_component<C: Component>(&self) -> bool {
+        matches!(&self.content, Content::Component(c) if c.as_ref().type_id() == std::any::TypeId::of::<C>())
+    }
+
     pub fn control(id: impl Into<String>, layout: Layout, control: impl Control + 'static) -> Self {
         Self {
             id: id.into(),
             layout,
             backdrop: None,
+            accessibility_label: None,
             provided: None,
             content: Content::Control(Box::new(control)),
             gap: 0.0,
@@ -184,6 +232,7 @@ impl Node {
             id,
             layout,
             backdrop: None,
+            accessibility_label: None,
             provided: None,
             content: Content::Component(Box::new(component)),
             gap: length(gap),
@@ -250,6 +299,7 @@ impl Node {
             id,
             layout,
             backdrop: None,
+            accessibility_label: None,
             provided: None,
             content: Content::Container(axis),
             gap: length(gap),
@@ -269,6 +319,7 @@ impl Node {
             id: id.into(),
             layout,
             backdrop: None,
+            accessibility_label: None,
             provided: None,
             content: Content::Scope(Box::new(compose)),
             gap: length(gap),
@@ -286,7 +337,20 @@ impl Node {
     }
 
     pub fn mount(self) -> Scene {
-        Scene::new(self)
+        Scene::new(self, None)
+    }
+
+    /// 为已有根配置再提供一层默认服务。显式注入的同类服务优先。
+    pub fn mount_with_service<T: 'static>(self, service: Rc<T>) -> Scene {
+        Scene::new(self, Some(service))
+    }
+
+    /// 用于停靠区默认填充。调用方指定的尺寸优先。
+    pub fn with_default_height(mut self, height: Length) -> Self {
+        if self.layout.height.is_none() && self.layout.height_rule.is_none() {
+            self.layout = self.layout.with_height(height);
+        }
+        self
     }
 
     /// 将共享配置传递给此节点及其后代组件。同类型配置以最近的节点为准。
@@ -298,10 +362,13 @@ impl Node {
     pub(crate) fn into_mounted(
         self,
         controls: &mut MountedControls,
-        viewport: Signal<Bounds>,
-        sound: Rc<SoundOutput>,
+        resources: Rc<SceneResources>,
+        service: Option<Rc<dyn Any>>,
     ) -> MountedNode {
-        self.mount_with_context(controls, &ContextValues::for_scene(viewport, sound))
+        self.mount_with_context(
+            controls,
+            &ContextValues::for_scene(resources).extend(service),
+        )
     }
 
     fn mount_with_context(
@@ -324,11 +391,14 @@ impl Node {
             Content::Component(component) => {
                 let mut observer = None;
                 let mut state = None;
+                let mut available_width = None;
                 let mut effects = Vec::new();
                 let element = FrameObserver::track_component(&mut observer, || {
                     component.render(&mut ComponentContext::new(
                         &mut state,
                         &context,
+                        self.layout,
+                        &mut available_width,
                         &mut effects,
                     ))
                 });
@@ -348,6 +418,7 @@ impl Node {
                     component,
                     observer,
                     state,
+                    available_width,
                     needs_compose: false,
                     index,
                     declared_len,
@@ -364,12 +435,18 @@ impl Node {
             || children.iter().any(|n| n.contains_floating_layers);
         MountedNode {
             id: self.id,
+            accessibility_label: self.accessibility_label,
             layout: self.layout.normalized(),
             backdrop: self.backdrop,
             context,
             bounds: Bounds::default(),
             content_clip: Bounds::default(),
             height: 0.0,
+            measured_width: 0.0,
+            preferred_width: None,
+            auto_flex: false,
+            line_start: false,
+            fills_height: false,
             content_height: 0.0,
             children_height: 0.0,
             reuse_measurement: false,
@@ -385,6 +462,8 @@ impl Node {
 
 fn unpack_element(element: Element) -> (MountedElement, Vec<Node>, f32) {
     let Element {
+        accessibility_label,
+        accessibility_checked,
         primitive,
         activation,
         animation,
@@ -398,6 +477,8 @@ fn unpack_element(element: Element) -> (MountedElement, Vec<Node>, f32) {
     } = element;
     (
         MountedElement {
+            accessibility_label,
+            accessibility_checked,
             primitive,
             activation,
             animation,
@@ -451,6 +532,7 @@ impl MountedContent {
 
 struct MountedComponent {
     component: Box<dyn Component>,
+    available_width: Option<Signal<f32>>,
     observer: Option<FrameObserver>,
     state: Option<Box<dyn Any>>,
     needs_compose: bool,
@@ -466,12 +548,18 @@ struct MountedScope {
 
 pub(crate) struct MountedNode {
     id: String,
+    accessibility_label: Option<Binding<String>>,
     layout: Layout,
     backdrop: Option<Binding<(u32, u32)>>,
     context: ContextValues,
     bounds: Bounds,
     content_clip: Bounds,
     height: f32,
+    measured_width: f32,
+    preferred_width: Option<f32>,
+    auto_flex: bool,
+    line_start: bool,
+    fills_height: bool,
     content_height: f32,
     children_height: f32,
     reuse_measurement: bool,
@@ -496,8 +584,11 @@ pub(crate) struct Placement {
     pub padding: Option<Insets>,
     pub scroll_ancestor: Option<usize>,
     pub scroll_viewport: Option<Bounds>,
+    pub scroll_offset: f32,
     pub input_blocked: bool,
     pub modal: Option<usize>,
+    // 正文和每个浮层分别命中，触摸扩展不能越过浮层边界。
+    pub layer: Option<usize>,
 }
 
 #[derive(Clone, Copy)]
@@ -508,6 +599,7 @@ struct Arrangement {
     frame_scroll: f32,
     input_blocked: bool,
     modal: Option<usize>,
+    layer: Option<usize>,
 }
 
 struct PendingLayer<'a> {
@@ -560,7 +652,7 @@ impl<'a> PendingLayer<'a> {
         let mut modal = self.modal;
         let mut is_modal = false;
         if let Some(popup) = self.popup {
-            let size = (popup.layout.width(viewport.width), popup.height);
+            let size = (popup.measured_width, popup.height);
             if !self.input_blocked
                 && (self.spec.scrim.is_some()
                     || !self.spec.has_anchor
@@ -581,6 +673,7 @@ impl<'a> PendingLayer<'a> {
                     frame_scroll: 0.0,
                     input_blocked: self.input_blocked || surface.is_empty(),
                     modal,
+                    layer: Some(events.len()),
                 },
                 placements,
                 controls,
@@ -588,7 +681,7 @@ impl<'a> PendingLayer<'a> {
             );
         }
         if !self.input_blocked
-            && (is_modal
+            && (!surface.is_empty()
                 || self.spec.retains_focus
                 || self.spec.presence.is_some()
                 || self.spec.key.is_some()
@@ -636,6 +729,8 @@ impl MountedNode {
                     scope.component.render(&mut ComponentContext::new(
                         &mut scope.state,
                         &self.context,
+                        self.layout,
+                        &mut scope.available_width,
                         &mut effects,
                     ))
                 });
@@ -775,6 +870,7 @@ impl MountedNode {
         self.reuse_measurement = false;
         self.layout = next.layout.normalized();
         self.backdrop = next.backdrop;
+        self.accessibility_label = next.accessibility_label;
         self.floating = next.floating;
         self.context = inherited.extend(next.provided);
         self.gap = next.gap;
@@ -828,44 +924,149 @@ impl MountedNode {
         }
     }
 
-    fn measure(&mut self, controls: &MountedControls, remeasure_all: bool) -> f32 {
-        if self.reuse_measurement && !remeasure_all {
+    /// 只在请求自然宽度时测量文字。普通行仍按等宽列分配，避免额外的字形度量。
+    fn natural_width(&self, controls: &MountedControls) -> Option<f32> {
+        let padding = self.content_padding();
+        let mut width = self
+            .content
+            .index()
+            .and_then(|index| controls.get(index).intrinsic_width());
+        let horizontal = matches!(self.content, MountedContent::Container(Axis::Horizontal));
+        let mut children = 0.0_f32;
+        for (i, child) in self.children[..self.main_children_count()]
+            .iter()
+            .enumerate()
+        {
+            let preferred = child
+                .layout
+                .width
+                .or_else(|| child.natural_width(controls))?;
+            let outer = preferred + child.layout.margin.left + child.layout.margin.right;
+            if horizontal {
+                children += outer + if i > 0 { self.gap } else { 0.0 };
+            } else {
+                children = children.max(outer);
+            }
+            width = Some(width.unwrap_or_default().max(children));
+        }
+        width.map(|value| value + padding.left + padding.right)
+    }
+
+    fn measure(&mut self, controls: &MountedControls, remeasure_all: bool, width: f32) -> f32 {
+        if self.reuse_measurement && !remeasure_all && self.measured_width == width {
             return self.outer_height();
         }
+        self.measured_width = width;
+        let padding = self.content_padding();
+        let reserved = self.content.index().map_or(0.0, |index| {
+            controls
+                .get(index)
+                .reserved_width(width, self.layout.padding)
+        });
+        let inner_width = (width - padding.left - padding.right - reserved).max(0.0);
+        if let MountedContent::Component(component) = &self.content
+            && let Some(signal) = &component.available_width
+            && signal.set(inner_width)
+        {
+            self.context.width_changed();
+        }
+        let horizontal = matches!(self.content, MountedContent::Container(Axis::Horizontal));
+        let hug_contents = if horizontal {
+            self.layout.justify != MainAxisAlignment::Start
+        } else {
+            matches!(
+                self.layout.align,
+                CrossAxisAlignment::Center | CrossAxisAlignment::End
+            )
+        };
         // 控件的自然高度保留基本尺寸，组合内容超出时再撑开控件。
         let count = self.main_children_count();
+        let has_children = !self.children.is_empty();
         let (main, layers) = self.children.split_at_mut(count);
-        for child in layers {
-            child.measure(controls, remeasure_all);
+        if let (Some(spec), Some(popup)) = (&self.floating, layers.first_mut()) {
+            // 百分比相对根视口解析，再按浮层可用宽度测量，确保标题行与最终面框同宽。
+            let viewport = self.context.viewport_bounds();
+            let available = spec.available_bounds(viewport);
+            let width = popup.layout.width(viewport.width).min(available.width);
+            popup.measure(controls, remeasure_all, width);
         }
-        let child_heights = main
-            .iter_mut()
-            .map(|child| child.measure(controls, remeasure_all));
-        self.children_height = match self.content {
-            MountedContent::Container(Axis::Horizontal) => child_heights.fold(0.0, f32::max),
-            MountedContent::Container(Axis::Layered | Axis::Modal) => {
-                let mut first_height = None;
-                // 覆盖层仍需要测量，但不会撑高下方的布局。
-                for height in child_heights {
-                    first_height.get_or_insert(height);
-                }
-                first_height.unwrap_or_default()
-            }
-            _ => child_heights.sum::<f32>() + self.gap * count.saturating_sub(1) as f32,
+        let row_width = if horizontal {
+            let margins: f32 = main.iter().map(|child| child.horizontal_margin()).sum();
+            (inner_width - margins - self.gap * count.saturating_sub(1) as f32).max(0.0)
+        } else {
+            inner_width
         };
-        let padding = self.content_padding();
+        let mut reads_width = false;
+        for child in main.iter_mut() {
+            let layout = child.layout;
+            let margins = layout.margin.left + layout.margin.right;
+            let limit = (inner_width - margins).max(0.0);
+            let auto = layout.width_rule == Some(Length::Auto)
+                || (layout.width_rule.is_none() && layout.width.is_none() && hug_contents);
+            child.preferred_width = if auto {
+                let (natural, observed) =
+                    FrameObserver::track_measurement(|| child.natural_width(controls));
+                reads_width |= observed;
+                natural
+                    .map(|w| dimension(Some(w), layout.min_width, layout.max_width, 0.0).min(limit))
+            } else if layout.width.is_some()
+                || matches!(layout.width_rule, Some(Length::Percent(_)))
+            {
+                let basis = if horizontal && matches!(layout.width_rule, Some(Length::Percent(_))) {
+                    row_width
+                } else {
+                    limit
+                };
+                Some(layout.width(basis))
+            } else {
+                None
+            };
+            // 记录初始意图，避免分配过程中把已经测量过的 Auto 项误当作弹性项。
+            child.auto_flex = child.preferred_width.is_none();
+        }
+        self.children_height = if horizontal {
+            Self::measure_rows(
+                main,
+                inner_width,
+                self.gap,
+                self.layout.wrap,
+                controls,
+                remeasure_all,
+            )
+        } else {
+            let layered = matches!(
+                self.content,
+                MountedContent::Container(Axis::Layered | Axis::Modal)
+            );
+            let mut height = 0.0;
+            for (index, child) in main.iter_mut().enumerate() {
+                let limit = (inner_width - child.horizontal_margin()).max(0.0);
+                let assigned = child
+                    .preferred_width
+                    .unwrap_or_else(|| child.layout.width(limit));
+                let actual = child.measure(controls, remeasure_all, assigned.min(limit));
+                if index == 0 {
+                    height = actual;
+                } else if !layered {
+                    height += self.gap + actual;
+                }
+            }
+            height
+        };
         let padded_children = self.children_height + padding.top + padding.bottom;
+        let mut scrolling = false;
         let (extra, reads_signals) = if let Some(index) = self.content.index() {
             let control = controls.get(index);
             let ((natural, scrolls_children, extra), reads_signals) =
                 FrameObserver::track_measurement(|| {
                     (
-                        length(control.height()),
-                        !self.children.is_empty() && control.scrolls_children(),
+                        length(control.height_for_width(inner_width)),
+                        has_children && control.scrolls_children(),
                         length(control.extra_height()),
                     )
                 });
-            self.content_height = if self.children.is_empty() || scrolls_children {
+            scrolling = scrolls_children;
+            self.content_height = if !has_children || scrolls_children {
                 natural + padding.top + padding.bottom
             } else {
                 natural.max(padded_children)
@@ -875,9 +1076,21 @@ impl MountedNode {
             self.content_height = padded_children;
             (0.0, false)
         };
-        self.height = self.layout.height(self.content_height) + extra;
+        let natural = self
+            .layout
+            .aspect_ratio
+            .map_or(self.content_height, |ratio| width / ratio);
+        self.height = self.layout.height(natural) + extra;
+        // 透明包装节点传递剩余高度请求。滚动内容沿滚动轴按自然高度测量。
+        self.fills_height = self.layout.height_rule == Some(Length::Fill)
+            || (self.layout.height.is_none()
+                && self.layout.height_rule.is_none()
+                && self.layout.aspect_ratio.is_none()
+                && !scrolling
+                && main.iter().any(|child| child.fills_height));
         // 有信号依赖的分支重测时重新订阅，旧 Control 也可能依赖内部可变状态。
         self.reuse_measurement = !reads_signals
+            && !reads_width
             && !matches!(self.content, MountedContent::Control(_))
             && self.children.iter().all(|child| child.reuse_measurement);
         self.outer_height()
@@ -887,15 +1100,148 @@ impl MountedNode {
         self.height + self.layout.margin.top + self.layout.margin.bottom
     }
 
+    fn horizontal_margin(&self) -> f32 {
+        self.layout.margin.left + self.layout.margin.right
+    }
+
+    fn row_basis(&self) -> f32 {
+        self.preferred_width
+            .unwrap_or_else(|| dimension(None, self.layout.min_width, self.layout.max_width, 0.0))
+    }
+
+    /// 先确定每行的边界，再分配剩余宽度。摆放阶段复用实际测量宽度。
+    fn measure_rows(
+        mut nodes: &mut [Self],
+        width: f32,
+        gap: f32,
+        wrap: bool,
+        controls: &MountedControls,
+        remeasure_all: bool,
+    ) -> f32 {
+        let mut total = 0.0;
+        while !nodes.is_empty() {
+            let mut occupied = 0.0;
+            let mut count = 0;
+            for child in nodes.iter() {
+                let outer = child.row_basis() + child.horizontal_margin();
+                let next = occupied + outer + if count > 0 { gap } else { 0.0 };
+                if wrap && count > 0 && next > width + 0.001 {
+                    break;
+                }
+                occupied = next;
+                count += 1;
+            }
+            let (line, rest) = nodes.split_at_mut(count);
+            Self::distribute_width(line, width - occupied);
+            let mut height = 0.0_f32;
+            for (index, child) in line.iter_mut().enumerate() {
+                child.line_start = index == 0;
+                let assigned = child
+                    .row_basis()
+                    .min((width - child.horizontal_margin()).max(0.0));
+                height = height.max(child.measure(controls, remeasure_all, assigned));
+            }
+            total += height;
+            if !rest.is_empty() {
+                total += gap;
+            }
+            nodes = rest;
+        }
+        total
+    }
+
+    fn flex_weight(&self, growing: bool) -> f32 {
+        if growing {
+            if self
+                .layout
+                .max_width
+                .is_some_and(|limit| self.row_basis() >= limit)
+            {
+                return 0.0;
+            }
+            self.layout
+                .flex_grow
+                .unwrap_or(if self.auto_flex { 1.0 } else { 0.0 })
+        } else {
+            if self.row_basis() <= self.layout.min_width.map(length).unwrap_or_default() {
+                return 0.0;
+            }
+            self.layout.flex_shrink.unwrap_or(1.0) * self.row_basis()
+        }
+    }
+
+    fn distribute_width(line: &mut [Self], mut free: f32) {
+        let growing = free > 0.0;
+        // 已触及上下限的节点退出本轮分配，余量继续交给其他节点。
+        for _ in 0..line.len() {
+            if free.abs() < 0.001 {
+                break;
+            }
+            let weights: f32 = line.iter().map(|child| child.flex_weight(growing)).sum();
+            if weights <= 0.0 || !weights.is_finite() {
+                break;
+            }
+            let share = free / weights;
+            let mut used = 0.0;
+            for child in line.iter_mut() {
+                let weight = child.flex_weight(growing);
+                if weight > 0.0 {
+                    let base = child.row_basis();
+                    let assigned = dimension(
+                        Some(base + share * weight),
+                        child.layout.min_width,
+                        child.layout.max_width,
+                        0.0,
+                    );
+                    child.preferred_width = Some(assigned);
+                    used += assigned - base;
+                }
+            }
+            if used.abs() < 0.001 {
+                break;
+            }
+            free -= used;
+        }
+        // 最小宽度之和仍然放不下时，按比例保留各项的可见区域。
+        if free < -0.001 {
+            let sum: f32 = line.iter().map(Self::row_basis).sum();
+            if sum > 0.0 {
+                let ratio = ((sum + free) / sum).max(0.0);
+                for child in line {
+                    child.preferred_width = Some(child.row_basis() * ratio);
+                }
+            }
+        }
+    }
+
+    fn resolved_height(&self, available: f32, fill: f32, bounded: bool) -> f32 {
+        if !bounded {
+            return self.height;
+        }
+        if self.fills_height {
+            return self.layout.height(fill).min(available);
+        }
+        self.layout
+            .height_rule
+            .and_then(|rule| rule.resolve(available))
+            .map_or(self.height, |height| self.layout.height(height))
+    }
+
     pub(crate) fn measure_frame(
         &mut self,
         viewport: Bounds,
         controls: &MountedControls,
         remeasure_all: bool,
     ) {
-        self.measure(controls, remeasure_all);
         let frame = self.layout.margin.apply(viewport);
-        let height = if self.content.index().is_some() {
+        self.measure(controls, remeasure_all, self.layout.width(frame.width));
+        let height = if let Some(h) = self
+            .layout
+            .height_rule
+            .and_then(|rule| rule.resolve(frame.height))
+        {
+            self.layout.height(h)
+        } else if self.content.index().is_some() && !self.fills_height {
             self.height
         } else {
             self.layout.height(frame.height)
@@ -908,7 +1254,7 @@ impl MountedNode {
     }
 
     pub(crate) fn max_scroll(&self) -> f32 {
-        if self.content.index().is_some() {
+        if self.content.index().is_some() || self.fills_height {
             0.0
         } else {
             (self.content_height - self.bounds.height).max(0.0)
@@ -937,6 +1283,7 @@ impl MountedNode {
                 frame_scroll: scroll,
                 input_blocked: false,
                 modal: None,
+                layer: None,
             },
             placements,
             controls,
@@ -962,6 +1309,8 @@ impl MountedNode {
         let mut y = inner.y - area.frame_scroll;
         let mut focus_clip = area.focus_clip;
         let mut scroll_ancestor = area.scroll_ancestor;
+        let mut bounded = true;
+        let mut block_children = area.input_blocked;
         if let Some(index) = self.content.index() {
             let mut placement = Placement {
                 bounds,
@@ -970,8 +1319,10 @@ impl MountedNode {
                 padding: self.layout.padding,
                 scroll_ancestor,
                 scroll_viewport: None,
+                scroll_offset: 0.0,
                 input_blocked: area.input_blocked,
                 modal: area.modal,
+                layer: area.layer,
             };
             if let Some((viewport, offset)) = controls.get(index).scroll_content(
                 bounds,
@@ -980,15 +1331,19 @@ impl MountedNode {
             ) {
                 inner = viewport.intersect(bounds);
                 y = inner.y - offset;
+                bounded = false;
                 // 键盘能滚动到视口之外的子节点，仍保留普通容器的内容裁剪。
                 let available = focus_clip.map_or(inner, |clip| clip.intersect(inner));
                 placement.scroll_viewport = Some(available);
+                placement.scroll_offset = offset;
                 focus_clip = available.is_empty().then(Bounds::default);
                 scroll_ancestor = Some(index);
             } else if matches!(&self.content, MountedContent::Component(_))
-                && !controls.get(index).focusable()
+                && (!controls.get(index).focusable() || controls.get(index).allows_child_input())
             {
-                // 无激活语义的元素允许子组件在内容区独立交互。
+                // 组合行让插槽先命中，整行禁用时也阻止子控件接收事件。
+                block_children |=
+                    controls.get(index).allows_child_input() && controls.get(index).disabled();
                 focus_clip = Some(focus_clip.map_or(inner, |clip| inner.intersect(clip)));
             } else {
                 // 按钮之类的子内容仅用于绘制，输入始终交给外层控件。
@@ -1003,8 +1358,9 @@ impl MountedNode {
             focus_clip,
             scroll_ancestor,
             frame_scroll: 0.0,
-            input_blocked: area.input_blocked,
+            input_blocked: block_children,
             modal: area.modal,
+            layer: area.layer,
         };
         if matches!(self.content, MountedContent::Container(Axis::Horizontal)) {
             self.arrange_row(
@@ -1016,12 +1372,6 @@ impl MountedNode {
             );
             return;
         }
-        if matches!(
-            self.content,
-            MountedContent::Container(Axis::CenteredVertical)
-        ) {
-            y += (inner.height - self.children_height).max(0.0) * 0.5;
-        }
         let layered = matches!(
             self.content,
             MountedContent::Container(Axis::Layered | Axis::Modal)
@@ -1029,12 +1379,45 @@ impl MountedNode {
         let modal = matches!(self.content, MountedContent::Container(Axis::Modal));
         let count = self.main_children_count();
         let (main, popup) = self.children.split_at_mut(count);
+        let mut fill = 0.0;
+        let mut gap = self.gap;
+        if bounded && !layered {
+            let mut remaining = inner.height - self.gap * count.saturating_sub(1) as f32;
+            let mut flexible = 0;
+            for child in main.iter() {
+                let margin = child.layout.margin.top + child.layout.margin.bottom;
+                remaining -= margin;
+                if child.fills_height {
+                    flexible += 1;
+                } else {
+                    remaining -= child.resolved_height((inner.height - margin).max(0.0), 0.0, true);
+                }
+            }
+            if flexible > 0 {
+                fill = remaining.max(0.0) / flexible as f32;
+            } else {
+                let justify = if matches!(
+                    self.content,
+                    MountedContent::Container(Axis::CenteredVertical)
+                ) {
+                    MainAxisAlignment::Center
+                } else {
+                    self.layout.justify
+                };
+                let (start, spacing) = justify.spacing(remaining, count);
+                y += start;
+                gap += spacing;
+            }
+        }
         if let Some(spec) = &self.floating {
             let anchor = main.first().map_or(bounds, |child| {
                 let available = child.layout.margin.apply(Bounds { y, ..inner });
                 Bounds {
-                    width: child.layout.width(available.width),
-                    height: child.height,
+                    width: child
+                        .preferred_width
+                        .unwrap_or_else(|| child.layout.width(available.width))
+                        .min(available.width),
+                    height: child.resolved_height(available.height, fill, bounded),
                     ..available
                 }
             });
@@ -1054,16 +1437,25 @@ impl MountedNode {
             let margin = child.layout.margin;
             // 外边距计入容器布局，控件的命中区域从边距以内开始。
             let available = margin.apply(Bounds { y, ..inner });
+            let width = child
+                .preferred_width
+                .unwrap_or_else(|| child.layout.width(available.width))
+                .min(available.width);
             let bounds = Bounds {
-                width: child.layout.width(available.width),
-                height: child.height,
+                x: available.x + self.layout.align.offset(available.width - width),
+                width,
+                height: child.resolved_height(
+                    available.height,
+                    if layered { available.height } else { fill },
+                    bounded,
+                ),
                 ..available
             };
             children.focus_clip = child.focus_clip(bounds, focus_clip);
-            children.input_blocked = area.input_blocked || (modal && index + 1 < count);
+            children.input_blocked = block_children || (modal && index + 1 < count);
             child.arrange(bounds, children, placements, controls, layers);
             if !layered {
-                y += margin.top + bounds.height + margin.bottom + self.gap;
+                y += margin.top + bounds.height + margin.bottom + gap;
             }
         }
     }
@@ -1076,38 +1468,53 @@ impl MountedNode {
         controls: &MountedControls,
         layers: &mut LayerQueue<PendingLayer<'a>>,
     ) {
-        let mut available = inner.width - self.gap * self.children.len().saturating_sub(1) as f32;
-        let mut flexible_count = 0;
-        for child in &self.children {
-            let layout = child.layout;
-            available -= layout.margin.left + layout.margin.right;
-            if let Some(width) = layout.preferred_width() {
-                available -= width;
-            } else {
-                flexible_count += 1;
-            }
-        }
-        let flexible_width = available.max(0.0) / flexible_count.max(1) as f32;
-        let end = inner.x + inner.width;
-        let mut x = inner.x;
         let focus_clip = area.focus_clip;
-        for child in &mut self.children {
-            let margin = child.layout.margin;
-            x += margin.left;
-            let remaining = (end - x - margin.right).max(0.0);
-            let preferred = child
-                .layout
-                .preferred_width()
-                .unwrap_or_else(|| child.layout.width(flexible_width));
-            let bounds = Bounds {
-                x,
-                y: inner.y + margin.top,
-                width: preferred.min(remaining),
-                height: child.height,
+        let mut y = inner.y;
+        let mut remaining = self.children.as_mut_slice();
+        while !remaining.is_empty() {
+            let count = remaining
+                .iter()
+                .skip(1)
+                .position(|node| node.line_start)
+                .map_or(remaining.len(), |index| index + 1);
+            let (line, rest) = remaining.split_at_mut(count);
+            let occupied = line
+                .iter()
+                .map(|node| node.measured_width + node.horizontal_margin())
+                .sum::<f32>()
+                + self.gap * (count - 1) as f32;
+            let (start, spacing) = self.layout.justify.spacing(inner.width - occupied, count);
+            let line_height = if self.layout.wrap {
+                line.iter().map(Self::outer_height).fold(0.0, f32::max)
+            } else {
+                inner.height
             };
-            area.focus_clip = child.focus_clip(bounds, focus_clip);
-            child.arrange(bounds, area, placements, controls, layers);
-            x += bounds.width + margin.right + self.gap;
+            let mut x = inner.x + start;
+            for child in line {
+                let margin = child.layout.margin;
+                x += margin.left;
+                let available = (line_height - margin.top - margin.bottom).max(0.0);
+                let height = if self.layout.align == CrossAxisAlignment::Stretch
+                    && child.layout.height_rule.is_none()
+                    && child.layout.height.is_none()
+                    && child.layout.aspect_ratio.is_none()
+                {
+                    child.layout.height(available)
+                } else {
+                    child.resolved_height(available, available, true)
+                };
+                let bounds = Bounds {
+                    x,
+                    y: y + margin.top + self.layout.align.offset(available - height),
+                    width: child.measured_width,
+                    height,
+                };
+                area.focus_clip = child.focus_clip(bounds, focus_clip);
+                child.arrange(bounds, area, placements, controls, layers);
+                x += bounds.width + margin.right + self.gap + spacing;
+            }
+            y += line_height + self.gap;
+            remaining = rest;
         }
     }
 
@@ -1118,6 +1525,39 @@ impl MountedNode {
             let inner = self.content_padding().apply(bounds);
             Some(parent.map_or(inner, |clip| inner.intersect(clip)))
         }
+    }
+
+    pub(crate) fn control_at_path(&self, path: &[String]) -> Option<usize> {
+        let (id, rest) = path.split_first()?;
+        if id != &self.id {
+            return None;
+        }
+        if rest.is_empty() {
+            return self.content.index();
+        }
+        self.children
+            .iter()
+            .find_map(|child| child.control_at_path(rest))
+    }
+
+    pub(crate) fn visit_semantics(
+        &self,
+        path: &mut Vec<String>,
+        visit: &mut impl FnMut(&[String], Option<usize>, Bounds, Option<&Binding<String>>),
+    ) {
+        path.push(self.id.clone());
+        if self.accessibility_label.is_some() || self.content.index().is_some() {
+            visit(
+                path,
+                self.content.index(),
+                self.bounds,
+                self.accessibility_label.as_ref(),
+            );
+        }
+        for child in &self.children {
+            child.visit_semantics(path, visit);
+        }
+        path.pop();
     }
 
     pub(crate) fn lookup(&self, path: &[&str]) -> Option<Bounds> {

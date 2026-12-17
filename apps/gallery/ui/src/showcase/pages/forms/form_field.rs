@@ -20,6 +20,7 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
         "success",
         "required",
         "content",
+        "disabled",
     ],
     events: &[],
     dsl: r#"

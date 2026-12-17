@@ -1,6 +1,6 @@
 //! 交互、静态与禁用列表项。
 
-use minecraftui::{Binding, MinecraftIconSet, Signal, Ui};
+use minecraftui::{Binding, MinecraftIconSet, MinecraftListStyle, Signal, Ui};
 
 use crate::showcase::Preview;
 use crate::showcase::catalog::{ComponentPage, Group};
@@ -13,8 +13,12 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     render: list_item,
     properties: &[
         "label",
+        "style",
+        "font_size",
+        "compact",
         "subtitle",
         "icon",
+        "icon_size",
         "icon_right",
         "left_content",
         "right_content",
@@ -27,17 +31,34 @@ ui.minecraft_list_item("forest", "world_forest")
     .label("Forest")
     .subtitle("Survival")
     .icon(MinecraftIconSet::Normal, "world")
+    .icon_size(28.0)
     .on_click(|_| { /* Open world */ });
 "#,
 };
 
 fn list_item(ui: &mut Ui, preview: &Preview) {
     let active = Signal::new(false);
+    let enabled = Signal::new(true);
+    let disabled = preview.disabled();
+    ui.minecraft_list_item("setting", "music")
+        .label(preview.text("settings_music"))
+        .subtitle(preview.text("settings_music_desc"))
+        .icon(MinecraftIconSet::Color, "sound-block")
+        .disabled(disabled.clone())
+        .right_content(76.0, move |ui| {
+            ui.minecraft_switch("switch")
+                .frame(false)
+                .bind_checked(enabled.clone())
+                .disabled(disabled.clone());
+        });
     let selected = active.clone();
     ui.minecraft_list_item("interactive", "plains")
         .label(preview.text("scroll_one"))
         .subtitle(preview.text("table_caption"))
+        .style(MinecraftListStyle::Raised)
         .icon(MinecraftIconSet::Normal, "world")
+        .icon_right(MinecraftIconSet::Normal, "chevron-right")
+        .icon_size(28.0)
         .disabled(preview.disabled())
         .on_click(move |_| {
             selected.set(!selected.peek());
@@ -52,7 +73,14 @@ fn list_item(ui: &mut Ui, preview: &Preview) {
             }
         }))
         .interactive(false);
+    ui.minecraft_list_item("audio", "ambient")
+        .label(preview.text("settings_ambient"))
+        .subtitle(preview.text("settings_ambient_desc"))
+        .icon(MinecraftIconSet::Normal, "settings")
+        .disabled(preview.disabled())
+        .interactive(false);
     ui.minecraft_list_item("disabled", "locked")
         .label(preview.text("state_disabled"))
+        .icon(MinecraftIconSet::Normal, "locked")
         .disabled(true);
 }

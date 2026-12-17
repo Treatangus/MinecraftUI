@@ -19,6 +19,13 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
         "required",
         "readonly",
         "disabled",
+        "label",
+        "description",
+        "hint",
+        "prompt",
+        "invalid_text",
+        "failure_text",
+        "required_text",
     ],
     events: &["on_change(FnMut(ValueChange<Vec<MinecraftSelectedFile>>))"],
     dsl: r#"

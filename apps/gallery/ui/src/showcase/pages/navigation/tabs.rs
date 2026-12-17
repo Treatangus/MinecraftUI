@@ -15,6 +15,7 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     render: tabs,
     properties: &[
         "items",
+        "icon_size",
         "direction",
         "activation",
         "nav_width",
@@ -26,9 +27,10 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     events: &["on_change(FnMut(ValueChange<String>))"],
     dsl: r#"
 ui.minecraft_tabs("game_mode")
+    .icon_size(20.0)
     .items(vec![
-        MinecraftTabItem::new("survival", "Survival"),
-        MinecraftTabItem::new("creative", "Creative"),
+        MinecraftTabItem::new("survival", "Survival").icon("mc-world"),
+        MinecraftTabItem::new("creative", "Creative").icon("mc-star"),
     ])
     .content(|id, ui| { ui.minecraft_text("selected").text(id); });
 "#,
@@ -37,7 +39,13 @@ ui.minecraft_tabs("game_mode")
 fn tabs(ui: &mut Ui, preview: &Preview) {
     let content = preview.clone();
     ui.minecraft_tabs("horizontal")
-        .items(tab_items(preview))
+        .icon_size(20.0)
+        .items(vec![
+            MinecraftTabItem::new(MODES[0], preview.text(MODES[0])).icon("mc-world"),
+            MinecraftTabItem::new(MODES[1], preview.text(MODES[1]))
+                .icon("mc-star")
+                .icon_size(22.0),
+        ])
         .disabled(preview.disabled())
         .content(move |key, ui| tab_label(key, ui, &content));
     let content = preview.clone();

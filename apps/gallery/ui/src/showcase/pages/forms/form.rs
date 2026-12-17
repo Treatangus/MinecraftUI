@@ -19,6 +19,7 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
         "fast_fail",
         "content",
         "actions",
+        "disabled",
     ],
     events: &["on_submit(FnMut(MinecraftFormResult))"],
     dsl: r#"

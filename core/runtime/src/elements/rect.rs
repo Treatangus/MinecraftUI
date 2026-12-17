@@ -260,6 +260,16 @@ impl ElementExt for Rect {
         self.height
     }
 
+    fn intrinsic_width(&self) -> Option<f32> {
+        let (foreground, padding) = self.foreground.as_ref()?;
+        let width = foreground.element().intrinsic_width()?;
+        let frame = match &self.appearance {
+            Appearance::Frame(frame) => 2.0 * frame(VisualState::default()).inset,
+            _ => 0.0,
+        };
+        Some(width + padding.left + padding.right + frame)
+    }
+
     fn painted_child_offset(&self, bounds: Bounds, state: VisualState) -> f32 {
         if self.moves_children
             && state.press > 0.0

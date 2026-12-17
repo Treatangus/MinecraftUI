@@ -5,10 +5,11 @@ use std::rc::Rc;
 
 use minecraftui_core::{
     Activation, Binding, Bounds, Command, Component, ComponentContext, Element, ElementExt, Insets,
-    Label, Layout, Node, VisualState,
+    Layout, Node, VisualState,
 };
 
 use crate::{
+    MinecraftText,
     ore_ui::{Bevel, Elevation, paint_framed, rect},
     oreui_theme::{MinecraftTheme, ORE_COLORS},
 };
@@ -52,11 +53,10 @@ impl AlertContent {
             Self::Text(text) => Some(Node::component(
                 id,
                 layout,
-                AlertText {
-                    text: text.clone(),
-                    size,
-                    color,
-                },
+                MinecraftText::new(text.clone())
+                    .font_size(size)
+                    .color(color)
+                    .wrap(true),
             )),
             Self::Nodes(compose) => Some(Node::column(id, layout, 0.0, compose())),
         }
@@ -204,40 +204,6 @@ impl ElementExt for AlertFrame {
             self.border,
             (0.0, 0),
         );
-    }
-}
-
-struct AlertText {
-    text: Binding<String>,
-    size: f32,
-    color: u32,
-}
-
-impl Component for AlertText {
-    fn render(&self, _: &mut ComponentContext<'_>) -> Element {
-        Element::new(Self {
-            text: self.text.clone(),
-            size: self.size,
-            color: self.color,
-        })
-    }
-}
-
-impl ElementExt for AlertText {
-    fn height(&self) -> f32 {
-        self.text.get().lines().count() as f32 * (self.size + 7.0)
-    }
-
-    fn paint(&self, bounds: Bounds, _: Option<Insets>, _: VisualState, out: &mut Vec<Command>) {
-        let height = self.size + 7.0;
-        for (index, line) in self.text.get().lines().enumerate() {
-            let line_bounds = Bounds {
-                y: bounds.y + index as f32 * height,
-                height,
-                ..bounds
-            };
-            Label::paint_text(out, line, line_bounds, self.size, self.color, false);
-        }
     }
 }
 

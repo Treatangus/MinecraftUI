@@ -20,6 +20,7 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
         "bind_value",
         "readonly",
         "disabled",
+        "frame",
     ],
     events: &["on_commit(FnMut(ValueChange<u8>))"],
     dsl: r#"

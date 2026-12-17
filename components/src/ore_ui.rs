@@ -10,6 +10,10 @@ pub(crate) use crate::oreui_colors::{
     DISABLED_EDGE, DISABLED_FACE, DISABLED_SHADOW, DISABLED_TEXT, INK, TEXT,
 };
 
+// 开关与分段滑块使用同一套滑动和回摆节奏。
+pub(crate) const SLIDE_MS: u64 = 125;
+pub(crate) const SWAY_MS: u64 = 175;
+
 /// 在提交和回调之前读取禁用状态，确保禁用控件不播放音效。
 pub(crate) fn activation_sound(disabled: bool, cue: Sound) -> Option<Sound> {
     (!disabled).then_some(cue)
@@ -175,30 +179,39 @@ pub(crate) fn paint_cells(out: &mut Vec<Command>, x: [f32; 4], y: [f32; 4], colo
     out.push(Command::RectMatrix { x, y, colors });
 }
 
-pub(crate) fn paint_panel(out: &mut Vec<Command>, bounds: Bounds, state: VisualState) {
-    let face = if state.hovered && state.press > 0.5 {
-        0xff27282a
-    } else if state.focused {
-        0xff525456
-    } else if state.hovered {
-        0xff424445
-    } else {
-        0xff343637
-    };
-    paint_bevel(
-        out,
-        bounds,
+pub(crate) fn paint_panel(out: &mut Vec<Command>, bounds: Bounds, theme: &MinecraftTheme) {
+    // 面板只承载轨道。指针和焦点的反馈由滑块自己绘制。
+    let palette = if theme.surface == ORE_COLORS.surface {
         Bevel {
-            face,
+            face: 0xff343637,
             light: 0xff646668,
             shade: 0xff2c2d2f,
-        },
-    );
+        }
+    } else {
+        Bevel {
+            face: theme.surface,
+            light: mix_with_white(theme.surface, 23),
+            shade: color_percent(theme.surface, 84),
+        }
+    };
+    paint_framed(out, bounds, palette, theme.border, (0.0, 0));
 }
 
-pub(crate) fn paint_thumb(out: &mut Vec<Command>, bounds: Bounds, state: VisualState) {
+pub(crate) fn paint_thumb(
+    out: &mut Vec<Command>,
+    bounds: Bounds,
+    state: VisualState,
+    theme: &MinecraftTheme,
+) {
     let highlighted = state.focused || state.hovered;
-    let palette = if highlighted {
+    let palette = if theme.thumb != ORE_COLORS.thumb {
+        // 自定义滑块的悬停、亮边和暗边都从同一个面色派生。
+        if highlighted {
+            Bevel::highlighted(color_percent(theme.thumb, 85), 80, 56)
+        } else {
+            Bevel::highlighted(theme.thumb, 60, 40)
+        }
+    } else if highlighted {
         Bevel {
             face: 0xffb1b2b5,
             light: 0xffefeff0,
@@ -206,12 +219,17 @@ pub(crate) fn paint_thumb(out: &mut Vec<Command>, bounds: Bounds, state: VisualS
         }
     } else {
         Bevel {
-            face: 0xffd0d1d4,
+            face: theme.thumb,
             light: 0xffececee,
             shade: 0xffe3e3e5,
         }
     };
-    paint_framed(out, bounds, palette, INK, (4.0, 0xff58585a));
+    let shadow = if theme.thumb == ORE_COLORS.thumb {
+        theme.surface_light
+    } else {
+        color_percent(theme.thumb, 42)
+    };
+    paint_framed(out, bounds, palette, theme.border, (4.0, shadow));
 }
 
 pub(crate) fn label(
@@ -263,6 +281,7 @@ pub(crate) fn paint_selection_indicator(
     disabled: bool,
     selected_color: Option<u32>,
     state: VisualState,
+    theme: &MinecraftTheme,
 ) {
     if disabled {
         paint_framed(
@@ -280,14 +299,20 @@ pub(crate) fn paint_selection_indicator(
         (Some(color), true, _) => color_percent(color, 68),
         (Some(color), false, true) => color_percent(color, 82),
         (Some(color), false, false) => color,
-        (None, true, _) => crate::oreui_colors::SURFACE_LIGHT,
-        (None, false, true) => DISABLED_SHADOW,
-        (None, false, false) => DISABLED_EDGE,
+        (None, true, _) => theme.surface_light,
+        (None, false, true) => theme.muted,
+        (None, false, false) => theme.border_muted,
     };
-    paint_bevel(out, bounds, Bevel::highlighted(face, 20, 10));
+    paint_framed(
+        out,
+        bounds,
+        Bevel::highlighted(face, 20, 10),
+        theme.border,
+        (0.0, 0),
+    );
 
     if state.focused {
-        let color = 0xffffffff;
+        let color = theme.on_primary;
         let x = bounds.x - 4.0;
         let y = bounds.y - 4.0;
         let side = bounds.width + 8.0;

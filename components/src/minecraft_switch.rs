@@ -8,16 +8,15 @@ use minecraftui_core::{
 };
 
 use crate::ore_ui::{
-    self, Bevel, DISABLED_EDGE, DISABLED_FACE, DISABLED_SHADOW, DISABLED_TEXT, INK, TEXT, inset,
-    label, rect,
+    self, Bevel, DISABLED_EDGE, DISABLED_FACE, DISABLED_SHADOW, DISABLED_TEXT, SLIDE_MS, SWAY_MS,
+    inset, label, rect,
 };
-
-const SLIDE_MS: u64 = 125;
-const SWAY_MS: u64 = 175;
+use crate::oreui_theme::{MinecraftTheme, ORE_COLORS};
 
 type ChangeHandler = Rc<RefCell<dyn FnMut(ValueChange<bool>)>>;
 
 pub struct MinecraftSwitch {
+    frame: bool,
     disabled: Binding<bool>,
     readonly: Binding<bool>,
     label: Binding<String>,
@@ -52,6 +51,7 @@ impl MinecraftSwitch {
 
     pub fn with_text(label: impl Into<Binding<String>>) -> Self {
         Self {
+            frame: true,
             disabled: false.into(),
             readonly: false.into(),
             label: label.into(),
@@ -63,6 +63,12 @@ impl MinecraftSwitch {
 
     pub fn text(mut self, label: impl Into<Binding<String>>) -> Self {
         self.label = label.into();
+        self
+    }
+
+    /// 设置行内部可以隐藏面框，开关本身的图标和动画仍由控件绘制。
+    pub fn frame(mut self, frame: bool) -> Self {
+        self.frame = frame;
         self
     }
 
@@ -113,16 +119,21 @@ impl Component for MinecraftSwitch {
         let motion = mounted.motion.clone();
         let callback = self.on_change.clone();
         let changed_value = value.clone();
+        let selected = value.clone();
         let disabled = self.disabled.clone();
         let readonly = self.readonly.clone();
         Element::new(SwitchPaint {
+            theme: cx.inherited::<MinecraftTheme>(),
+            frame: self.frame,
             disabled: disabled.clone(),
             label: self.label.clone(),
-            font_size: self.font_size,
+            font_size: cx.font_size(self.font_size),
             value: value.clone(),
             motion: motion.clone(),
         })
         .track_pointer()
+        .with_accessibility_label(self.label.clone())
+        .with_accessibility_checked(Binding::from_reader(move || Some(selected.get())))
         .with_activation(Activation::new(
             SemanticRole::Switch,
             self.disabled.clone(),
@@ -151,6 +162,8 @@ impl Component for MinecraftSwitch {
 }
 
 struct SwitchPaint {
+    theme: Option<Rc<MinecraftTheme>>,
+    frame: bool,
     disabled: Binding<bool>,
     label: Binding<String>,
     font_size: f32,
@@ -171,7 +184,10 @@ impl SwitchPaint {
             return;
         }
         let disabled = self.disabled.get();
-        ore_ui::paint_panel(out, face, VisualState::default());
+        let theme = self.theme.as_deref().unwrap_or(&ORE_COLORS);
+        if self.frame {
+            ore_ui::paint_panel(out, face, theme);
+        }
         let content = padding.apply(face);
         let track_width = content.width.min(62.0);
         let track_height = content.height.min(28.0);
@@ -192,7 +208,11 @@ impl SwitchPaint {
                 ..content
             },
             self.font_size,
-            if disabled { DISABLED_SHADOW } else { TEXT },
+            if disabled {
+                DISABLED_SHADOW
+            } else {
+                theme.text
+            },
             false,
         );
     }
@@ -205,6 +225,7 @@ impl SwitchPaint {
         state: VisualState,
         out: &mut Vec<Command>,
     ) {
+        let theme = self.theme.as_deref().unwrap_or(&ORE_COLORS);
         if disabled {
             ore_ui::paint_framed(
                 out,
@@ -214,14 +235,12 @@ impl SwitchPaint {
                 (0.0, 0),
             );
         } else {
-            ore_ui::paint_bevel(
+            ore_ui::paint_framed(
                 out,
                 track,
-                Bevel {
-                    face: 0xff8c8d90,
-                    light: 0xffa3a4a6,
-                    shade: 0xff97989b,
-                },
+                Bevel::highlighted(theme.track, 20, 10),
+                theme.border,
+                (0.0, 0),
             );
             let inside = inset(track, 2.0);
             ore_ui::paint_matrix(
@@ -230,15 +249,11 @@ impl SwitchPaint {
                     width: inside.width * 0.5,
                     ..inside
                 },
-                Bevel {
-                    face: 0xff3c8527,
-                    light: 0xff639d52,
-                    shade: 0xff508f3d,
-                },
+                Bevel::highlighted(theme.track_fill, 20, 10),
             );
         }
         if track.width >= 46.0 && track.height >= 16.0 {
-            paint_marks(out, track, disabled);
+            paint_marks(out, track, disabled, theme);
         }
         // 滑块向上高出轨道，底边仍与轨道对齐。
         let bottom = track.y + track.height;
@@ -271,14 +286,16 @@ impl SwitchPaint {
                 handle,
                 VisualState {
                     hovered,
+                    focused: state.focused,
                     ..VisualState::default()
                 },
+                theme,
             );
         }
     }
 }
 
-fn paint_marks(out: &mut Vec<Command>, track: Bounds, disabled: bool) {
+fn paint_marks(out: &mut Vec<Command>, track: Bounds, disabled: bool, theme: &MinecraftTheme) {
     let center_y = track.y + track.height * 0.5;
     rect(
         out,
@@ -286,10 +303,14 @@ fn paint_marks(out: &mut Vec<Command>, track: Bounds, disabled: bool) {
         center_y - 6.0,
         2.0,
         12.0,
-        if disabled { DISABLED_TEXT } else { TEXT },
+        if disabled { DISABLED_TEXT } else { theme.text },
     );
     let center_x = track.x + track.width * 0.75;
-    let edge = if disabled { DISABLED_TEXT } else { INK };
+    let edge = if disabled {
+        DISABLED_TEXT
+    } else {
+        theme.border
+    };
     ore_ui::paint_cells(
         out,
         [

@@ -14,12 +14,12 @@ use crate::{
     minecraft_tooltip::{MinecraftTooltip, MinecraftTooltipPlacement},
     ore_ui::rect,
     oreui_colors::INK,
+    oreui_size::{DEFAULT_ICON_SIZE, valid_icon_size},
 };
 
 pub(crate) type Press = Rc<RefCell<dyn FnMut()>>;
 
 pub(crate) const ACTION_HEIGHT: f32 = 36.0;
-pub(crate) const ICON_SIZE: f32 = 16.0;
 const FONT_SIZE: f32 = 14.0;
 const SIDE_PADDING: f32 = 12.0;
 const ICON_GAP: f32 = 5.0;
@@ -40,6 +40,7 @@ impl AppbarActionHeight {
 pub struct MinecraftAppbarButton {
     text: Option<Binding<String>>,
     icon: Option<Binding<String>>,
+    icon_size: Option<f32>,
     disabled: Option<Binding<bool>>,
     color: Option<Binding<u32>>,
     tip: Option<Binding<String>>,
@@ -63,6 +64,12 @@ impl MinecraftAppbarButton {
     /// 按资源名称设置按钮前方的图标。
     pub fn icon(mut self, icon: impl Into<Binding<String>>) -> Self {
         self.icon = Some(icon.into());
+        self
+    }
+
+    /// 设置图标边长，工具栏的首选宽度也按该尺寸计算。
+    pub fn icon_size(mut self, size: f32) -> Self {
+        self.icon_size = valid_icon_size(size).or(self.icon_size);
         self
     }
 
@@ -91,24 +98,35 @@ impl MinecraftAppbarButton {
 
     /// 计算默认文字、图标和内边距所需宽度。自定义插槽可由应用设置宽度。
     pub fn preferred_width(&self) -> f32 {
-        self.measure_width(None)
+        self.measure_width(None, FONT_SIZE)
     }
 
     /// 在拥有宿主度量的应用中，使用与实际绘制相同的字形宽度。
     pub fn measured_width(&self, metrics: &TextMetrics) -> f32 {
-        self.measure_width(Some(metrics))
+        self.measure_width(Some(metrics), FONT_SIZE)
     }
 
-    fn measure_width(&self, metrics: Option<&TextMetrics>) -> f32 {
+    /// 测量宿主启用系统字号调整后的操作区宽度。
+    pub fn measured_width_at_scale(&self, metrics: &TextMetrics, font_scale: f32) -> f32 {
+        let scale = if font_scale.is_finite() && font_scale > 0.0 {
+            font_scale
+        } else {
+            1.0
+        };
+        self.measure_width(Some(metrics), FONT_SIZE * scale)
+    }
+
+    fn measure_width(&self, metrics: Option<&TextMetrics>, font_size: f32) -> f32 {
         let text = self.text.as_ref().map(Binding::get);
         let text_width = text.as_ref().map_or(0.0, |text| {
-            TextMetrics::measure_with(metrics, text, FONT_SIZE, f32::INFINITY)
+            TextMetrics::measure_with(metrics, text, font_size, f32::INFINITY)
                 .width()
                 .ceil()
                 + 1.0
         });
         let icon_width = if self.icon.is_some() {
-            ICON_SIZE + if text.is_some() { ICON_GAP } else { 0.0 }
+            self.icon_size.unwrap_or(DEFAULT_ICON_SIZE)
+                + if text.is_some() { ICON_GAP } else { 0.0 }
         } else {
             0.0
         };
@@ -135,7 +153,7 @@ impl MinecraftAppbarButton {
         layout
             .padding
             .get_or_insert(Insets::new(SIDE_PADDING, 0.0, SIDE_PADDING, 0.0));
-        let (tip, disabled) = (self.tip.take(), self.disabled.clone());
+        let (tip, disabled) = (self.tip.clone(), self.disabled.clone());
         action_node(id, layout, self, tip, disabled)
     }
 }
@@ -148,10 +166,16 @@ impl Component for MinecraftAppbarButton {
         let mut children = Vec::new();
         let has_label = self.text.is_some() || self.content.is_some();
         if let Some(icon) = &self.icon {
-            children.push(action_icon(icon.clone(), color.clone(), height, has_label));
+            children.push(action_icon(
+                icon.clone(),
+                color.clone(),
+                self.icon_size,
+                height,
+                has_label,
+            ));
         }
         if let Some(text) = &self.text {
-            let label = BarLabel::new(text.clone(), FONT_SIZE, height)
+            let label = BarLabel::new(text.clone(), cx.font_size(FONT_SIZE).min(height), height)
                 .centered()
                 .color(color);
             children.push(Node::component("text", Layout::default(), label));
@@ -160,13 +184,17 @@ impl Component for MinecraftAppbarButton {
             children.extend(content());
         }
         let row = Node::row("label", Layout::default(), ICON_GAP, children);
-        action_element(
+        let action = action_element(
             height,
             disabled,
             self.color.clone(),
             self.on_click.clone(),
             vec![row],
-        )
+        );
+        match self.text.as_ref().or(self.tip.as_ref()) {
+            Some(label) => action.with_accessibility_label(label.clone()),
+            None => action,
+        }
     }
 }
 
@@ -197,10 +225,11 @@ pub(crate) fn action_node(
 pub(crate) fn action_icon(
     icon: Binding<String>,
     color: Binding<u32>,
+    icon_size: Option<f32>,
     height: f32,
     fixed_width: bool,
 ) -> Node {
-    let size = ICON_SIZE.min(height);
+    let size = icon_size.unwrap_or(DEFAULT_ICON_SIZE).min(height);
     Node::component(
         "icon",
         Layout {

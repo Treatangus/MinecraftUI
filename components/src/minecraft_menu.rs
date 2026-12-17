@@ -12,6 +12,7 @@ use crate::{
     minecraft_locale_provider::control_message,
     minecraft_select::{ChoiceState, Choose, MinecraftSelectOption, menu_list},
     ore_ui::Elevation,
+    oreui_size::{DEFAULT_ICON_SIZE, valid_icon_size},
 };
 
 type Handler = Rc<RefCell<dyn FnMut(InputSource)>>;
@@ -20,6 +21,8 @@ type Trigger = Rc<dyn Fn(Signal<bool>) -> Node>;
 /// 菜单项依次声明，禁用的项目自动从键盘导航跳过。
 pub struct MinecraftMenuItem {
     label: Binding<String>,
+    icon: Option<Binding<String>>,
+    icon_size: Option<f32>,
     disabled: Binding<bool>,
     on_click: Option<Handler>,
 }
@@ -28,9 +31,23 @@ impl MinecraftMenuItem {
     pub fn new(label: impl Into<Binding<String>>) -> Self {
         Self {
             label: label.into(),
+            icon: None,
+            icon_size: None,
             disabled: false.into(),
             on_click: None,
         }
+    }
+
+    /// 在菜单文字前显示命名图标。
+    pub fn icon(mut self, name: impl Into<Binding<String>>) -> Self {
+        self.icon = Some(name.into());
+        self
+    }
+
+    /// 覆盖当前菜单为各项指定的默认图标边长。
+    pub fn icon_size(mut self, size: f32) -> Self {
+        self.icon_size = valid_icon_size(size).or(self.icon_size);
+        self
     }
 
     pub fn disabled(mut self, disabled: impl Into<Binding<bool>>) -> Self {
@@ -46,6 +63,7 @@ impl MinecraftMenuItem {
 
 pub struct MinecraftMenu {
     open: Signal<bool>,
+    icon_size: f32,
     label: Option<Binding<String>>,
     disabled: Binding<bool>,
     trigger: Option<Trigger>,
@@ -60,6 +78,7 @@ impl MinecraftMenu {
     pub fn new(open: Signal<bool>) -> Self {
         Self {
             open,
+            icon_size: DEFAULT_ICON_SIZE,
             label: None,
             disabled: false.into(),
             trigger: None,
@@ -73,6 +92,12 @@ impl MinecraftMenu {
 
     pub fn label(mut self, label: impl Into<Binding<String>>) -> Self {
         self.label = Some(label.into());
+        self
+    }
+
+    /// 设置菜单项图标的默认边长。
+    pub fn icon_size(mut self, size: f32) -> Self {
+        self.icon_size = valid_icon_size(size).unwrap_or(self.icon_size);
         self
     }
 
@@ -124,14 +149,22 @@ impl Component for MinecraftMenu {
     fn render(&self, cx: &mut ComponentContext<'_>) -> Element {
         let state = cx.state(ChoiceState::default);
         state.open = self.open.clone();
-        let state = state.clone();
+        state.icon_size = self.icon_size;
+        let mut state = state.clone();
+        state.configure_rows(cx, false);
         let items: Rc<[_]> = self
             .items
             .iter()
             .enumerate()
             .map(|(index, item)| {
-                MinecraftSelectOption::new(index.to_string(), item.label.get())
-                    .disabled(item.disabled.get())
+                let option = MinecraftSelectOption::new(index.to_string(), item.label.get())
+                    .disabled(item.disabled.get());
+                match &item.icon {
+                    Some(name) => option
+                        .icon(name.get())
+                        .icon_size(item.icon_size.unwrap_or(self.icon_size)),
+                    None => option,
+                }
             })
             .collect::<Vec<_>>()
             .into();

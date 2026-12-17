@@ -174,6 +174,11 @@ final class GalleryView: UIView {
         textInput.gallery = self
         // 输入代理保留系统键盘和候选词能力，零尺寸不拦截自绘界面的触摸。
         addSubview(textInput)
+        syncFontScale()
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(trimMemory(_:)),
+            name: UIApplication.didReceiveMemoryWarningNotification, object: nil
+        )
         if let host = host {
             if let tag = Locale.preferredLanguages.first {
                 let bytes = Array(tag.utf8)
@@ -198,6 +203,7 @@ final class GalleryView: UIView {
     required init?(coder: NSCoder) { nil }
 
     deinit {
+        NotificationCenter.default.removeObserver(self)
         displayLink?.invalidate()
         delayedFrame?.cancel()
         if let host = host {
@@ -209,6 +215,26 @@ final class GalleryView: UIView {
 
     override var canBecomeFirstResponder: Bool { true }
 
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        if previousTraitCollection?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory {
+            syncFontScale()
+            requestFrame()
+        }
+    }
+
+    private func syncFontScale() {
+        guard let host = host else { return }
+        // 以系统正文的标准字号为基准，屏幕像素比例仍由 contentScaleFactor 处理。
+        let body = UIFont.preferredFont(forTextStyle: .body, compatibleWith: traitCollection)
+        minecraftui_ios_set_font_scale(host, Float(body.pointSize / 17))
+    }
+
+    @objc private func trimMemory(_ notification: Notification) {
+        pixels = Data()
+        if let host = host { minecraftui_ios_trim(host) }
+    }
+
     func resume() {
         active = true
         if let host = host { syncTextInput(host) }
@@ -219,7 +245,7 @@ final class GalleryView: UIView {
         active = false
         touch = nil
         if let host = host {
-            _ = minecraftui_ios_pointer(host, Pointer.cancel.rawValue, 0, 0, now)
+            _ = minecraftui_ios_pointer(host, Pointer.cancel.rawValue, 0, 0, now, false)
             if minecraftui_ios_accepts_text(host) {
                 _ = minecraftui_ios_key(host, Key.escape.rawValue, now)
             }
@@ -312,24 +338,24 @@ final class GalleryView: UIView {
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard touch == nil, let current = touches.first else { return }
         touch = current
-        send(.down, current.location(in: self))
+        send(.down, current)
     }
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard let current = touch, touches.contains(current) else { return }
-        send(.move, current.location(in: self))
+        send(.move, current)
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard let current = touch, touches.contains(current) else { return }
         touch = nil
-        send(.up, current.location(in: self))
+        send(.up, current)
     }
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard let current = touch, touches.contains(current) else { return }
         touch = nil
-        send(.cancel, .zero)
+        send(.cancel, current)
     }
 
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
@@ -373,9 +399,12 @@ final class GalleryView: UIView {
 
     private var now: UInt64 { UInt64((CACurrentMediaTime() - start) * 1_000) }
 
-    private func send(_ kind: Pointer, _ point: CGPoint) {
+    private func send(_ kind: Pointer, _ touch: UITouch) {
         guard active, let host = host else { return }
-        if minecraftui_ios_pointer(host, kind.rawValue, Float(point.x), Float(point.y), now) {
+        let point = touch.location(in: self)
+        if minecraftui_ios_pointer(
+            host, kind.rawValue, Float(point.x), Float(point.y), now, touch.type == .direct
+        ) {
             update(host)
         }
         // 等触摸结束再调整键盘，避免布局变化打断指针手势。

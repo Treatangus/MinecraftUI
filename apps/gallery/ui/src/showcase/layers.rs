@@ -4,19 +4,25 @@ use minecraftui::{
     Binding, MinecraftButtonStyle, MinecraftIconSet, MinecraftOverlayLocation, Signal, Ui,
 };
 
+use super::pages::layout::settings::volume_row;
 use super::{Preview, shell::responsive};
+
+const AUDIO_DEFAULTS: [u8; 4] = [50, 30, 100, 100];
 
 #[derive(Clone)]
 pub(super) struct Feedback {
     pub overlay: Signal<bool>,
     pub drawer: Signal<bool>,
     pub dialog: Signal<bool>,
+    pub audio_dialog: Signal<bool>,
+    audio_levels: [Signal<u8>; 4],
     pub persistent_dialog: Signal<bool>,
     pub(super) dialog_settings: DialogSettings,
     pub(super) dialog_confirmation: Signal<bool>,
     pub(super) dialog_confirmation_stacked: Signal<bool>,
     pub(super) dialog_confirmation_accepted: Signal<bool>,
     pub confirm: Signal<bool>,
+    pub confirm_adaptive: Signal<bool>,
     pub mask: Signal<bool>,
     pub confirmed: Signal<bool>,
 }
@@ -27,12 +33,15 @@ impl Feedback {
             overlay: Signal::new(false),
             drawer: Signal::new(false),
             dialog: Signal::new(false),
+            audio_dialog: Signal::new(false),
+            audio_levels: AUDIO_DEFAULTS.map(Signal::new),
             persistent_dialog: Signal::new(false),
             dialog_settings: DialogSettings::new(),
             dialog_confirmation: Signal::new(false),
             dialog_confirmation_stacked: Signal::new(false),
             dialog_confirmation_accepted: Signal::new(false),
             confirm: Signal::new(false),
+            confirm_adaptive: Signal::new(false),
             mask: Signal::new(false),
             confirmed: Signal::new(false),
         }
@@ -101,24 +110,34 @@ pub(super) fn layers(ui: &mut Ui, preview: &Preview) {
 fn confirm(ui: &mut Ui, preview: &Preview) {
     let (base, content) = (preview.clone(), preview.clone());
     let confirmed = preview.feedback.confirmed.clone();
+    let adaptive = preview.feedback.confirm_adaptive.get();
     ui.minecraft_confirm(
         "confirm",
         preview.feedback.confirm.clone(),
         preview.viewport(),
     )
-    .title(preview.text("show_confirm"))
-    .surface_size(344.0, 200.0)
-    .confirm_text(preview.text("confirm"))
+    .title(preview.text(if adaptive {
+        "confirm_adaptive"
+    } else {
+        "show_confirm"
+    }))
+    .surface_size(if adaptive { 380.0 } else { 344.0 }, 200.0)
+    .confirm_text(preview.text(if adaptive {
+        "dialog_confirm_title"
+    } else {
+        "confirm"
+    }))
     .cancel_text(preview.text("cancel"))
-    .danger(true)
-    .stack_actions(false)
+    .danger(!adaptive)
+    .show_close(adaptive)
     .on_confirm(move || {
         confirmed.set(true);
     })
     .base(move |ui| confirmation_dialog(ui, &base))
     .content(move |ui| {
         ui.minecraft_text("message")
-            .text(content.text("confirm_body"));
+            .text(content.text("confirm_body"))
+            .wrap(true);
     });
 }
 
@@ -144,32 +163,25 @@ fn confirmation_dialog(ui: &mut Ui, preview: &Preview) {
     .persistent(true)
     .surface_size(352.0, height)
     .action_height(footer_height)
+    .stack_actions(stacked)
     .action_padding(12.0.into())
     .footer_bevel(true)
     .base(move |ui| persistent_dialog(ui, &base))
     .actions(move |dialog, ui| {
         let accepted = accepted.clone();
-        let buttons = |ui: &mut Ui| {
-            let close = dialog.clone();
-            ui.minecraft_button("close")
-                .height(44.0)
-                .text(close_label.clone())
-                .on_activate(move |_| close.close());
-            ui.minecraft_button("confirm")
-                .height(44.0)
-                .text(confirm_label.clone())
-                .style(MinecraftButtonStyle::Green)
-                .on_activate(move |_| {
-                    accepted.set(true);
-                    dialog.close();
-                });
-        };
-        // 两个示例共用动作，布局由操作区的行或列决定。
-        if stacked {
-            ui.column("confirmation_actions").gap(8.0).content(buttons);
-        } else {
-            ui.row("confirmation_actions").gap(8.0).content(buttons);
-        }
+        let close = dialog.clone();
+        ui.minecraft_button("close")
+            .height(44.0)
+            .text(close_label.clone())
+            .on_activate(move |_| close.close());
+        ui.minecraft_button("confirm")
+            .height(44.0)
+            .text(confirm_label.clone())
+            .style(MinecraftButtonStyle::Green)
+            .on_activate(move |_| {
+                accepted.set(true);
+                dialog.close();
+            });
     });
 }
 
@@ -190,7 +202,7 @@ fn persistent_dialog(ui: &mut Ui, preview: &Preview) {
     .body_gap(10.0)
     .action_height(62.0)
     .action_padding(8.0.into())
-    .base(move |ui| dialog(ui, &base))
+    .base(move |ui| audio_dialog(ui, &base))
     .title_content(move |ui| {
         ui.row("settings_title").gap(8.0).content(|ui| {
             ui.minecraft_icon("icon", MinecraftIconSet::Normal, "settings")
@@ -229,25 +241,67 @@ fn persistent_dialog(ui: &mut Ui, preview: &Preview) {
     })
     .actions(move |dialog, ui| {
         let settings = settings.clone();
-        ui.row("actions").gap(8.0).content(|ui| {
-            let cancel = dialog.clone();
-            ui.minecraft_button("cancel")
-                .height(44.0)
-                .text(actions.text("cancel"))
-                .on_activate(move |_| cancel.close());
-            ui.minecraft_button("save")
-                .height(44.0)
-                .text(actions.text("appbar_save"))
-                .style(MinecraftButtonStyle::Green)
-                .disabled(Binding::derive({
-                    let name = settings.name.clone();
-                    move || name.get().trim().is_empty()
-                }))
-                .on_activate(move |_| {
-                    settings.save();
-                    dialog.close();
-                });
-        });
+        let cancel = dialog.clone();
+        ui.minecraft_button("cancel")
+            .height(44.0)
+            .text(actions.text("cancel"))
+            .on_activate(move |_| cancel.close());
+        ui.minecraft_button("save")
+            .height(44.0)
+            .text(actions.text("appbar_save"))
+            .style(MinecraftButtonStyle::Green)
+            .disabled(Binding::derive({
+                let name = settings.name.clone();
+                move || name.get().trim().is_empty()
+            }))
+            .on_activate(move |_| {
+                settings.save();
+                dialog.close();
+            });
+    });
+}
+
+fn audio_dialog(ui: &mut Ui, preview: &Preview) {
+    let (base, body) = (preview.clone(), preview.clone());
+    let reset = preview.text("reset_preview");
+    let done = preview.text("appbar_done");
+    let levels = preview.feedback.audio_levels.clone();
+    ui.minecraft_dialog(
+        "audio_dialog",
+        preview.feedback.audio_dialog.clone(),
+        preview.viewport(),
+    )
+    .title(preview.text("settings_audio_description"))
+    .surface_size(416.0, 364.0)
+    .body_padding(0.0.into())
+    .body_gap(0.0)
+    .action_padding(12.0.into())
+    .footer_bevel(true)
+    .base(move |ui| dialog(ui, &base))
+    .content(move |ui| {
+        let channels = [
+            ("settings_master", "settings_master_desc"),
+            ("settings_music", "settings_music_desc"),
+            ("settings_effects", "settings_effects_desc"),
+            ("settings_ambient", "settings_ambient_desc"),
+        ];
+        for ((title, description), level) in channels.into_iter().zip(&body.feedback.audio_levels) {
+            volume_row(ui, &body, title, description, level.clone());
+        }
+    })
+    .actions(move |dialog, ui| {
+        let levels = levels.clone();
+        ui.minecraft_button("reset")
+            .text(reset.clone())
+            .on_activate(move |_| {
+                for (level, initial) in levels.iter().zip(AUDIO_DEFAULTS) {
+                    level.set(initial);
+                }
+            });
+        ui.minecraft_button("done")
+            .text(done.clone())
+            .style(MinecraftButtonStyle::Green)
+            .on_activate(move |_| dialog.close());
     });
 }
 

@@ -22,6 +22,10 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
         "base",
         "content",
         "footer",
+        "close_label",
+        "close_on_overlay",
+        "close_on_escape",
+        "header",
     ],
     events: &["on_close(FnMut())"],
     dsl: r#"

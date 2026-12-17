@@ -18,6 +18,7 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
         "password",
         "readonly",
         "disabled",
+        "font_size",
     ],
     events: &[
         "on_change(FnMut(ValueChange<String>))",
@@ -38,6 +39,13 @@ fn text_field(ui: &mut Ui, preview: &Preview) {
     ui.minecraft_text_field("default")
         .placeholder(preview.text("text_field"))
         .bind_text(Signal::new(String::new()))
+        .disabled(preview.disabled());
+    ui.minecraft_text("mixed_label")
+        .text(preview.text("text_mixed_width"))
+        .wrap(true);
+    ui.minecraft_text_field("mixed_width")
+        .accessibility_label(preview.text("text_mixed_width"))
+        .bind_text(Signal::new(preview.text("text_mixed_sample").get()))
         .disabled(preview.disabled());
     ui.minecraft_text_field("numeric")
         .placeholder(preview.text("state_numbers"))

@@ -19,6 +19,8 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
         "striped",
         "hover",
         "column_widths",
+        "disabled",
+        "row_height",
     ],
     events: &[],
     dsl: r#"

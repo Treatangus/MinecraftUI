@@ -6,9 +6,12 @@ use minecraftui_core::{
     Binding, Bounds, Command, Component, ComponentContext, Element, ElementExt, Insets, VisualState,
 };
 
-use crate::{MinecraftTheme, ore_ui::rect};
+use crate::{
+    MinecraftTheme,
+    ore_ui::rect,
+    oreui_size::{DEFAULT_ICON_SIZE, valid_icon_size},
+};
 
-const DEFAULT_SIZE: f32 = 24.0;
 const DEFAULT_PIXEL_SIZE: u16 = 24;
 const DEFAULT_VIEW_BOX: Bounds = Bounds {
     x: 0.0,
@@ -88,7 +91,7 @@ impl MinecraftIcon {
         Self {
             set: Some(set),
             name: name.into(),
-            size: DEFAULT_SIZE,
+            size: DEFAULT_ICON_SIZE,
             color: None,
             path: None,
             view_box: DEFAULT_VIEW_BOX,
@@ -138,9 +141,7 @@ impl MinecraftIcon {
 
     /// 指定容纳图标的正方形边长，图标保留原始宽高比。
     pub fn size(mut self, size: f32) -> Self {
-        if size.is_finite() && size > 0.0 {
-            self.size = size;
-        }
+        self.size = valid_icon_size(size).unwrap_or(self.size);
         self
     }
 
@@ -207,6 +208,10 @@ struct IconFace {
 }
 
 impl ElementExt for IconFace {
+    fn intrinsic_width(&self) -> Option<f32> {
+        Some(self.size)
+    }
+
     fn height(&self) -> f32 {
         self.size
     }
@@ -246,7 +251,7 @@ impl ElementExt for IconFace {
     }
 }
 
-fn fitted_bounds(available: Bounds, size: f32, width: f32, height: f32) -> Bounds {
+pub(crate) fn fitted_bounds(available: Bounds, size: f32, width: f32, height: f32) -> Bounds {
     let factor = size.min(available.width).min(available.height) / width.max(height);
     let width = width * factor.max(0.0);
     let height = height * factor.max(0.0);

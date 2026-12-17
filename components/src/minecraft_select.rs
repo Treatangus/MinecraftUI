@@ -20,12 +20,11 @@ use crate::{
         BACKGROUND, DISABLED_EDGE, DISABLED_FACE, DISABLED_SHADOW, DISABLED_TEXT, INK,
         POPUP_PRESSED, PRIMARY, SURFACE, SURFACE_LIGHT, TEXT, TEXT_MUTED,
     },
+    oreui_size::{DEFAULT_ICON_SIZE, valid_icon_size},
     oreui_theme::{MinecraftTheme, ORE_COLORS},
 };
 
 const ROW_HEIGHT: f32 = 40.0;
-const TRIGGER_ICON_SIZE: f32 = 20.0;
-const OPTION_ICON_SIZE: f32 = 20.0;
 const OPTION_ICON_GAP: f32 = 8.0;
 const MAX_LIST_HEIGHT: f32 = 260.0;
 const LIST_INSET: f32 = 4.0;
@@ -42,18 +41,24 @@ const DIALOG_TEXT: u32 = 0xffffffff;
 /// 选项以锚定下拉列表或居中模态对话框呈现。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum MinecraftSelectPresentation {
+    /// 按可用宽度、字号和锚点两侧的空间自动选择呈现方式。
     #[default]
+    Auto,
     Dropdown,
     Dialog,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct MinecraftSelectOption {
     pub value: String,
     pub title: String,
     pub disabled: bool,
     pub icon: Option<String>,
+    icon_size: Option<f32>,
 }
+
+// 私有边长只通过 valid_icon_size 写入，排除了破坏自反性的 NaN。
+impl Eq for MinecraftSelectOption {}
 
 impl MinecraftSelectOption {
     pub fn new(value: impl Into<String>, title: impl Into<String>) -> Self {
@@ -62,6 +67,7 @@ impl MinecraftSelectOption {
             title: title.into(),
             disabled: false,
             icon: None,
+            icon_size: None,
         }
     }
 
@@ -69,6 +75,12 @@ impl MinecraftSelectOption {
     pub fn icon(mut self, name: impl Into<String>) -> Self {
         let name = name.into();
         self.icon = (!name.trim().is_empty()).then_some(name);
+        self
+    }
+
+    /// 覆盖这一个选项的图标边长，同组文字沿最宽的图标列对齐。
+    pub fn icon_size(mut self, size: f32) -> Self {
+        self.icon_size = valid_icon_size(size).or(self.icon_size);
         self
     }
 
@@ -84,6 +96,7 @@ pub(crate) type Choose = Rc<dyn Fn(&MinecraftSelectOption, InputSource) -> Optio
 /// 与可选值信号绑定。选择项以独立的值与标题表示。
 pub struct MinecraftSelect {
     value: Signal<Option<String>>,
+    icon_size: f32,
     options: Binding<Vec<MinecraftSelectOption>>,
     placeholder: Option<Binding<String>>,
     label: Option<Binding<String>>,
@@ -99,11 +112,12 @@ impl MinecraftSelect {
     pub fn new(value: Signal<Option<String>>) -> Self {
         Self {
             value,
+            icon_size: DEFAULT_ICON_SIZE,
             options: Vec::new().into(),
             placeholder: None,
             label: None,
             empty: None,
-            presentation: MinecraftSelectPresentation::Dropdown,
+            presentation: MinecraftSelectPresentation::Auto,
             elevation: 0,
             disabled: false.into(),
             readonly: false.into(),
@@ -113,6 +127,12 @@ impl MinecraftSelect {
 
     pub fn options(mut self, options: impl Into<Binding<Vec<MinecraftSelectOption>>>) -> Self {
         self.options = options.into();
+        self
+    }
+
+    /// 控制下拉箭头和两种选项列表的默认图标边长。
+    pub fn icon_size(mut self, size: f32) -> Self {
+        self.icon_size = valid_icon_size(size).unwrap_or(self.icon_size);
         self
     }
 
@@ -162,14 +182,28 @@ impl MinecraftSelect {
 
 impl Component for MinecraftSelect {
     fn render(&self, cx: &mut ComponentContext<'_>) -> Element {
-        let dialog = self.presentation == MinecraftSelectPresentation::Dialog;
         let mut state = cx.state(ChoiceState::default).clone();
-        if dialog {
-            state.row_height = DIALOG_ROW_HEIGHT;
-        }
+        state.icon_size = self.icon_size;
         let theme = cx.inherited::<MinecraftTheme>();
         let theme = theme.as_deref().unwrap_or(&ORE_COLORS);
         let options: Rc<[_]> = self.options.get().into();
+        let dialog = match self.presentation {
+            MinecraftSelectPresentation::Dropdown => false,
+            MinecraftSelectPresentation::Dialog => true,
+            MinecraftSelectPresentation::Auto => {
+                let viewport = cx.viewport();
+                let width = cx.available_width();
+                let anchor = state.anchor.get();
+                let row_height = ROW_HEIGHT.max(cx.font_size(15.0) + 16.0);
+                let rows = options.len().clamp(1, 3) as f32;
+                // 锚点靠近某一边时优先让定位器翻转，双侧都放不下才改用模态列表。
+                let before = anchor.y - viewport.y;
+                let after = viewport.y + viewport.height - anchor.y - anchor.height;
+                let narrow = width < cx.font_size(172.0) && width + 24.0 < viewport.width;
+                narrow || (anchor.height > 0.0 && before.max(after) < row_height * rows + 12.0)
+            }
+        };
+        state.configure_rows(cx, dialog);
         let selected = self.value.get();
         let current = options
             .iter()
@@ -184,6 +218,10 @@ impl Component for MinecraftSelect {
             state.ensure_active(&options);
         }
         let trigger = SelectTrigger {
+            anchor: state.anchor.clone(),
+            title: self.label.clone(),
+            icon_size: self.icon_size,
+            font_size: cx.font_size(15.0),
             label: current.map_or_else(
                 || {
                     control_message(
@@ -280,14 +318,13 @@ impl Component for MinecraftSelect {
             if dialog {
                 let title =
                     control_message(cx, self.label.as_ref(), "oreui.picker.select", "select");
-                let viewport = cx.viewport();
-                let margin = 12.0_f32.min(viewport.width.min(viewport.height) * 0.1);
-                let available_height = (viewport.height - 2.0 * margin).max(0.0);
+                let available_height = layer.available_bounds(cx.viewport()).height;
                 let preferred_body =
-                    options.len().clamp(1, DIALOG_PREFERRED_ROWS) as f32 * DIALOG_ROW_HEIGHT;
+                    options.len().clamp(1, DIALOG_PREFERRED_ROWS) as f32 * state.row_height;
                 // 顶部和每个选项共享同一行高，超出视口的选项在正文滚动。
-                let header_height =
-                    DIALOG_ROW_HEIGHT.min((available_height - 2.0 * DIALOG_EDGE).max(0.0));
+                let header_height = state
+                    .row_height
+                    .min((available_height - DIALOG_HEADER_GAP - 4.0 * DIALOG_EDGE).max(0.0) * 0.5);
                 let chrome_height = header_height + DIALOG_HEADER_GAP + 4.0 * DIALOG_EDGE;
                 let list_height = preferred_body.min((available_height - chrome_height).max(0.0));
                 let rows = build_list(
@@ -344,7 +381,7 @@ fn select_dialog(
             height: Some(header_height),
             ..Layout::default()
         },
-        SelectDialogHeader(title.into()),
+        SelectDialogHeader(title.into(), state.font_size),
         0.0,
         vec![Node::row(
             "actions",
@@ -408,11 +445,11 @@ impl ElementExt for SelectDialogFrame {
     }
 }
 
-struct SelectDialogHeader(Rc<str>);
+struct SelectDialogHeader(Rc<str>, f32);
 
 impl Component for SelectDialogHeader {
     fn render(&self, _: &mut ComponentContext<'_>) -> Element {
-        Element::new(Self(self.0.clone()))
+        Element::new(Self(self.0.clone(), self.1))
     }
 }
 
@@ -432,12 +469,12 @@ impl ElementExt for SelectDialogHeader {
             },
         );
         // 左右等宽留白让标题相对弹窗居中，给关闭图标留出独立命中区域。
-        let reserve = DIALOG_CONTROL_WIDTH.min(bounds.width * 0.25);
+        let reserve = DIALOG_CONTROL_WIDTH.min(bounds.width * 0.5);
         Label::paint_text(
             out,
             &self.0,
             Insets::new(reserve, 0.0, reserve, 0.0).apply(bounds),
-            DIALOG_TEXT_SIZE,
+            self.1.min(bounds.height),
             DIALOG_TEXT,
             true,
         );
@@ -511,27 +548,43 @@ impl ElementExt for SelectDialogCloseIcon {
 #[derive(Clone)]
 pub(crate) struct ChoiceState {
     pub open: Signal<bool>,
+    pub(crate) icon_size: f32,
     active: Signal<Option<usize>>,
     keyboard_navigation: Signal<bool>,
     offset: Signal<f32>,
     viewport_height: Rc<Cell<f32>>,
     row_height: f32,
+    font_size: f32,
+    anchor: Rc<Cell<Bounds>>,
 }
 
 impl Default for ChoiceState {
     fn default() -> Self {
         Self {
             open: Signal::new(false),
+            icon_size: DEFAULT_ICON_SIZE,
             active: Signal::new(None),
             keyboard_navigation: Signal::new(false),
             offset: Signal::new(0.0),
             viewport_height: Rc::new(Cell::new(0.0)),
             row_height: ROW_HEIGHT,
+            font_size: 15.0,
+            anchor: Rc::default(),
         }
     }
 }
 
 impl ChoiceState {
+    pub(crate) fn configure_rows(&mut self, cx: &ComponentContext<'_>, dialog: bool) {
+        self.font_size = cx.font_size(if dialog { DIALOG_TEXT_SIZE } else { 15.0 });
+        let height = if dialog {
+            DIALOG_ROW_HEIGHT
+        } else {
+            ROW_HEIGHT
+        };
+        self.row_height = height.max(self.font_size + 16.0);
+    }
+
     pub fn ensure_active(&self, items: &[MinecraftSelectOption]) {
         let active = self.active.peek();
         if !active.is_some_and(|index| items.get(index).is_some_and(|item| !item.disabled)) {
@@ -725,7 +778,8 @@ fn build_list(
     choose: Choose,
     presentation: ListPresentation,
 ) -> Node {
-    let default_height = list_height(items.len(), LIST_INSET);
+    let default_height =
+        (items.len().max(1) as f32 * state.row_height + 2.0 * LIST_INSET).min(MAX_LIST_HEIGHT);
     let (style, width, height, elevation) = match presentation {
         ListPresentation::Select(elevation) => (
             RowStyle::Select { dialog: false },
@@ -747,8 +801,12 @@ fn build_list(
         }
     };
     let embedded = matches!(style, RowStyle::Select { dialog: true });
-    let leading_icons =
-        matches!(style, RowStyle::Select { .. }) && items.iter().any(|item| item.icon.is_some());
+    // 只为存在图标的列表留出一列，不同尺寸的素材按列中心对齐。
+    let icon_column = items
+        .iter()
+        .filter(|item| item.icon.is_some())
+        .map(|item| item.icon_size.unwrap_or(state.icon_size))
+        .fold(0.0_f32, f32::max);
     let mut rows: Vec<Node> = items
         .iter()
         .enumerate()
@@ -758,13 +816,16 @@ fn build_list(
                 Layout::default(),
                 ChoiceRow {
                     title: item.title.clone(),
+                    height: state.row_height,
+                    font_size: state.font_size,
                     active: Some((state.active.clone(), index)),
                     keyboard_navigation: state.keyboard_navigation.clone(),
                     selected: Some(item.value.as_str()) == value,
                     disabled: item.disabled,
                     style,
                     separator: index + 1 < items.len(),
-                    leading_icons,
+                    icon_column,
+                    icon_size: item.icon_size.unwrap_or(state.icon_size),
                     choose: Some((item.clone(), choose.clone())),
                 },
             )
@@ -776,13 +837,16 @@ fn build_list(
             Layout::default(),
             ChoiceRow {
                 title: empty,
+                height: state.row_height,
+                font_size: state.font_size,
                 active: None,
                 keyboard_navigation: state.keyboard_navigation.clone(),
                 selected: false,
                 disabled: true,
                 style,
                 separator: false,
-                leading_icons: false,
+                icon_column: 0.0,
+                icon_size: state.icon_size,
                 choose: None,
             },
         ));
@@ -810,13 +874,13 @@ fn build_list(
     )
 }
 
-fn list_height(count: usize, inset: f32) -> f32 {
-    (count.max(1) as f32 * ROW_HEIGHT + 2.0 * inset).min(MAX_LIST_HEIGHT)
-}
-
 #[derive(Clone)]
 struct SelectTrigger {
+    title: Option<Binding<String>>,
     label: String,
+    anchor: Rc<Cell<Bounds>>,
+    icon_size: f32,
+    font_size: f32,
     placeholder: bool,
     disabled: Binding<bool>,
     open: bool,
@@ -837,7 +901,14 @@ struct SelectColors {
 impl Component for SelectTrigger {
     fn render(&self, _: &mut ComponentContext<'_>) -> Element {
         let callback = self.activate.clone();
+        let title = self.title.as_ref().map(Binding::get).unwrap_or_default();
+        let name = if title.is_empty() || title == self.label {
+            self.label.clone()
+        } else {
+            format!("{title} {}", self.label)
+        };
         Element::new(self.clone())
+            .with_accessibility_label(name)
             .with_activation(Activation::button(self.disabled.clone(), move |source| {
                 callback(source)
             }))
@@ -846,7 +917,7 @@ impl Component for SelectTrigger {
 
 impl ElementExt for SelectTrigger {
     fn height(&self) -> f32 {
-        ROW_HEIGHT
+        ROW_HEIGHT.max(self.font_size + 16.0)
     }
 
     fn paint(
@@ -856,6 +927,7 @@ impl ElementExt for SelectTrigger {
         state: VisualState,
         out: &mut Vec<Command>,
     ) {
+        self.anchor.set(bounds);
         let disabled = self.disabled.get();
         let raised = if disabled {
             Bevel::flat(DISABLED_FACE)
@@ -900,11 +972,12 @@ impl ElementExt for SelectTrigger {
         } else {
             color
         };
+        let icon_size = self.icon_size.min(inner.height);
         let text = Bounds {
-            width: (inner.width - TRIGGER_ICON_SIZE).max(0.0),
+            width: (inner.width - icon_size).max(0.0),
             ..inner
         };
-        label(out, &self.label, text, 15.0, text_color, false);
+        label(out, &self.label, text, self.font_size, text_color, false);
         let icon = Bounds {
             x: inner.x + text.width,
             width: inner.width - text.width,
@@ -917,7 +990,7 @@ impl ElementExt for SelectTrigger {
                 degrees: 180.0,
             });
         }
-        paint_named_icon("mc-chevron-down", TRIGGER_ICON_SIZE, color, icon, out);
+        paint_named_icon("mc-chevron-down", icon_size, color, icon, out);
         if self.open {
             out.push(Command::PopTransform);
         }
@@ -927,19 +1000,25 @@ impl ElementExt for SelectTrigger {
 #[derive(Clone)]
 struct ChoiceRow {
     title: String,
+    height: f32,
+    font_size: f32,
     active: Option<(Signal<Option<usize>>, usize)>,
     keyboard_navigation: Signal<bool>,
     selected: bool,
     disabled: bool,
     style: RowStyle,
     separator: bool,
-    leading_icons: bool,
+    icon_column: f32,
+    icon_size: f32,
     choose: Option<(MinecraftSelectOption, Choose)>,
 }
 
 impl Component for ChoiceRow {
     fn render(&self, _: &mut ComponentContext<'_>) -> Element {
-        let mut element = Element::new(self.clone());
+        let mut element = Element::new(self.clone()).with_accessibility_label(self.title.clone());
+        if matches!(self.style, RowStyle::Select { .. }) {
+            element = element.with_accessibility_checked(Some(self.selected));
+        }
         if let Some((option, choose)) = &self.choose {
             let (option, choose) = (option.clone(), choose.clone());
             // 下拉列表由触发器代理焦点，对话框内的选项则可以通过 Tab 到达。
@@ -960,11 +1039,7 @@ impl Component for ChoiceRow {
 
 impl ElementExt for ChoiceRow {
     fn height(&self) -> f32 {
-        if matches!(self.style, RowStyle::Select { dialog: true }) {
-            DIALOG_ROW_HEIGHT
-        } else {
-            ROW_HEIGHT
-        }
+        self.height
     }
 
     fn paint(&self, bounds: Bounds, _: Option<Insets>, state: VisualState, out: &mut Vec<Command>) {
@@ -1012,19 +1087,39 @@ impl ElementExt for ChoiceRow {
             shadow: border,
         };
         if let Some(body) = frame.paint(bounds, out) {
-            label(
-                out,
-                &self.title,
-                Insets::new(8.0, 0.0, 8.0, 0.0).apply(body),
-                15.0,
-                if self.disabled { TEXT_MUTED } else { TEXT },
-                false,
-            );
+            let color = if self.disabled { TEXT_MUTED } else { TEXT };
+            let inner = Insets::new(8.0, 0.0, 8.0, 0.0).apply(body);
+            let text = self.paint_leading_icon(inner, color, out);
+            label(out, &self.title, text, self.font_size, color, false);
         }
     }
 }
 
 impl ChoiceRow {
+    fn paint_leading_icon(&self, mut text: Bounds, color: u32, out: &mut Vec<Command>) -> Bounds {
+        if self.icon_column <= 0.0 {
+            return text;
+        }
+        let icon = Bounds {
+            width: self
+                .icon_column
+                .min(text.width)
+                .min((text.height - 4.0).max(0.0)),
+            ..text
+        };
+        if let Some(name) = self
+            .choose
+            .as_ref()
+            .and_then(|(option, _)| option.icon.as_deref())
+        {
+            paint_named_icon(name.trim(), self.icon_size, color, icon, out);
+        }
+        let leading_width = (icon.width + OPTION_ICON_GAP).min(text.width);
+        text.x += leading_width;
+        text.width -= leading_width;
+        text
+    }
+
     fn paint_select(
         &self,
         bounds: Bounds,
@@ -1061,35 +1156,19 @@ impl ChoiceRow {
         } else {
             TEXT
         };
-        let (inset, size, icon_area) = if dialog {
-            (DIALOG_CONTENT_INSET, DIALOG_TEXT_SIZE, 20.0)
+        let (inset, icon_area) = if dialog {
+            (DIALOG_CONTENT_INSET, 20.0)
         } else {
-            (10.0, 15.0, 24.0)
+            (10.0, 24.0)
         };
         let inner = Insets::new(inset, 0.0, inset, 0.0).apply(bounds);
         let check_width = inner.width.min(icon_area);
-        let mut text = Bounds {
+        let text = Bounds {
             width: (inner.width - check_width - 6.0).max(0.0),
             ..inner
         };
-        if self.leading_icons {
-            // 同组保留一列图标位置，使没有图标的选项也与其余文字对齐。
-            let icon = Bounds {
-                width: text.width.min(OPTION_ICON_SIZE),
-                ..inner
-            };
-            if let Some(name) = self
-                .choose
-                .as_ref()
-                .and_then(|(option, _)| option.icon.as_deref())
-            {
-                paint_named_icon(name.trim(), OPTION_ICON_SIZE, color, icon, out);
-            }
-            let leading_width = (icon.width + OPTION_ICON_GAP).min(text.width);
-            text.x += leading_width;
-            text.width -= leading_width;
-        }
-        label(out, &self.title, text, size, color, false);
+        let text = self.paint_leading_icon(text, color, out);
+        label(out, &self.title, text, self.font_size, color, false);
         if self.selected {
             let mark = Bounds {
                 x: inner.x + inner.width - check_width,

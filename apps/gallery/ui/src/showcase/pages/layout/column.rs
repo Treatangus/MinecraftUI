@@ -18,6 +18,9 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
         "offset_at",
         "order_at",
         "content",
+        "order",
+        "gap",
+        "equal_width_at",
     ],
     events: &[],
     dsl: r#"
@@ -31,11 +34,23 @@ ui.minecraft_row("grid").col("responsive", col, |ui| {
 };
 
 fn column(ui: &mut Ui, preview: &Preview) {
-    let width = (preview.example_width() - 30.0).max(0.0);
+    let mut responsive = ui.minecraft_row("responsive").dense(true);
+    for key in ["scroll_one", "scroll_two", "scroll_three", "scroll_four"] {
+        let text = preview.text(key);
+        responsive = responsive.col(
+            key,
+            MinecraftCol::new()
+                .cols(12)
+                .cols_at(MinecraftGridBreakpoint::Sm, 6)
+                .cols_at(MinecraftGridBreakpoint::Md, 3),
+            move |ui| {
+                ui.minecraft_button("name").text(text.clone());
+            },
+        );
+    }
     let (left, right) = (preview.clone(), preview.clone());
     ui.minecraft_row("grid")
         .no_gutters(true)
-        .available_width(width)
         .col(
             "leading",
             MinecraftCol::new()

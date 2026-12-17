@@ -8,18 +8,23 @@ use std::{
 
 use minecraftui_core::{
     Activation, Binding, Bounds, Command, Component, ComponentContext, Element, ElementExt, Insets,
-    Key, Node, Pointer, ScrollInput, SemanticRole, Signal, VisualState,
+    Key, Layout, Length, Node, Pointer, ScrollInput, SemanticRole, Signal, VisualState,
 };
 
 use crate::ore_ui::{
     self, Bevel, DISABLED_EDGE, DISABLED_SHADOW, Elevation, INK, TEXT, label, rect,
 };
 use crate::oreui_colors::{SURFACE, SURFACE_LIGHT};
+use crate::oreui_size::BORDER_WIDTH;
 
 const GUTTER: f32 = 22.0;
 const SCROLLBAR_EDGE: f32 = 8.0;
 const TRACK_WIDTH: f32 = 6.0;
 const THUMB_WIDTH: f32 = 12.0;
+const COMPACT_THUMB_WIDTH: f32 = 4.0;
+const COMPACT_INSET: f32 = 2.0;
+const SCROLLBAR_HOLD_MS: u64 = 600;
+const SCROLLBAR_FADE_MS: u64 = 200;
 const MIN_THUMB_HEIGHT: f32 = 35.0;
 const MIN_FLING_SPEED: f32 = 0.04;
 const MAX_FLING_SPEED: f32 = 8.0;
@@ -113,6 +118,58 @@ struct Inertia {
     offset: f32,
 }
 
+/// 滚动条的可见性不影响滚轮、触摸和键盘滚动。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum MinecraftScrollbarMode {
+    /// 滚动或在滚动槽内移动指针时显示，空闲后淡出，内容宽度保持稳定。
+    #[default]
+    Auto,
+    /// 始终显示轨道和滑块。
+    Always,
+    /// 隐藏滚动条并释放滚动槽。
+    Hidden,
+}
+
+#[derive(Default)]
+struct ScrollbarFade {
+    previous: Option<(f32, u64)>,
+    fade_at: Option<u64>,
+    opacity: u8,
+}
+
+impl ScrollbarFade {
+    fn advance(&mut self, now: u64, offset: f32, activity: u64, active: bool) -> Option<u64> {
+        // 首次挂载或恢复位置时只记录初始值，避免闪现滚动条。
+        let current = (offset, activity);
+        let changed = self
+            .previous
+            .replace(current)
+            .is_some_and(|old| old != current);
+        if active {
+            self.opacity = 255;
+            self.fade_at = None;
+            return None;
+        }
+        // 抬手后从松开时刻开始计时，按住不动时无需持续请求新帧。
+        if changed || (self.opacity > 0 && self.fade_at.is_none()) {
+            self.opacity = 255;
+            self.fade_at = Some(now.saturating_add(SCROLLBAR_HOLD_MS));
+        }
+        let fade_at = self.fade_at?;
+        if now < fade_at {
+            return Some(fade_at - now);
+        }
+        let elapsed = now - fade_at;
+        let remaining = SCROLLBAR_FADE_MS.saturating_sub(elapsed);
+        self.opacity = (255 * remaining / SCROLLBAR_FADE_MS) as u8;
+        if remaining == 0 {
+            self.fade_at = None;
+            return None;
+        }
+        Some(0)
+    }
+}
+
 #[derive(Clone)]
 pub struct MinecraftScrollView {
     disabled: Binding<bool>,
@@ -121,6 +178,7 @@ pub struct MinecraftScrollView {
     offset: Option<Signal<f32>>,
     font_size: f32,
     frame: bool,
+    scrollbar: MinecraftScrollbarMode,
     popup: Option<PopupSurface>,
 }
 
@@ -138,8 +196,28 @@ struct ScrollState {
     viewport_height: Cell<f32>,
     virtual_height: Option<Signal<f32>>,
     gutter: Cell<Bounds>,
+    compact: bool,
+    fade: ScrollbarFade,
     drag: Option<Drag>,
+    activity: Signal<u64>,
     inertia: Option<Inertia>,
+}
+
+/// 侧栏的内容和顶层滚动条共用同一份滚动距离、惯性与命中几何。
+#[derive(Default)]
+pub(crate) struct ScrollOverlay(Option<Rc<RefCell<ScrollState>>>);
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ScrollLayer {
+    Combined,
+    Content,
+    Bar,
+}
+
+#[derive(Clone)]
+struct ScrollPart {
+    state: Rc<RefCell<ScrollState>>,
+    layer: ScrollLayer,
 }
 
 struct ScrollLayout {
@@ -176,7 +254,8 @@ impl MinecraftScrollView {
             uses_children: false,
             offset: None,
             font_size: 15.0,
-            frame: true,
+            frame: false,
+            scrollbar: MinecraftScrollbarMode::Auto,
             popup: None,
         }
     }
@@ -227,6 +306,26 @@ impl MinecraftScrollView {
         self
     }
 
+    pub fn scrollbar(mut self, mode: MinecraftScrollbarMode) -> Self {
+        self.scrollbar = mode;
+        self
+    }
+
+    fn gutter_width(&self, width: f32, overflow: bool) -> f32 {
+        let reserve = match self.scrollbar {
+            MinecraftScrollbarMode::Hidden => false,
+            MinecraftScrollbarMode::Always => true,
+            MinecraftScrollbarMode::Auto => {
+                overflow || (self.uses_children && self.popup.is_none())
+            }
+        };
+        if reserve && width >= GUTTER * 2.0 {
+            GUTTER
+        } else {
+            0.0
+        }
+    }
+
     pub fn disabled(mut self, disabled: impl Into<Binding<bool>>) -> Self {
         self.disabled = disabled.into();
         self
@@ -250,32 +349,84 @@ impl MinecraftScrollView {
         self.element(state).with_children(0.0, rows(height, offset))
     }
 
+    fn new_state(&self) -> Rc<RefCell<ScrollState>> {
+        Rc::new(RefCell::new(ScrollState {
+            props: self.clone(),
+            offset: self.offset.clone().unwrap_or_else(|| Signal::new(0.0)),
+            children_height: Cell::new(0.0),
+            viewport_height: Cell::new(0.0),
+            virtual_height: None,
+            gutter: Cell::new(Bounds::default()),
+            compact: false,
+            fade: ScrollbarFade::default(),
+            drag: None,
+            activity: Signal::new(0),
+            inertia: None,
+        }))
+    }
+
     fn state(&self, cx: &mut ComponentContext<'_>) -> Rc<RefCell<ScrollState>> {
-        let state = cx
-            .state(|| {
-                Rc::new(RefCell::new(ScrollState {
-                    props: self.clone(),
-                    offset: self.offset.clone().unwrap_or_else(|| Signal::new(0.0)),
-                    children_height: Cell::new(0.0),
-                    viewport_height: Cell::new(0.0),
-                    virtual_height: None,
-                    gutter: Cell::new(Bounds::default()),
-                    drag: None,
-                    inertia: None,
-                }))
-            })
-            .clone();
-        state.borrow_mut().update(self);
+        let font_size = cx.font_size(self.font_size);
+        let state = cx.state(|| self.new_state()).clone();
+        state.borrow_mut().update(self, font_size);
         state
     }
 
+    /// 内容在滚动条下铺满背景，文字和可操作内容自行预留滚动槽。
+    pub(crate) fn overlay_node(
+        &self,
+        overlay: &mut ScrollOverlay,
+        layout: Layout,
+        rows: Vec<Node>,
+        compact: bool,
+    ) -> Node {
+        let state = overlay.0.get_or_insert_with(|| self.new_state());
+        {
+            let mut scroll = state.borrow_mut();
+            scroll.update(self, self.font_size);
+            scroll.compact = compact;
+        }
+        let fill = Layout {
+            padding: Some(Insets::default()),
+            ..Layout::default().with_height(Length::Fill)
+        };
+        let content = ScrollPart {
+            state: state.clone(),
+            layer: ScrollLayer::Content,
+        };
+        let bar = ScrollPart {
+            state: state.clone(),
+            layer: ScrollLayer::Bar,
+        };
+        Node::layers(
+            "pane",
+            layout,
+            vec![
+                Node::component_with_children("viewport", fill, content, 0.0, rows),
+                Node::component("scrollbar", fill, bar),
+            ],
+        )
+    }
+
     fn element(&self, state: Rc<RefCell<ScrollState>>) -> Element {
-        let motion = state.clone();
-        let element = Element::new(ScrollPaint(state.clone()))
+        ScrollPart {
+            state,
+            layer: ScrollLayer::Combined,
+        }
+        .element()
+    }
+}
+
+impl ScrollPart {
+    fn element(&self) -> Element {
+        let mut element = Element::new(self.clone())
             .track_pointer()
-            .with_scroll_input(ScrollEvents(state))
-            .with_animation(move |now| motion.borrow_mut().advance_inertia(now));
-        if self.popup.is_some() {
+            .with_scroll_input(self.clone());
+        if self.layer != ScrollLayer::Bar {
+            let motion = self.state.clone();
+            element = element.with_timed_animation(move |now| motion.borrow_mut().advance(now));
+        }
+        if self.layer == ScrollLayer::Bar || self.state.borrow().props.popup.is_some() {
             element.with_activation(Activation::new(SemanticRole::Option, false.into(), |_| {
                 None
             }))
@@ -291,11 +442,15 @@ impl Component for MinecraftScrollView {
     }
 }
 
-struct ScrollPaint(Rc<RefCell<ScrollState>>);
+impl Component for ScrollPart {
+    fn render(&self, _: &mut ComponentContext<'_>) -> Element {
+        self.element()
+    }
+}
 
-impl ElementExt for ScrollPaint {
+impl ElementExt for ScrollPart {
     fn height(&self) -> f32 {
-        MIN_VIEWPORT_HEIGHT.max(self.0.borrow().row_height() * 4.0)
+        MIN_VIEWPORT_HEIGHT.max(self.state.borrow().row_height() * 4.0)
     }
 
     fn paint(
@@ -305,22 +460,36 @@ impl ElementExt for ScrollPaint {
         state: VisualState,
         out: &mut Vec<Command>,
     ) {
-        self.0
-            .borrow()
-            .paint_view(bounds, padding.unwrap_or(DEFAULT_PADDING), state, out);
+        if self.layer != ScrollLayer::Content {
+            self.state
+                .borrow()
+                .paint_view(bounds, padding.unwrap_or(DEFAULT_PADDING), state, out);
+        }
     }
 }
 
-struct ScrollEvents(Rc<RefCell<ScrollState>>);
+impl ScrollInput for ScrollPart {
+    fn reserved_width(&self, width: f32, padding: Option<Insets>) -> f32 {
+        if self.layer != ScrollLayer::Combined {
+            return 0.0;
+        }
+        let insets = padding.unwrap_or(DEFAULT_PADDING);
+        let remaining = width - insets.left - insets.right;
+        let extra = if padding.is_none() {
+            insets.left + insets.right
+        } else {
+            0.0
+        };
+        extra + self.state.borrow().props.gutter_width(remaining, false)
+    }
 
-impl ScrollInput for ScrollEvents {
     fn disabled(&self) -> bool {
-        self.0.borrow().props.disabled.get()
+        self.state.borrow().props.disabled.get()
     }
 
     fn focusable(&self) -> bool {
-        let state = self.0.borrow();
-        if state.props.popup.is_some() {
+        let state = self.state.borrow();
+        if self.layer == ScrollLayer::Bar || state.props.popup.is_some() {
             return false;
         }
         if state.props.uses_children {
@@ -331,7 +500,10 @@ impl ScrollInput for ScrollEvents {
     }
 
     fn hit(&self, bounds: Bounds, x: f32, y: f32) -> bool {
-        let state = self.0.borrow();
+        let state = self.state.borrow();
+        if self.layer == ScrollLayer::Bar {
+            return state.offset_limit() > 0.0 && state.gutter.get().contains(x, y);
+        }
         if state.props.popup.is_some() {
             return bounds.contains(x, y);
         }
@@ -345,7 +517,14 @@ impl ScrollInput for ScrollEvents {
     }
 
     fn scrolls_children(&self) -> bool {
-        self.0.borrow().props.uses_children
+        self.layer != ScrollLayer::Bar && self.state.borrow().props.uses_children
+    }
+
+    fn hover(&mut self, x: f32, y: f32) {
+        let state = self.state.borrow();
+        if state.gutter.get().contains(x, y) && state.offset_limit() > 0.0 {
+            state.note_activity();
+        }
     }
 
     fn child_viewport(
@@ -354,8 +533,8 @@ impl ScrollInput for ScrollEvents {
         padding: Option<Insets>,
         children_height: f32,
     ) -> Option<(Bounds, f32)> {
-        let state = self.0.borrow();
-        if !state.props.uses_children {
+        let state = self.state.borrow();
+        if self.layer == ScrollLayer::Bar || !state.props.uses_children {
             return None;
         }
         state.children_height.set(children_height.max(0.0));
@@ -369,11 +548,16 @@ impl ScrollInput for ScrollEvents {
         if let Some(popup) = &state.props.popup {
             popup.viewport_height.set(layout.content.height);
         }
-        Some((layout.content, offset))
+        let viewport = if self.layer == ScrollLayer::Content {
+            padding.unwrap_or(DEFAULT_PADDING).apply(bounds)
+        } else {
+            layout.content
+        };
+        Some((viewport, offset))
     }
 
     fn reveal(&mut self, viewport: Bounds, child: Bounds) -> bool {
-        let mut state = self.0.borrow_mut();
+        let mut state = self.state.borrow_mut();
         if !state.props.uses_children || state.props.disabled.get() {
             return false;
         }
@@ -390,10 +574,10 @@ impl ScrollInput for ScrollEvents {
     }
 
     fn scroll(&mut self, delta: f32) -> bool {
-        self.0.borrow_mut().scroll(delta)
+        self.state.borrow_mut().scroll(delta)
     }
     fn key(&mut self, key: Key) -> bool {
-        self.0.borrow_mut().handle_key(key)
+        self.state.borrow_mut().handle_key(key)
     }
 
     fn pointer(&mut self, bounds: Bounds, padding: Option<Insets>, pointer: Pointer) -> bool {
@@ -407,24 +591,41 @@ impl ScrollInput for ScrollEvents {
         pointer: Pointer,
         now: u64,
     ) -> bool {
-        self.0
-            .borrow_mut()
-            .drag_pointer(bounds, padding.unwrap_or(DEFAULT_PADDING), pointer, now)
+        self.state.borrow_mut().drag_pointer(
+            bounds,
+            padding.unwrap_or(DEFAULT_PADDING),
+            pointer,
+            now,
+        )
     }
 
     fn stop_inertia(&mut self) {
-        self.0.borrow_mut().inertia = None;
+        self.state.borrow_mut().inertia = None;
     }
 
     fn cancel(&mut self) {
-        let mut state = self.0.borrow_mut();
-        state.drag = None;
+        let mut state = self.state.borrow_mut();
+        state.replace_drag(None);
         state.inertia = None;
     }
 }
 
 impl ScrollState {
-    fn update(&mut self, next: &MinecraftScrollView) {
+    // 内容层与覆盖层共用此信号。指针停在滚动槽内时，停止移动即可正常淡出。
+    fn note_activity(&self) {
+        if self.props.scrollbar == MinecraftScrollbarMode::Auto {
+            self.activity.set(self.activity.peek().wrapping_add(1));
+        }
+    }
+
+    fn replace_drag(&mut self, drag: Option<Drag>) -> Option<Drag> {
+        if self.drag.is_some() != drag.is_some() {
+            self.note_activity();
+        }
+        std::mem::replace(&mut self.drag, drag)
+    }
+
+    fn update(&mut self, next: &MinecraftScrollView, font_size: f32) {
         let same_source = match (&self.props.offset, &next.offset) {
             (Some(current), Some(incoming)) => current.same_source(incoming),
             (None, None) => true,
@@ -433,12 +634,17 @@ impl ScrollState {
         if !same_source {
             self.offset = next.offset.clone().unwrap_or_else(|| Signal::new(0.0));
         }
-        if !same_source || self.props.uses_children != next.uses_children {
+        let changed_content = !same_source || self.props.uses_children != next.uses_children;
+        if changed_content {
             // 绑定或内容模式变化后结束旧的拖动。
-            self.drag = None;
+            self.replace_drag(None);
             self.inertia = None;
         }
+        if changed_content || self.props.scrollbar != next.scrollbar {
+            self.fade = ScrollbarFade::default();
+        }
         self.props = next.clone();
+        self.props.font_size = font_size;
     }
 
     fn row_height(&self) -> f32 {
@@ -475,46 +681,71 @@ impl ScrollState {
         let inner = padding.apply(bounds);
         let full_height = self.content_height();
         let max_offset = (full_height - inner.height).max(0.0);
-        // 有边框的子控件视口预留滚动条槽，键盘缩短画布时内容宽度保持不变。
-        let stable_gutter =
-            self.props.uses_children && self.props.frame && self.props.popup.is_none();
-        let gutter_width = if (max_offset > 0.0 || stable_gutter) && inner.width >= GUTTER * 2.0 {
-            GUTTER
-        } else {
+        // 槽位独立于外框，键盘缩短画布时内容宽度保持稳定。
+        let gutter_width = if self.compact {
             0.0
+        } else {
+            self.props.gutter_width(inner.width, max_offset > 0.0)
         };
         let content = Bounds {
             width: inner.width - gutter_width,
             ..inner
         };
-        let gutter = Bounds {
+        let mut gutter = Bounds {
             x: content.x + content.width,
             width: gutter_width,
             ..inner
         };
         self.viewport_height.set(content.height);
-        self.gutter.set(gutter);
 
         let mut track = Bounds::default();
         let mut thumb = Bounds::default();
-        if max_offset > 0.0 && gutter_width > 0.0 && inner.height > SCROLLBAR_EDGE * 2.0 {
+        let visible = max_offset > 0.0 || self.props.scrollbar == MinecraftScrollbarMode::Always;
+        let (edge, track_width, thumb_width) = if self.compact {
+            (COMPACT_INSET, COMPACT_THUMB_WIDTH, COMPACT_THUMB_WIDTH)
+        } else {
+            (SCROLLBAR_EDGE, TRACK_WIDTH, THUMB_WIDTH)
+        };
+        let fits = if self.compact {
+            self.props.scrollbar != MinecraftScrollbarMode::Hidden
+                && inner.width >= edge * 2.0 + thumb_width
+        } else {
+            gutter_width > 0.0
+        };
+        if visible && fits && inner.height > edge * 2.0 {
             track = Bounds {
-                x: inner.x + inner.width - SCROLLBAR_EDGE - TRACK_WIDTH,
-                y: inner.y + SCROLLBAR_EDGE,
-                width: TRACK_WIDTH,
-                height: inner.height - SCROLLBAR_EDGE * 2.0,
+                x: inner.x + inner.width - edge - track_width,
+                y: inner.y + edge,
+                width: track_width,
+                height: inner.height - edge * 2.0,
             };
-            let proportional_height = track.height * content.height / full_height;
+            let proportional_height =
+                track.height * content.height / full_height.max(content.height);
             let min_height = MIN_THUMB_HEIGHT.min(track.height * 0.75);
             let thumb_height = proportional_height.clamp(min_height, track.height);
+            let progress = if max_offset > 0.0 {
+                self.offset_at_limit(max_offset) / max_offset
+            } else {
+                0.0
+            };
             thumb = Bounds {
-                x: track.x + (track.width - THUMB_WIDTH) * 0.5,
-                y: track.y
-                    + (track.height - thumb_height) * self.offset_at_limit(max_offset) / max_offset,
-                width: THUMB_WIDTH,
+                x: track.x + (track.width - thumb_width) * 0.5,
+                y: track.y + (track.height - thumb_height) * progress,
+                width: thumb_width,
                 height: thumb_height,
             };
+            // 折叠侧栏只让可见滑块接收拖动，其余区域交给下方的导航项。
+            if self.compact
+                && (self.fade.opacity > 0 || self.props.scrollbar == MinecraftScrollbarMode::Always)
+            {
+                gutter = Bounds {
+                    x: thumb.x - edge,
+                    width: thumb.width + edge * 2.0,
+                    ..thumb
+                };
+            }
         }
+        self.gutter.set(gutter);
         ScrollLayout {
             content,
             gutter,
@@ -539,9 +770,9 @@ impl ScrollState {
             rect(
                 out,
                 row.x,
-                row.y + row.height - 1.0,
+                row.y + row.height - BORDER_WIDTH,
                 row.width,
-                1.0,
+                BORDER_WIDTH,
                 0xff48494a,
             );
             label(
@@ -583,15 +814,6 @@ impl ScrollState {
             }
         } else if self.props.frame {
             ore_ui::paint_framed(out, bounds, Bevel::flat(SURFACE), interior, (0.0, INK));
-        } else {
-            rect(
-                out,
-                bounds.x,
-                bounds.y,
-                bounds.width,
-                bounds.height,
-                SURFACE,
-            );
         }
         let layout = self.layout(bounds, padding);
         let content = layout.content;
@@ -609,6 +831,39 @@ impl ScrollState {
         }
 
         let track = layout.track;
+        if track.width <= 0.0 || track.height <= 0.0 {
+            return;
+        }
+        let opacity = match self.props.scrollbar {
+            MinecraftScrollbarMode::Always => 255,
+            MinecraftScrollbarMode::Hidden => return,
+            MinecraftScrollbarMode::Auto if self.drag.is_some() => 255,
+            MinecraftScrollbarMode::Auto => self.fade.opacity,
+        };
+        if opacity == 0 {
+            return;
+        }
+        if self.compact {
+            let thumb = layout.thumb;
+            let color = if disabled { DISABLED_SHADOW } else { TEXT };
+            rect(
+                out,
+                thumb.x,
+                thumb.y,
+                thumb.width,
+                thumb.height,
+                (color & 0x00ff_ffff) | (u32::from(opacity) << 24),
+            );
+            return;
+        }
+        // 轨道、黑边和滑块作为一组淡出，避免下层轨道透过滑块。
+        if opacity < 255 {
+            out.push(Command::PushRoundedClip {
+                bounds: layout.gutter,
+                radius: 0.0,
+                opacity,
+            });
+        }
         rect(out, track.x, track.y, track.width, track.height, 0xff58585a);
         let hovered = state
             .pointer
@@ -627,6 +882,9 @@ impl ScrollState {
             )
         };
         ore_ui::paint_framed(out, layout.thumb, palette, border, (4.0, shadow));
+        if opacity < 255 {
+            out.push(Command::PopClip);
+        }
     }
 
     fn scroll(&mut self, delta: f32) -> bool {
@@ -654,6 +912,22 @@ impl ScrollState {
         };
         self.inertia = None;
         self.set_offset(next, limit)
+    }
+
+    fn advance(&mut self, now: u64) -> Option<u64> {
+        let moving = self.advance_inertia(now);
+        if self.props.scrollbar != MinecraftScrollbarMode::Auto {
+            return moving.then_some(0);
+        }
+        // 订阅偏移信号，滚轮、键盘、外部绑定和惯性共用同一条淡出时间线。
+        let offset = self.offset_at_limit(f32::MAX);
+        let delay = self.fade.advance(
+            now,
+            offset,
+            self.activity.get(),
+            self.drag.is_some() || moving,
+        );
+        if moving { Some(0) } else { delay }
     }
 
     fn advance_inertia(&mut self, now: u64) -> bool {
@@ -692,28 +966,28 @@ impl ScrollState {
     ) -> bool {
         if self.props.disabled.get() || matches!(pointer, Pointer::Cancel) {
             self.inertia = None;
-            return self.drag.take().is_some();
+            return self.replace_drag(None).is_some();
         }
         let layout = self.layout(bounds, padding);
         match pointer {
             Pointer::Down { x, y } if layout.max_offset > 0.0 => {
                 self.inertia = None;
                 if layout.gutter.contains(x, y) && layout.thumb_travel() > 0.0 {
-                    let grab_offset = if layout.thumb.contains(x, y) {
+                    let grab_offset = if self.compact || layout.thumb.contains(x, y) {
                         y - layout.thumb.y
                     } else {
                         let half = layout.thumb.height * 0.5;
                         self.set_offset(layout.offset_for_thumb(y - half), layout.max_offset);
                         half
                     };
-                    self.drag = Some(Drag::Thumb { grab_offset });
+                    self.replace_drag(Some(Drag::Thumb { grab_offset }));
                     true
                 } else if layout.content.contains(x, y) {
                     // 组合视图的内容区拖动由场景确认方向后才交给这里。
-                    self.drag = Some(Drag::Content {
+                    self.replace_drag(Some(Drag::Content {
                         last_y: y,
                         motion: DragMotion::new(y, now),
-                    });
+                    }));
                     true
                 } else {
                     false
@@ -735,7 +1009,7 @@ impl ScrollState {
                 self.set_offset(next, layout.max_offset)
             }
             Pointer::Up { y, .. } => {
-                match self.drag.take() {
+                match self.replace_drag(None) {
                     Some(Drag::Content { motion, .. }) => {
                         // 抬手坐标可能轻微偏移，保留最后一次拖动的位置和速度。
                         self.inertia = motion.release(now, self.offset_at_limit(layout.max_offset));

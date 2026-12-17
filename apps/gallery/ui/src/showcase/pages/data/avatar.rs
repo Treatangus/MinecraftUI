@@ -14,6 +14,7 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     properties: &[
         "text",
         "icon",
+        "icon_size",
         "src",
         "alt",
         "variant",
@@ -26,6 +27,8 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     dsl: r#"
 ui.minecraft_avatar("profile")
     .text("MC")
+    .icon("players")
+    .icon_size(32.0)
     .variant(MinecraftAvatarVariant::Outlined)
     .size(MinecraftAvatarSize::Large);
 "#,
@@ -93,9 +96,10 @@ fn avatar(ui: &mut Ui, preview: &Preview) {
     }
     avatar_heading(ui, preview, "avatar_icons");
     ui.row("icons").gap(8.0).content(|ui| {
-        for (key, preset, _) in sizes.into_iter().take(3) {
+        for ((key, preset, _), icon_size) in sizes.into_iter().zip([16.0, 24.0, 32.0]) {
             ui.minecraft_avatar(key)
                 .icon("players")
+                .icon_size(icon_size)
                 .color(0xff3c8527)
                 .size(preset);
         }

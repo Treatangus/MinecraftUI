@@ -7,7 +7,7 @@ use crate::locales::messages;
 use super::{
     OVERVIEW, Preview,
     catalog::{self, ComponentPage, Group, PAGES},
-    icons, sidebar,
+    icons, sidebar, sidebar_settings,
 };
 
 const BODY_SIZE: f32 = 16.0;
@@ -22,15 +22,21 @@ pub(super) fn content(ui: &mut Ui, preview: &Preview) {
         let page = catalog::find(&id);
         let key = match id.as_str() {
             ICON_OVERVIEW => ICON_OVERVIEW,
+            sidebar_settings::ID => sidebar_settings::ID,
             _ => page.map_or(OVERVIEW, |page| page.name),
         };
         // 各页使用独立的键，切换页面时释放当前页的示例树。
         ui.column(key)
+            .max_size(1144.0, f32::MAX)
             .padding(12.0)
             .gap(14.0)
             .content(|ui| match page {
                 Some(page) => component(ui, &state, page),
                 None if key == ICON_OVERVIEW => icons(ui, &state),
+                None if key == sidebar_settings::ID => {
+                    page_title(ui, &state, sidebar_settings::ID);
+                    sidebar_settings::content(ui, &state);
+                }
                 None => overview(ui, &state),
             });
     });
@@ -222,23 +228,13 @@ fn api_section(
 }
 
 pub(super) fn text_lines(ui: &mut Ui, text: &str, width: f32, size: f32, code: bool) {
-    let mut index = 0;
-    for line in text.lines() {
-        let mut remaining = line;
-        loop {
-            let (line, next) = next_line(remaining, width, size);
-            let color = if code { 0xffa5cf93 } else { 0xfff4f4f1 };
-            ui.minecraft_text(index.to_string())
-                .text(line.to_owned())
-                .font_size(size)
-                .color(color);
-            index += 1;
-            if next.is_empty() {
-                break;
-            }
-            remaining = next.trim_start();
-        }
-    }
+    // 一段文字只挂载一个节点，字体回退和字号变化由 Label 的实测换行处理。
+    ui.minecraft_text("lines")
+        .text(text.to_owned())
+        .font_size(size)
+        .max_size(width.max(1.0), f32::MAX)
+        .wrap(true)
+        .color(if code { 0xffa5cf93 } else { 0xfff4f4f1 });
 }
 
 pub(super) fn next_line(text: &str, width: f32, size: f32) -> (&str, &str) {

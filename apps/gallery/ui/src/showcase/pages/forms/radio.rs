@@ -19,6 +19,7 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
         "bind_selection",
         "readonly",
         "disabled",
+        "font_size",
     ],
     events: &["on_change(FnMut(ValueChange<usize>))"],
     dsl: r#"
@@ -85,6 +86,8 @@ pub(in crate::showcase) const RADIO_GROUP_PAGE: ComponentPage = ComponentPage {
         "bind_selection",
         "readonly",
         "disabled",
+        "font_size",
+        "gap",
     ],
     events: &["on_change(FnMut(ValueChange<usize>))"],
     dsl: r#"

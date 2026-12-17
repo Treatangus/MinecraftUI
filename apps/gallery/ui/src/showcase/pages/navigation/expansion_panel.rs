@@ -12,7 +12,17 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     icon: "add",
     supports_disabling: true,
     render: expansion_panel,
-    properties: &["title", "content", "default_open", "bind_open", "readonly"],
+    properties: &[
+        "title",
+        "content",
+        "default_open",
+        "bind_open",
+        "readonly",
+        "value",
+        "gap",
+        "disabled",
+        "title_content",
+    ],
     events: &["on_change(FnMut(ValueChange<bool>))"],
     dsl: r#"
 ui.minecraft_expansion_panel("options")
@@ -57,6 +67,7 @@ pub(in crate::showcase) const EXPANSION_PANELS_PAGE: ComponentPage = ComponentPa
         "bind_opens",
         "readonly",
         "disabled",
+        "gap",
     ],
     events: &["on_change(FnMut(ValueChange<Vec<MinecraftExpansionValue>>))"],
     dsl: r#"

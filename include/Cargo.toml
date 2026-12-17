@@ -1,9 +1,14 @@
 [package]
 name = "minecraftui"
-version = "0.1.0"
+version.workspace = true
 edition = "2024"
 
+[features]
+default = ["skia"]
+skia = ["dep:minecraftui-skia"]
+
 [dependencies]
+minecraftui-skia = { path = "../core/render/skia", optional = true }
 minecraftui-core = { path = "../core/runtime" }
 minecraftui-controls = { path = "../components" }
 minecraftui-i18n = { path = "../core/i18n" }

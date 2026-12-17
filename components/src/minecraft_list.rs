@@ -1,18 +1,29 @@
-//! 在统一的面板内排列列表项，并管理它们的选择状态。
+//! 共享选择与事件，行表面、选中反馈和行间分隔独立配置。
 
 use std::{cell::RefCell, rc::Rc};
 
 use minecraftui_core::{
-    Binding, Bounds, Command, Component, ComponentContext, Element, ElementExt, InputSource,
-    Insets, Layout, Node, Signal, VisualState,
+    Binding, Component, ComponentContext, Element, InputSource, Insets, Layout, Node, Rect, Signal,
 };
 
-use crate::ore_ui::{Bevel, paint_bevel};
-use crate::oreui_colors::SURFACE;
+use crate::oreui_size::{DEFAULT_ICON_SIZE, valid_icon_size};
+use crate::oreui_theme::{MinecraftTheme, ORE_COLORS};
 use crate::{MinecraftListItem, MinecraftTooltip, MinecraftTooltipPlacement};
 
-const PADDING: f32 = 6.0;
-const GAP: f32 = 4.0;
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum MinecraftListStyle {
+    #[default]
+    Flat,
+    Raised,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum MinecraftListDivider {
+    #[default]
+    None,
+    Full,
+    Inset,
+}
 
 /// 不保留选择、单选或多选。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -47,6 +58,11 @@ pub struct MinecraftList {
     mode: MinecraftListMode,
     show_radio: bool,
     compact: bool,
+    icon_size: f32,
+    style: MinecraftListStyle,
+    divider: MinecraftListDivider,
+    gutter: f32,
+    after_heading: bool,
     selection_style: MinecraftListSelectionStyle,
     disabled: Binding<bool>,
     single: Option<Signal<String>>,
@@ -56,7 +72,7 @@ pub struct MinecraftList {
 
 impl MinecraftList {
     /// 图标列表分配此宽度时，默认条目正好为正方形。
-    pub const COMPACT_WIDTH: f32 = MinecraftListItem::COMPACT_SIDE + 2.0 * PADDING;
+    pub const COMPACT_WIDTH: f32 = MinecraftListItem::COMPACT_SIDE;
 
     pub fn new(items: Vec<MinecraftListItem>) -> Self {
         Self {
@@ -64,6 +80,11 @@ impl MinecraftList {
             mode: MinecraftListMode::None,
             show_radio: true,
             compact: false,
+            icon_size: DEFAULT_ICON_SIZE,
+            style: MinecraftListStyle::Flat,
+            divider: MinecraftListDivider::None,
+            gutter: 0.0,
+            after_heading: false,
             selection_style: MinecraftListSelectionStyle::Outline,
             disabled: false.into(),
             single: None,
@@ -74,6 +95,23 @@ impl MinecraftList {
 
     pub fn items(mut self, items: Vec<MinecraftListItem>) -> Self {
         self.items = items;
+        self
+    }
+
+    pub fn style(mut self, style: MinecraftListStyle) -> Self {
+        self.style = style;
+        self
+    }
+
+    pub fn divider(mut self, divider: MinecraftListDivider) -> Self {
+        self.divider = divider;
+        self
+    }
+
+    /// 侧栏背景铺满整行，只有图文内容需要给滚动槽留出位置。
+    pub(crate) fn navigation(mut self, gutter: f32, after_heading: bool) -> Self {
+        self.gutter = gutter;
+        self.after_heading = after_heading;
         self
     }
 
@@ -91,6 +129,12 @@ impl MinecraftList {
     /// 只显示有主图标的列表项图标，并在悬停或键盘聚焦时显示名称。
     pub fn compact(mut self, compact: bool) -> Self {
         self.compact = compact;
+        self
+    }
+
+    /// 列表项左右图标的默认边长，条目可单独覆盖。
+    pub fn icon_size(mut self, size: f32) -> Self {
+        self.icon_size = valid_icon_size(size).unwrap_or(self.icon_size);
         self
     }
 
@@ -144,32 +188,62 @@ impl Component for MinecraftList {
         };
         let group = Rc::new(ListGroup {
             mode: self.mode,
+            icon_size: self.icon_size,
+            style: self.style,
             show_radio: self.show_radio,
             selection_style: self.selection_style,
             disabled: self.disabled.clone(),
             selection,
             on_change: self.on_change.clone(),
         });
+        let mut after_divider = self.after_heading;
         let items = self
             .items
             .iter()
-            .map(|item| list_row(item.clone(), self.compact, &group))
+            .enumerate()
+            .map(|(index, item)| {
+                let mut item = item.clone();
+                item.after_divider = after_divider;
+                // 立体行已有完整边框，只有相邻的平面行需要额外分隔。
+                if self.divider != MinecraftListDivider::None
+                    && item.surface_style(self.style) == MinecraftListStyle::Flat
+                    && let Some(next) = self.items.get(index + 1)
+                    && next.surface_style(self.style) == MinecraftListStyle::Flat
+                {
+                    item.set_divider(self.divider, next, &group);
+                }
+                after_divider = item.divider != MinecraftListDivider::None;
+                list_row(item, self.compact, self.gutter, &group)
+            })
             .collect();
-        let items = Node::column(
-            "items",
-            Layout {
-                margin: Insets::from(PADDING),
-                ..Layout::default()
-            },
-            GAP,
-            items,
-        );
-        Element::new(ListSurface).with_children(0.0, vec![items])
+        let gap = if self.style == MinecraftListStyle::Raised {
+            4.0
+        } else {
+            0.0
+        };
+        let items = Node::column("items", Layout::default(), gap, items);
+        let theme = cx.inherited::<MinecraftTheme>();
+        let surface = theme.as_deref().unwrap_or(&ORE_COLORS).surface;
+        Element::new(Rect::new(0.0).with_fill(surface)).with_children(0.0, vec![items])
     }
 }
 
-fn list_row(mut item: MinecraftListItem, compact: bool, group: &Rc<ListGroup>) -> Node {
+fn list_row(
+    mut item: MinecraftListItem,
+    compact: bool,
+    gutter: f32,
+    group: &Rc<ListGroup>,
+) -> Node {
     let id = item.value().to_owned();
+    let mut layout = Layout::default();
+    if gutter > 0.0 {
+        let inset = Insets::new(0.0, 0.0, gutter, 0.0);
+        if item.surface_style(group.style) == MinecraftListStyle::Raised {
+            layout.margin = inset;
+        } else {
+            layout.padding = Some(inset);
+        }
+    }
     item = item.with_group(group.clone());
     if compact {
         item = item.compact(true);
@@ -179,10 +253,10 @@ fn list_row(mut item: MinecraftListItem, compact: bool, group: &Rc<ListGroup>) -
         let tooltip = MinecraftTooltip::new(label)
             .placement(MinecraftTooltipPlacement::End)
             .delay(180)
-            .trigger(move || Node::component("item", Layout::default(), item.clone()));
+            .trigger(move || Node::component("item", layout, item.clone()));
         return Node::component(id, Layout::default(), tooltip);
     }
-    Node::component(id, Layout::default(), item)
+    Node::component(id, layout, item)
 }
 
 struct LocalSelection {
@@ -199,6 +273,8 @@ enum Selection {
 
 pub(crate) struct ListGroup {
     pub(crate) mode: MinecraftListMode,
+    pub(crate) icon_size: f32,
+    pub(crate) style: MinecraftListStyle,
     pub(crate) show_radio: bool,
     pub(crate) selection_style: MinecraftListSelectionStyle,
     pub(crate) disabled: Binding<bool>,
@@ -245,17 +321,5 @@ impl ListGroup {
                 source,
             });
         }
-    }
-}
-
-struct ListSurface;
-
-impl ElementExt for ListSurface {
-    fn height(&self) -> f32 {
-        PADDING * 2.0
-    }
-
-    fn paint(&self, bounds: Bounds, _: Option<Insets>, _: VisualState, out: &mut Vec<Command>) {
-        paint_bevel(out, bounds, Bevel::flat(SURFACE));
     }
 }

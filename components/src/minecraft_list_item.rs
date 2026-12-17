@@ -3,24 +3,28 @@
 use std::{cell::RefCell, rc::Rc};
 
 use minecraftui_core::{
-    Activation, Binding, Bounds, Command, Component, ComponentContext, Element, ElementExt,
-    InputSource, Insets, Layout, Node, SemanticRole, Sound, VisualState,
+    Activation, Binding, Bounds, Command, Component, ComponentContext, CrossAxisAlignment, Element,
+    ElementExt, InputSource, Insets, Label, Layout, MainAxisAlignment, Node, SemanticRole, Sound,
+    VisualState,
 };
 
-use crate::minecraft_checkbox::paint_checkmark;
 use crate::minecraft_icon_frame::{IconSelectionTrail, paint_selection_icon_in_set};
-use crate::minecraft_list::{ListGroup, MinecraftListMode, MinecraftListSelectionStyle};
-use crate::ore_ui::{Bevel, inset, label, paint_bevel, paint_framed, rect};
-use crate::oreui_colors::{
-    DISABLED_EDGE, DISABLED_TEXT, INK, PRIMARY, SURFACE, SURFACE_LIGHT, TEXT, TEXT_MUTED,
+use crate::minecraft_list::{
+    ListGroup, MinecraftListDivider, MinecraftListMode, MinecraftListSelectionStyle,
+    MinecraftListStyle,
 };
-use crate::{MinecraftIcon, MinecraftIconSet};
+use crate::ore_ui::{Bevel, inset, paint_framed, rect};
+use crate::oreui_colors::{DISABLED_EDGE, TEXT};
+use crate::oreui_size::{
+    BORDER_WIDTH, DEFAULT_ICON_SIZE, LIST_ICON_GAP as ITEM_GAP, LIST_INSET as CONTENT_INSET,
+    LIST_ROW_HEIGHT as MIN_HEIGHT, LIST_SUBTITLE_HEIGHT, valid_icon_size,
+};
+use crate::oreui_theme::{MinecraftTheme, ORE_COLORS};
+use crate::{MinecraftCheckbox, MinecraftIcon, MinecraftIconSet, MinecraftRadio, MinecraftText};
 
-const MIN_HEIGHT: f32 = 44.0;
-const CONTENT_INSET: f32 = 12.0;
-const ICON_SIZE: f32 = 24.0;
-const ITEM_GAP: f32 = 10.0;
-const SUBTITLE_SCALE: f32 = 0.75;
+const INDICATOR_SIZE: f32 = 24.0;
+const SUBTITLE_SCALE: f32 = 0.85;
+const COMPACT_LABEL_SIZE: f32 = 11.0;
 
 type ClickHandler = Rc<RefCell<dyn FnMut(InputSource)>>;
 pub(crate) type SharedIconTrail = Rc<RefCell<IconSelectionTrail>>;
@@ -46,8 +50,14 @@ pub struct MinecraftListItem {
     disabled: Binding<bool>,
     interactive: bool,
     compact: bool,
+    show_compact_label: bool,
+    style: Option<MinecraftListStyle>,
+    pub(crate) divider: MinecraftListDivider,
+    next_selected: Option<Binding<bool>>,
+    pub(crate) after_divider: bool,
     font_size: f32,
     icon: Option<Icon>,
+    icon_size: Option<f32>,
     icon_trail: Option<SharedIconTrail>,
     icon_right: Option<Icon>,
     left_slot: Option<Slot>,
@@ -69,8 +79,14 @@ impl MinecraftListItem {
             disabled: false.into(),
             interactive: true,
             compact: false,
+            show_compact_label: false,
+            style: None,
+            divider: MinecraftListDivider::None,
+            next_selected: None,
+            after_divider: false,
             font_size: 16.0,
             icon: None,
+            icon_size: None,
             icon_trail: None,
             icon_right: None,
             left_slot: None,
@@ -84,6 +100,28 @@ impl MinecraftListItem {
         &self.value
     }
 
+    pub(crate) fn surface_style(&self, inherited: MinecraftListStyle) -> MinecraftListStyle {
+        self.style.unwrap_or(inherited)
+    }
+
+    pub(crate) fn set_divider(
+        &mut self,
+        divider: MinecraftListDivider,
+        next: &Self,
+        group: &Rc<ListGroup>,
+    ) {
+        self.divider = divider;
+        // 只有缩进分隔线的长度受下一项影响。相邻两行始终由上方那行绘制共享边界。
+        if divider == MinecraftListDivider::Inset && group.mode != MinecraftListMode::None {
+            let group = group.clone();
+            let value = next.value.clone();
+            let disabled = next.disabled.clone();
+            self.next_selected = Some(Binding::derive(move || {
+                group.selected(&value) && !group.disabled.get() && !disabled.get()
+            }));
+        }
+    }
+
     pub(crate) fn compact_label(&self) -> Option<Binding<String>> {
         self.uses_compact_icon().then(|| self.label.clone())
     }
@@ -93,8 +131,13 @@ impl MinecraftListItem {
         self
     }
 
-    pub(crate) fn with_icon_trail(mut self, trail: Option<SharedIconTrail>) -> Self {
+    pub(crate) fn with_sidebar_options(
+        mut self,
+        trail: Option<SharedIconTrail>,
+        show_compact_label: bool,
+    ) -> Self {
         self.icon_trail = trail;
+        self.show_compact_label = show_compact_label;
         self
     }
 
@@ -104,6 +147,12 @@ impl MinecraftListItem {
 
     pub fn label(mut self, label: impl Into<Binding<String>>) -> Self {
         self.label = label.into();
+        self
+    }
+
+    /// 单独指定行表面时覆盖列表的默认值。
+    pub fn style(mut self, style: MinecraftListStyle) -> Self {
+        self.style = Some(style);
         self
     }
 
@@ -134,6 +183,18 @@ impl MinecraftListItem {
             self.font_size = size;
         }
         self
+    }
+
+    /// 左右图标共用该边长，独立声明优先于所属列表或侧栏。
+    pub fn icon_size(mut self, size: f32) -> Self {
+        self.icon_size = valid_icon_size(size).or(self.icon_size);
+        self
+    }
+
+    fn icon_side(&self) -> f32 {
+        self.icon_size
+            .or_else(|| self.group.as_ref().map(|group| group.icon_size))
+            .unwrap_or(DEFAULT_ICON_SIZE)
     }
 
     pub fn icon(mut self, set: MinecraftIconSet, name: impl Into<Binding<String>>) -> Self {
@@ -179,9 +240,38 @@ impl MinecraftListItem {
         self.compact && (self.left_slot.is_some() || self.icon.is_some())
     }
 
-    fn compact_content(&self, disabled: bool) -> Node {
+    fn compact_content(&self, disabled: bool, theme: &MinecraftTheme) -> Node {
+        if !self.show_compact_label || self.label.get().trim().is_empty() {
+            return self.compact_symbol(disabled, MIN_HEIGHT);
+        }
+        // 图标和文字整体居中。字号放大时允许行高增长，避免文字侵入下一项。
+        let icon = self.compact_symbol(disabled, self.icon_side().min(MIN_HEIGHT));
+        let caption = Node::component(
+            "caption",
+            Layout {
+                margin: Insets::new(3.0, 0.0, 3.0, 0.0),
+                ..Layout::default()
+            },
+            CompactCaption {
+                text: self.label.clone(),
+                color: if disabled { DISABLED_EDGE } else { theme.text },
+            },
+        );
+        Node::centered_column(
+            "stack",
+            Layout {
+                min_height: Some(MIN_HEIGHT),
+                padding: Some(Insets::new(0.0, BORDER_WIDTH, 0.0, BORDER_WIDTH)),
+                ..Layout::default()
+            },
+            1.0,
+            vec![icon, caption],
+        )
+    }
+
+    fn compact_symbol(&self, disabled: bool, height: f32) -> Node {
         let layout = Layout {
-            height: Some(MIN_HEIGHT),
+            height: Some(height),
             ..Layout::default()
         };
         if let Some(slot) = &self.left_slot {
@@ -192,77 +282,172 @@ impl MinecraftListItem {
                 0.0,
                 vec![
                     Node::column("start", Layout::default(), 0.0, Vec::new()),
-                    slot_node("symbol", slot, MIN_HEIGHT),
+                    slot_node("symbol", slot, height),
                     Node::column("end", Layout::default(), 0.0, Vec::new()),
                 ],
             );
         }
         let icon = self.icon.as_ref().expect("紧凑列表项必有主图标或左侧插槽");
-        item_icon_node("contents", layout, icon, disabled, self.leading_trail())
+        item_icon_node(
+            "contents",
+            layout,
+            icon,
+            self.icon_side().min(MIN_HEIGHT),
+            disabled,
+            self.leading_trail(),
+        )
     }
 
-    fn full_content(&self, mode: MinecraftListMode, selected: bool, disabled: bool) -> (Node, f32) {
-        let has_indicator = self.group.as_ref().is_some_and(|group| {
-            mode == MinecraftListMode::Multiple
-                || (mode == MinecraftListMode::Single && group.show_radio)
-        });
-        let subtitle = self.subtitle.get();
-        let subtitle_height = if subtitle.is_empty() {
-            0.0
-        } else {
-            self.font_size * SUBTITLE_SCALE + 2.0
+    fn full_content(
+        &self,
+        cx: &mut ComponentContext<'_>,
+        mode: MinecraftListMode,
+        selected: bool,
+        disabled: bool,
+        theme: &MinecraftTheme,
+    ) -> (Node, f32, f32) {
+        // 列表负责行内间距，去掉独立选择控件为标签预留的左右内边距。
+        let indicator_layout = Layout {
+            height: Some(INDICATOR_SIZE),
+            padding: Some(Insets::default()),
+            ..fixed_width(INDICATOR_SIZE)
         };
-        let height = (self.font_size + subtitle_height + 16.0).max(MIN_HEIGHT);
-        let mut children = Vec::with_capacity(4);
-        if has_indicator {
-            children.push(Node::component(
+        let indicator = match mode {
+            MinecraftListMode::Single
+                if self.group.as_ref().is_some_and(|group| group.show_radio) =>
+            {
+                Some(Node::component(
+                    "indicator",
+                    indicator_layout,
+                    MinecraftRadio::indicator(selected, disabled),
+                ))
+            }
+            MinecraftListMode::Multiple => Some(Node::component(
                 "indicator",
-                fixed_width(ICON_SIZE),
-                ListIndicator {
-                    height,
-                    mode,
-                    selected,
-                    disabled,
-                },
-            ));
-        }
-        children.extend(side(
+                indicator_layout,
+                MinecraftCheckbox::indicator(selected, disabled),
+            )),
+            _ => None,
+        };
+        let subtitle = self.subtitle.get();
+        let height = if subtitle.is_empty() {
+            MIN_HEIGHT
+        } else {
+            LIST_SUBTITLE_HEIGHT
+        };
+        let icon_size = self.icon_side().min(height);
+        let left = side(
             "left",
             &self.left_slot,
             &self.icon,
+            icon_size,
             height,
             disabled,
             self.leading_trail(),
-        ));
-        children.push(Node::component(
-            "labels",
-            Layout::default(),
-            RowLabels {
-                height,
-                label: self.label.get().into(),
-                subtitle: subtitle.into(),
-                size: self.font_size,
-                disabled,
-            },
-        ));
-        children.extend(side(
+        );
+        let right = side(
             "right",
             &self.right_slot,
             &self.icon_right,
+            icon_size,
             height,
             disabled,
             None,
-        ));
-        let content = Node::row(
-            "contents",
+        );
+        let side_width = |node: &Option<Node>| {
+            node.as_ref()
+                .and_then(|node| node.layout().width)
+                .unwrap_or_default()
+        };
+        let leading = usize::from(indicator.is_some()) + usize::from(left.is_some());
+        let leading_width = side_width(&left) + side_width(&indicator);
+        let font = cx.font_size(self.font_size);
+        // 先收紧装饰间距，保留约五个全角字的正文宽度。普通侧栏行无需额外订阅尺寸。
+        let narrow = (right.is_some() || indicator.is_some() || self.left_slot.is_some())
+            && cx.available_width()
+                < 2.0 * CONTENT_INSET
+                    + leading_width
+                    + side_width(&right)
+                    + (leading + usize::from(right.is_some())) as f32 * ITEM_GAP
+                    + 5.0 * font;
+        let (inset, gap) = if narrow {
+            (CONTENT_INSET * 0.5, ITEM_GAP * 0.5)
+        } else {
+            (CONTENT_INSET, ITEM_GAP)
+        };
+        let text_start = inset + leading_width + leading as f32 * gap;
+        let mut children = Vec::with_capacity(4);
+        children.extend(indicator);
+        children.extend(left);
+        children.push(self.labels(subtitle, theme, disabled, 2.0 * font));
+        let mut layout = Layout {
+            margin: Insets::new(inset, 0.0, inset, 0.0),
+            min_height: Some(height),
+            align: CrossAxisAlignment::Center,
+            ..Layout::default()
+        };
+        if self.right_slot.is_some() {
+            // 左侧图文作为整体伸缩。空间不足时操作区换到行尾下方，保留插槽的节点身份。
+            let primary = Node::row(
+                "primary",
+                Layout {
+                    width: Some(text_start - inset + 5.0 * font),
+                    flex_grow: Some(1.0),
+                    min_height: Some(height),
+                    align: CrossAxisAlignment::Center,
+                    ..Layout::default()
+                },
+                gap,
+                children,
+            );
+            layout.justify = MainAxisAlignment::End;
+            layout.wrap = true;
+            children = vec![primary];
+        }
+        children.extend(right);
+        let content = Node::row("contents", layout, gap, children);
+        (content, height, text_start)
+    }
+
+    fn labels(
+        &self,
+        subtitle: String,
+        theme: &MinecraftTheme,
+        disabled: bool,
+        min_width: f32,
+    ) -> Node {
+        let mut lines = vec![Node::component(
+            "title",
+            Layout::default(),
+            MinecraftText::new(self.label.clone())
+                .font_size(self.font_size)
+                .color(if disabled { DISABLED_EDGE } else { theme.text })
+                .wrap(true),
+        )];
+        if !subtitle.is_empty() {
+            lines.push(Node::component(
+                "subtitle",
+                Layout::default(),
+                MinecraftText::new(subtitle)
+                    .font_size(self.font_size * SUBTITLE_SCALE)
+                    .color(if disabled {
+                        DISABLED_EDGE
+                    } else {
+                        theme.text_secondary
+                    })
+                    .wrap(true),
+            ));
+        }
+        Node::column(
+            "labels",
             Layout {
-                margin: Insets::new(CONTENT_INSET, 0.0, CONTENT_INSET, 0.0),
+                min_width: Some(min_width),
+                padding: Some(Insets::new(0.0, 9.0, 0.0, 9.0)),
                 ..Layout::default()
             },
-            ITEM_GAP,
-            children,
-        );
-        (content, height)
+            3.0,
+            lines,
+        )
     }
 
     fn leading_trail(&self) -> Option<(&SharedIconTrail, &str)> {
@@ -273,7 +458,9 @@ impl MinecraftListItem {
 }
 
 impl Component for MinecraftListItem {
-    fn render(&self, _: &mut ComponentContext<'_>) -> Element {
+    fn render(&self, cx: &mut ComponentContext<'_>) -> Element {
+        let theme = cx.inherited::<MinecraftTheme>();
+        let colors = theme.as_deref().unwrap_or(&ORE_COLORS);
         let disabled = self.disabled.get()
             || self
                 .group
@@ -287,12 +474,29 @@ impl Component for MinecraftListItem {
             .group
             .as_ref()
             .map_or(MinecraftListMode::None, |group| group.mode);
-        let (content, height) = if self.uses_compact_icon() {
-            (self.compact_content(disabled), MIN_HEIGHT)
+        let (content, height, text_start) = if self.uses_compact_icon() {
+            (self.compact_content(disabled, colors), MIN_HEIGHT, 0.0)
         } else {
-            self.full_content(mode, selected, disabled)
+            self.full_content(cx, mode, selected, disabled, colors)
         };
         let element = Element::new(RowSurface {
+            theme,
+            style: self.surface_style(
+                self.group
+                    .as_ref()
+                    .map(|group| group.style)
+                    .unwrap_or_default(),
+            ),
+            divider: if self.divider == MinecraftListDivider::Inset
+                && ((selected && !disabled)
+                    || self.next_selected.as_ref().is_some_and(Binding::get))
+            {
+                MinecraftListDivider::Full
+            } else {
+                self.divider
+            },
+            after_divider: self.after_divider,
+            text_start,
             height,
             selected,
             disabled,
@@ -304,10 +508,16 @@ impl Component for MinecraftListItem {
                     group.selection_style
                 }),
         })
-        .with_children(0.0, vec![content]);
-        if self.group.is_none() && self.on_click.is_none() {
+        .with_children(0.0, vec![content])
+        .with_accessibility_label(self.label.clone());
+        // 禁用的独立行也要把禁用状态传给插槽内的输入控件。
+        if !disabled && self.group.is_none() && self.on_click.is_none() {
             return element;
         }
+        let element = match mode {
+            MinecraftListMode::None => element,
+            _ => element.with_accessibility_checked(Some(selected)),
+        };
         let role = match mode {
             MinecraftListMode::None => SemanticRole::Button,
             MinecraftListMode::Single => SemanticRole::Radio,
@@ -334,25 +544,44 @@ impl Component for MinecraftListItem {
     }
 }
 
+struct CompactCaption {
+    text: Binding<String>,
+    color: u32,
+}
+
+impl Component for CompactCaption {
+    fn render(&self, cx: &mut ComponentContext<'_>) -> Element {
+        Label::new(
+            self.text.clone(),
+            cx.font_size(COMPACT_LABEL_SIZE),
+            self.color,
+        )
+        .centered()
+        .into()
+    }
+}
+
 fn side(
     id: &str,
     slot: &Option<Slot>,
     icon: &Option<Icon>,
+    icon_size: f32,
     height: f32,
     disabled: bool,
     trail: Option<(&SharedIconTrail, &str)>,
 ) -> Option<Node> {
     if let Some(slot) = slot {
-        return Some(slot_node(id, slot, height));
+        return Some(slot_node(id, slot, MIN_HEIGHT));
     }
     icon.as_ref().map(|icon| {
         item_icon_node(
             id,
             Layout {
                 height: Some(height),
-                ..fixed_width(ICON_SIZE)
+                ..fixed_width(icon_size)
             },
             icon,
+            icon_size,
             disabled,
             trail,
         )
@@ -375,6 +604,7 @@ fn item_icon_node(
     id: &str,
     layout: Layout,
     icon: &Icon,
+    icon_size: f32,
     disabled: bool,
     trail: Option<(&SharedIconTrail, &str)>,
 ) -> Node {
@@ -384,19 +614,21 @@ fn item_icon_node(
             layout,
             AnimatedItemIcon {
                 icon: icon.clone(),
+                size: icon_size,
                 trail: trail.clone(),
                 key: key.into(),
             },
         );
     }
     let icon = MinecraftIcon::new(icon.set, icon.name.clone())
-        .size(ICON_SIZE)
+        .size(icon_size)
         .color(if disabled { DISABLED_EDGE } else { TEXT });
     Node::component(id, layout, icon)
 }
 
 struct AnimatedItemIcon {
     icon: Icon,
+    size: f32,
     trail: SharedIconTrail,
     key: Rc<str>,
 }
@@ -405,6 +637,7 @@ impl Component for AnimatedItemIcon {
     fn render(&self, _: &mut ComponentContext<'_>) -> Element {
         Element::new(AnimatedIconFace {
             set: self.icon.set,
+            size: self.size,
             name: self.icon.name.get(),
             trail: self.trail.clone(),
             key: self.key.clone(),
@@ -414,6 +647,7 @@ impl Component for AnimatedItemIcon {
 
 struct AnimatedIconFace {
     set: MinecraftIconSet,
+    size: f32,
     name: String,
     trail: SharedIconTrail,
     key: Rc<str>,
@@ -421,7 +655,7 @@ struct AnimatedIconFace {
 
 impl ElementExt for AnimatedIconFace {
     fn height(&self) -> f32 {
-        ICON_SIZE
+        self.size
     }
 
     fn paint(
@@ -432,7 +666,7 @@ impl ElementExt for AnimatedIconFace {
         out: &mut Vec<Command>,
     ) {
         let available = padding.unwrap_or_default().apply(bounds);
-        let side = ICON_SIZE.min(available.width).min(available.height);
+        let side = self.size.min(available.width).min(available.height);
         if side <= 0.0 {
             return;
         }
@@ -462,6 +696,11 @@ fn fixed_width(width: f32) -> Layout {
 }
 
 struct RowSurface {
+    theme: Option<Rc<MinecraftTheme>>,
+    style: MinecraftListStyle,
+    divider: MinecraftListDivider,
+    after_divider: bool,
+    text_start: f32,
     height: f32,
     selected: bool,
     disabled: bool,
@@ -470,6 +709,10 @@ struct RowSurface {
 }
 
 impl ElementExt for RowSurface {
+    fn allows_child_input(&self) -> bool {
+        true
+    }
+
     fn height(&self) -> f32 {
         self.height
     }
@@ -478,155 +721,164 @@ impl ElementExt for RowSurface {
         let hovered = !self.disabled && self.interactive && (state.hovered || state.focused);
         let pressed = hovered && state.press > 0.0;
         let selected = self.selected && !self.disabled;
-        let outline = selected && self.selection_style == MinecraftListSelectionStyle::Outline;
-        let border = if !self.disabled && (outline || hovered) {
-            TEXT
-        } else {
-            SURFACE
-        };
-        let palette = if self.disabled {
-            Bevel::flat(SURFACE)
-        } else if pressed {
-            Bevel {
-                face: 0xff242425,
-                light: 0xff1e1e1f,
-                shade: 0xff353536,
-            }
-        } else if selected {
-            match self.selection_style {
-                MinecraftListSelectionStyle::Outline
-                | MinecraftListSelectionStyle::LeadingAccent => Bevel {
-                    face: 0xff242425,
-                    light: 0xff1e1e1f,
-                    shade: 0xff353536,
-                },
-                MinecraftListSelectionStyle::Fill => Bevel::highlighted(PRIMARY, 20, 10),
-            }
-        } else if hovered {
-            Bevel {
-                face: SURFACE_LIGHT,
-                light: 0xff6c6c6e,
-                shade: 0xff3f3f40,
+        let theme = self.theme.as_deref().unwrap_or(&ORE_COLORS);
+        let flat = self.style == MinecraftListStyle::Flat;
+        let fill = selected && self.selection_style == MinecraftListSelectionStyle::Fill;
+        let accent = selected && self.selection_style == MinecraftListSelectionStyle::LeadingAccent;
+        let outline = selected && self.selection_style == MinecraftListSelectionStyle::Outline
+            || (hovered && state.focused && !fill && !accent);
+        if flat {
+            // 普通行共用底色，选中和悬停分别使用主题中的两档亮度。
+            if selected || hovered {
+                let color = if pressed {
+                    theme.surface_pressed
+                } else if hovered {
+                    theme.surface_light
+                } else {
+                    theme.surface_selected
+                };
+                rect(out, bounds.x, bounds.y, bounds.width, bounds.height, color);
             }
         } else {
-            Bevel {
-                face: SURFACE,
-                light: 0xff4a4b4b,
-                shade: 0xff232424,
+            let palette = self.raised_palette(theme, pressed, hovered, selected, fill);
+            let border = if outline || hovered {
+                theme.text
+            } else {
+                theme.border
+            };
+            paint_framed(out, bounds, palette, border, (0.0, theme.shadow));
+        }
+
+        let edge = BORDER_WIDTH
+            .min(bounds.width * 0.5)
+            .min(bounds.height * 0.5);
+        if flat && fill {
+            // 分组标题或前一项已经绘制分隔线时，复用该边界。
+            if !self.after_divider {
+                rect(
+                    out,
+                    bounds.x,
+                    bounds.y,
+                    bounds.width,
+                    edge,
+                    theme.group_dark,
+                );
             }
-        };
-        paint_framed(out, bounds, palette, border, (0.0, INK));
-        if selected && self.selection_style == MinecraftListSelectionStyle::LeadingAccent {
-            let inner = inset(bounds, 2.0);
+            rect(
+                out,
+                bounds.x,
+                bounds.y + bounds.height - edge,
+                bounds.width,
+                edge,
+                theme.divider_light,
+            );
+        } else if flat && !outline && self.divider != MinecraftListDivider::None {
+            let start = if self.divider == MinecraftListDivider::Inset {
+                self.text_start
+            } else {
+                0.0
+            };
+            let bottom = bounds.y + bounds.height;
+            rect(
+                out,
+                bounds.x + start,
+                bottom - 2.0 * edge,
+                bounds.width - start,
+                edge,
+                theme.group_dark,
+            );
+            rect(
+                out,
+                bounds.x + start,
+                bottom - edge,
+                bounds.width - start,
+                edge,
+                theme.group_light,
+            );
+        }
+        if accent {
+            // 绿色标记止于分隔线的上沿，末项没有分隔线时才延伸到底部。
+            let inner = if !flat {
+                inset(bounds, edge)
+            } else if self.divider != MinecraftListDivider::None {
+                Bounds {
+                    height: (bounds.height - 2.0 * edge).max(0.0),
+                    ..bounds
+                }
+            } else {
+                bounds
+            };
             rect(
                 out,
                 inner.x,
                 inner.y,
-                3.0_f32.min(inner.width),
+                (2.0 * edge).min(inner.width),
                 inner.height,
-                PRIMARY,
+                theme.primary,
+            );
+        }
+        if flat && outline {
+            rect(out, bounds.x, bounds.y, bounds.width, edge, theme.text);
+            rect(
+                out,
+                bounds.x,
+                bounds.y + bounds.height - edge,
+                bounds.width,
+                edge,
+                theme.text,
+            );
+            rect(out, bounds.x, bounds.y, edge, bounds.height, theme.text);
+            rect(
+                out,
+                bounds.x + bounds.width - edge,
+                bounds.y,
+                edge,
+                bounds.height,
+                theme.text,
             );
         }
     }
 }
 
-struct RowLabels {
-    height: f32,
-    label: Rc<str>,
-    subtitle: Rc<str>,
-    size: f32,
-    disabled: bool,
-}
-
-impl Component for RowLabels {
-    fn render(&self, _: &mut ComponentContext<'_>) -> Element {
-        Element::new(Self {
-            height: self.height,
-            label: self.label.clone(),
-            subtitle: self.subtitle.clone(),
-            size: self.size,
-            disabled: self.disabled,
-        })
-    }
-}
-
-impl ElementExt for RowLabels {
-    fn height(&self) -> f32 {
-        self.height
-    }
-
-    fn paint(&self, bounds: Bounds, _: Option<Insets>, _: VisualState, out: &mut Vec<Command>) {
-        let primary = if self.disabled { DISABLED_EDGE } else { TEXT };
-        if self.subtitle.is_empty() {
-            label(out, &self.label, bounds, self.size, primary, false);
-            return;
-        }
-        let secondary = if self.disabled {
-            DISABLED_TEXT
+impl RowSurface {
+    fn raised_palette(
+        &self,
+        theme: &MinecraftTheme,
+        pressed: bool,
+        hovered: bool,
+        selected: bool,
+        fill: bool,
+    ) -> Bevel {
+        if self.disabled {
+            Bevel::flat(theme.surface)
+        } else if pressed {
+            Bevel {
+                face: theme.surface_pressed,
+                light: theme.border,
+                shade: theme.surface,
+            }
+        } else if fill {
+            Bevel::highlighted(
+                if hovered {
+                    theme.primary_hover
+                } else {
+                    theme.primary
+                },
+                20,
+                10,
+            )
+        } else if hovered {
+            Bevel::highlighted(theme.surface_light, 15, 4)
         } else {
-            TEXT_MUTED
-        };
-        let size = self.size * SUBTITLE_SCALE;
-        let y = bounds.y + (bounds.height - self.size - size - 2.0).max(0.0) * 0.5;
-        let label_bounds = Bounds {
-            y,
-            height: self.size,
-            ..bounds
-        };
-        let subtitle_bounds = Bounds {
-            y: y + self.size + 2.0,
-            height: size,
-            ..bounds
-        };
-        label(out, &self.label, label_bounds, self.size, primary, false);
-        label(out, &self.subtitle, subtitle_bounds, size, secondary, false);
-    }
-}
-
-#[derive(Clone, Copy)]
-struct ListIndicator {
-    height: f32,
-    mode: MinecraftListMode,
-    selected: bool,
-    disabled: bool,
-}
-
-impl Component for ListIndicator {
-    fn render(&self, _: &mut ComponentContext<'_>) -> Element {
-        Element::new(*self)
-    }
-}
-
-impl ElementExt for ListIndicator {
-    fn height(&self) -> f32 {
-        self.height
-    }
-
-    fn paint(&self, bounds: Bounds, _: Option<Insets>, _: VisualState, out: &mut Vec<Command>) {
-        let size = ICON_SIZE.min(bounds.width).min(bounds.height);
-        let bounds = Bounds {
-            x: bounds.x + (bounds.width - size) * 0.5,
-            y: bounds.y + (bounds.height - size) * 0.5,
-            width: size,
-            height: size,
-        };
-        let fill = if self.disabled {
-            DISABLED_TEXT
-        } else if self.selected {
-            PRIMARY
-        } else {
-            SURFACE
-        };
-        paint_bevel(out, bounds, Bevel::flat(fill));
-        if !self.selected || size < 14.0 {
-            return;
-        }
-        let color = if self.disabled { DISABLED_EDGE } else { TEXT };
-        if self.mode == MinecraftListMode::Single {
-            let mark = inset(bounds, (size - 10.0) * 0.5);
-            rect(out, mark.x, mark.y, mark.width, mark.height, color);
-        } else {
-            paint_checkmark(out, bounds, color);
+            Bevel {
+                face: if selected {
+                    theme.surface_selected
+                } else {
+                    theme.surface
+                },
+                light: theme.surface_light,
+                shade: theme.surface_pressed,
+            }
         }
     }
 }

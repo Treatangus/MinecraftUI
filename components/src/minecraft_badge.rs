@@ -116,7 +116,7 @@ impl Component for MinecraftBadge {
             color: self.color.unwrap_or(theme.error),
             text_color: theme.text,
             border: theme.border,
-            font_size: self.font_size,
+            font_size: cx.font_size(self.font_size),
             dot: self.dot,
             inline: self.inline,
             top_right: false,

@@ -20,6 +20,7 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
         "color",
         "elevation",
         "disabled",
+        "font_size",
     ],
     events: &[],
     dsl: r#"
