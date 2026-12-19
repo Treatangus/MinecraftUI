@@ -12,8 +12,7 @@ mod sidebar_settings;
 use std::{cell::Cell, rc::Rc};
 
 use minecraftui::{
-    Binding, Insets, Locale, MinecraftFilePicker, MinecraftPopQueue, MinecraftSidebar, Scene,
-    Signal, TextMetrics, Ui,
+    Binding, Insets, Locale, MinecraftFilePicker, MinecraftPopQueue, Scene, Signal, TextMetrics, Ui,
 };
 
 use crate::{
@@ -23,11 +22,12 @@ use crate::{
 use layers::Feedback;
 use sidebar_settings::SidebarAppearance;
 
-const SIDEBAR_WIDTH: f32 = 246.0;
-const SIDEBAR_COMPACT_WIDTH: f32 = MinecraftSidebar::COMPACT_WIDTH;
+const MAX_LABELLED_NAV: f32 = 230.0;
 const WIDE: f32 = 600.0;
 const MIN_LABELLED_NAV: f32 = 172.0;
-const MAIN_INSETS: f32 = minecraftui::MinecraftScrollView::SCROLLBAR_GUTTER + 24.0;
+const PAGE_PADDING: f32 = 12.0;
+// 完整滚动条覆盖在右侧页边距内，正文和侧栏折叠断点只扣两侧页边距。
+const MAIN_INSETS: f32 = 2.0 * PAGE_PADDING;
 const MIN_CONTENT: f32 = 224.0;
 const TOP_HEIGHT: f32 = 52.0;
 const OVERVIEW: &str = "component_overview";
@@ -56,6 +56,7 @@ pub(super) struct Preview {
     compact: Signal<Option<bool>>,
     navigation_only: Signal<bool>,
     sidebar_appearance: SidebarAppearance,
+    sidebar_measurement: Rc<sidebar::WidthCache>,
     sidebar_scroll: Signal<f32>,
     scroll: Signal<f32>,
     pop: MinecraftPopQueue,
@@ -80,6 +81,7 @@ impl Preview {
             compact: Signal::new(None),
             navigation_only: Signal::new(false),
             sidebar_appearance: SidebarAppearance::default(),
+            sidebar_measurement: Rc::default(),
             sidebar_scroll: Signal::new(0.0),
             scroll: Signal::new(0.0),
             pop: MinecraftPopQueue::default(),
@@ -207,24 +209,27 @@ impl Preview {
     fn sidebar_width(&self, viewport_width: f32) -> f32 {
         if self.navigation_only.get() {
             viewport_width
-        } else if self.sidebar_compact(viewport_width) {
-            SIDEBAR_COMPACT_WIDTH.min(viewport_width)
         } else {
-            let preferred = (viewport_width * 0.33).clamp(MIN_LABELLED_NAV, SIDEBAR_WIDTH);
+            let compact = self.sidebar_compact(viewport_width);
+            let preferred = self.sidebar_measurement.width(self, compact);
+            if compact {
+                return preferred.min(viewport_width);
+            }
             preferred
+                .clamp(MIN_LABELLED_NAV, MAX_LABELLED_NAV)
                 .min(viewport_width - MAIN_INSETS - MIN_CONTENT * self.font_scale.get().max(1.0))
         }
     }
 
     fn example_width(&self) -> f32 {
         let (width, _) = self.viewport_size.get();
-        // 主视口只有滚动条槽和正文两侧边距。
+        // 侧栏临时铺满屏幕时仍按返回正文后的可用宽度排版。
         let side_width = if self.navigation_only.get() {
-            SIDEBAR_COMPACT_WIDTH
+            self.sidebar_measurement.width(self, true)
         } else {
             self.sidebar_width(width)
         };
-        (width - side_width - MAIN_INSETS).clamp(1.0, 1120.0)
+        (width - side_width - MAIN_INSETS).max(1.0)
     }
 
     fn disabled(&self) -> Binding<bool> {

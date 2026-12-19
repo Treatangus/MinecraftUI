@@ -12,8 +12,8 @@ pub use minecraftui_controls::{
     MinecraftIconSet, MinecraftLink, MinecraftPanel, MinecraftProgress, MinecraftProgressStyle,
     MinecraftProgressVariant, MinecraftRadio, MinecraftRadioGroup, MinecraftRadioGroupDirection,
     MinecraftRadioOption, MinecraftRow, MinecraftScrollView, MinecraftScrollbarMode,
-    MinecraftSkeleton, MinecraftSlider, MinecraftSpacer, MinecraftSpinner, MinecraftSpinnerColor,
-    MinecraftSwitch, MinecraftText, MinecraftTextField,
+    MinecraftScrollbarPlacement, MinecraftSkeleton, MinecraftSlider, MinecraftSpacer,
+    MinecraftSpinner, MinecraftSpinnerColor, MinecraftSwitch, MinecraftText, MinecraftTextField,
 };
 pub use minecraftui_controls::{
     MinecraftApp, MinecraftAppbar, MinecraftAppbarButton, MinecraftAppbarIcon,
@@ -40,8 +40,8 @@ pub use minecraftui_controls::{
 };
 pub use minecraftui_controls::{
     MinecraftButtonTabs, MinecraftButtonTabsStyle, MinecraftConfirm, MinecraftDialog,
-    MinecraftDialogActions, MinecraftLoadingMask, MinecraftTabActivation, MinecraftTabItem,
-    MinecraftTabs, MinecraftTabsDirection,
+    MinecraftDialogActions, MinecraftDialogScrollMode, MinecraftLoadingMask,
+    MinecraftTabActivation, MinecraftTabItem, MinecraftTabs, MinecraftTabsDirection,
 };
 pub use minecraftui_controls::{
     MinecraftDataColumn, MinecraftDataLoadingHeight, MinecraftDataRow, MinecraftDataSort,
@@ -58,11 +58,11 @@ pub use minecraftui_controls::{
 };
 pub use minecraftui_controls::{MinecraftTextFilter, MinecraftTextarea};
 pub use minecraftui_core::{
-    Activation, Binding, Bounds, Column, Command, Component, ComponentContext, Control,
-    CrossAxisAlignment, Element, ElementExt, Floating, FloatingAlign, FloatingPosition,
-    FloatingSide, FrameObserver, InputSource, Insets, Key, Label, LabelAlign, Layout, Length,
-    MainAxisAlignment, Node, Pointer, RangeInput, Rect, RectFrame, Scene, ScrollInput,
-    SemanticNode, SemanticRole, Signal, Sound, TextInput, TextMeasurement, TextMetrics,
-    ValueChange, VisualState,
+    Activation, Binding, BorderCollapse, BorderEdges, BorderFrame, Bounds, Column, Command,
+    Component, ComponentContext, Control, CrossAxisAlignment, Element, ElementExt, Floating,
+    FloatingAlign, FloatingPosition, FloatingSide, FrameObserver, InputSource, Insets, Key, Label,
+    LabelAlign, Layout, Length, MainAxisAlignment, Node, Pointer, RangeInput, Rect, RectFrame,
+    Scene, ScrollInput, SemanticNode, SemanticRole, Signal, Sound, TextInput, TextMeasurement,
+    TextMetrics, ValueChange, VisualState,
 };
 pub use minecraftui_i18n::{Catalog, Locale, Plural};

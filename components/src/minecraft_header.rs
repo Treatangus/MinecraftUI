@@ -113,6 +113,8 @@ pub(crate) fn bar_slot(
         Layout {
             width,
             height: Some(height),
+            // 固定操作区先保留命中面积，窄屏优先缩短中间标题。
+            flex_shrink: width.map(|_| 0.0),
             ..Layout::default()
         },
         gap,

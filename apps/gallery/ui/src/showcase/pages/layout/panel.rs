@@ -1,4 +1,4 @@
-//! 面板的固定区域和自定义插槽示例。
+//! 面板的固定区域、自定义插槽和相邻边框示例。
 
 use minecraftui::{MinecraftButtonStyle, Signal, Ui};
 
@@ -26,7 +26,16 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     ],
     events: &[],
     dsl: r#"
+ui.column("summary").gap(0.0).content(|ui| {
+    ui.minecraft_panel("mode")
+        .content(|ui| { ui.minecraft_text("value").text("Survival"); });
+    ui.minecraft_panel("difficulty")
+        .content(|ui| { ui.minecraft_text("value").text("Normal"); });
+});
+
+// 面板贴合其他区域时也保留独立边框。
 ui.minecraft_panel("settings")
+    .border_collapse(BorderCollapse::Separate)
     .title("World settings")
     .subtitle("Local world")
     .content(|ui| { ui.minecraft_text("seed").text("Seed: 42"); });
@@ -41,6 +50,16 @@ fn panel(ui: &mut Ui, preview: &Preview) {
     demo_heading(ui, preview, "panel_custom_regions");
     resource_workspace_panel(ui, preview, width, &action);
     action_result(ui, preview, action);
+    demo_heading(ui, preview, "panel_shared_border");
+    // 紧贴的面板默认共用一条横边，间距由外层列控制。
+    ui.column("summary").width(width).gap(0.0).content(|ui| {
+        for key in ["panel_game_mode", "panel_difficulty"] {
+            let label = preview.text(key);
+            ui.minecraft_panel(key).content(move |ui| {
+                ui.minecraft_text("value").text(label.clone()).wrap(true);
+            });
+        }
+    });
 }
 
 fn world_settings_panel(ui: &mut Ui, preview: &Preview, width: f32, action: &DemoAction) {

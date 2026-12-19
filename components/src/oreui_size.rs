@@ -1,7 +1,7 @@
 //! Ore UI 控件共用的逻辑像素尺寸。
 
 /// 结构分界线、分组线和选中边缘共用的逻辑线宽。
-pub(crate) const BORDER_WIDTH: f32 = 2.0;
+pub(crate) const BORDER_WIDTH: f32 = minecraftui_core::BorderFrame::WIDTH;
 pub(crate) const LIST_ROW_HEIGHT: f32 = 52.0;
 pub(crate) const LIST_SUBTITLE_HEIGHT: f32 = 68.0;
 pub(crate) const GROUP_HEIGHT: f32 = 40.0;

@@ -7,8 +7,9 @@ use std::{
 };
 
 use minecraftui_core::{
-    Activation, Binding, Bounds, Command, Component, ComponentContext, Element, ElementExt, Insets,
-    Key, Layout, Length, Node, Pointer, ScrollInput, SemanticRole, Signal, VisualState,
+    Activation, Binding, BorderEdges, BorderFrame, Bounds, Command, Component, ComponentContext,
+    Element, ElementExt, Insets, Key, Layout, Length, Node, Pointer, RectFrame, ScrollInput,
+    SemanticRole, Signal, VisualState,
 };
 
 use crate::ore_ui::{
@@ -21,8 +22,8 @@ const GUTTER: f32 = 22.0;
 const SCROLLBAR_EDGE: f32 = 8.0;
 const TRACK_WIDTH: f32 = 6.0;
 const THUMB_WIDTH: f32 = 12.0;
-const COMPACT_THUMB_WIDTH: f32 = 4.0;
-const COMPACT_INSET: f32 = 2.0;
+const OVERLAY_THUMB_WIDTH: f32 = 4.0;
+const OVERLAY_INSET: f32 = 2.0;
 const SCROLLBAR_HOLD_MS: u64 = 600;
 const SCROLLBAR_FADE_MS: u64 = 200;
 const MIN_THUMB_HEIGHT: f32 = 35.0;
@@ -130,6 +131,24 @@ pub enum MinecraftScrollbarMode {
     Hidden,
 }
 
+/// 滚动条的放置方式独立于可见性。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum MinecraftScrollbarPlacement {
+    /// 在内容右侧留出独立的轨道和滑块空间。
+    #[default]
+    Reserved,
+    /// 在内容上方绘制细滑块，内容使用完整视口宽度。
+    Overlay,
+    /// 在内容上方绘制与 Reserved 相同的轨道和立体滑块，保留完整内容宽度。
+    OverlayWithTrack,
+}
+
+impl MinecraftScrollbarPlacement {
+    fn is_overlay(self) -> bool {
+        self != Self::Reserved
+    }
+}
+
 #[derive(Default)]
 struct ScrollbarFade {
     previous: Option<(f32, u64)>,
@@ -179,6 +198,7 @@ pub struct MinecraftScrollView {
     font_size: f32,
     frame: bool,
     scrollbar: MinecraftScrollbarMode,
+    placement: MinecraftScrollbarPlacement,
     popup: Option<PopupSurface>,
 }
 
@@ -193,36 +213,26 @@ struct ScrollState {
     props: MinecraftScrollView,
     offset: Signal<f32>,
     children_height: Cell<f32>,
-    viewport_height: Cell<f32>,
     virtual_height: Option<Signal<f32>>,
-    gutter: Cell<Bounds>,
-    compact: bool,
+    // 视口、轨道和滑块共用最近一次布局，前景绘制与指针命中使用相同坐标。
+    last_layout: Cell<ScrollLayout>,
+    thumb_hovered: Cell<bool>,
     fade: ScrollbarFade,
     drag: Option<Drag>,
     activity: Signal<u64>,
     inertia: Option<Inertia>,
 }
 
-/// 侧栏的内容和顶层滚动条共用同一份滚动距离、惯性与命中几何。
-#[derive(Default)]
-pub(crate) struct ScrollOverlay(Option<Rc<RefCell<ScrollState>>>);
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum ScrollLayer {
-    Combined,
-    Content,
-    Bar,
-}
-
 #[derive(Clone)]
 struct ScrollPart {
     state: Rc<RefCell<ScrollState>>,
-    layer: ScrollLayer,
+    natural_height: f32,
 }
 
+#[derive(Clone, Copy, Default)]
 struct ScrollLayout {
     content: Bounds,
-    gutter: Bounds,
+    bar_bounds: Bounds,
     track: Bounds,
     thumb: Bounds,
     max_offset: f32,
@@ -256,6 +266,7 @@ impl MinecraftScrollView {
             font_size: 15.0,
             frame: false,
             scrollbar: MinecraftScrollbarMode::Auto,
+            placement: MinecraftScrollbarPlacement::Reserved,
             popup: None,
         }
     }
@@ -311,7 +322,15 @@ impl MinecraftScrollView {
         self
     }
 
+    pub fn scrollbar_placement(mut self, placement: MinecraftScrollbarPlacement) -> Self {
+        self.placement = placement;
+        self
+    }
+
     fn gutter_width(&self, width: f32, overflow: bool) -> f32 {
+        if self.placement.is_overlay() {
+            return 0.0;
+        }
         let reserve = match self.scrollbar {
             MinecraftScrollbarMode::Hidden => false,
             MinecraftScrollbarMode::Always => true,
@@ -346,7 +365,8 @@ impl MinecraftScrollView {
             let height = height.get();
             (height, state.offset_at_limit(f32::MAX))
         };
-        self.element(state).with_children(0.0, rows(height, offset))
+        self.element(state, cx.layout())
+            .with_children(0.0, rows(height, offset))
     }
 
     fn new_state(&self) -> Rc<RefCell<ScrollState>> {
@@ -354,10 +374,9 @@ impl MinecraftScrollView {
             props: self.clone(),
             offset: self.offset.clone().unwrap_or_else(|| Signal::new(0.0)),
             children_height: Cell::new(0.0),
-            viewport_height: Cell::new(0.0),
             virtual_height: None,
-            gutter: Cell::new(Bounds::default()),
-            compact: false,
+            last_layout: Cell::default(),
+            thumb_hovered: Cell::default(),
             fade: ScrollbarFade::default(),
             drag: None,
             activity: Signal::new(0),
@@ -372,61 +391,27 @@ impl MinecraftScrollView {
         state
     }
 
-    /// 内容在滚动条下铺满背景，文字和可操作内容自行预留滚动槽。
-    pub(crate) fn overlay_node(
-        &self,
-        overlay: &mut ScrollOverlay,
-        layout: Layout,
-        rows: Vec<Node>,
-        compact: bool,
-    ) -> Node {
-        let state = overlay.0.get_or_insert_with(|| self.new_state());
-        {
-            let mut scroll = state.borrow_mut();
-            scroll.update(self, self.font_size);
-            scroll.compact = compact;
-        }
-        let fill = Layout {
-            padding: Some(Insets::default()),
-            ..Layout::default().with_height(Length::Fill)
+    fn element(&self, state: Rc<RefCell<ScrollState>>, layout: Layout) -> Element {
+        // 文字列表由视口自行绘制，显式 Auto 时按实际行数计算高度。
+        let natural_height = if !self.uses_children && layout.height_rule == Some(Length::Auto) {
+            let padding = if layout.padding.is_none() {
+                DEFAULT_PADDING.top + DEFAULT_PADDING.bottom
+            } else {
+                0.0
+            };
+            state.borrow().content_height() + padding
+        } else {
+            MIN_VIEWPORT_HEIGHT.max(state.borrow().row_height() * 4.0)
         };
-        let content = ScrollPart {
+        let part = ScrollPart {
             state: state.clone(),
-            layer: ScrollLayer::Content,
+            natural_height,
         };
-        let bar = ScrollPart {
-            state: state.clone(),
-            layer: ScrollLayer::Bar,
-        };
-        Node::layers(
-            "pane",
-            layout,
-            vec![
-                Node::component_with_children("viewport", fill, content, 0.0, rows),
-                Node::component("scrollbar", fill, bar),
-            ],
-        )
-    }
-
-    fn element(&self, state: Rc<RefCell<ScrollState>>) -> Element {
-        ScrollPart {
-            state,
-            layer: ScrollLayer::Combined,
-        }
-        .element()
-    }
-}
-
-impl ScrollPart {
-    fn element(&self) -> Element {
-        let mut element = Element::new(self.clone())
+        let element = Element::new(part.clone())
             .track_pointer()
-            .with_scroll_input(self.clone());
-        if self.layer != ScrollLayer::Bar {
-            let motion = self.state.clone();
-            element = element.with_timed_animation(move |now| motion.borrow_mut().advance(now));
-        }
-        if self.layer == ScrollLayer::Bar || self.state.borrow().props.popup.is_some() {
+            .with_scroll_input(part)
+            .with_timed_animation(move |now| state.borrow_mut().advance(now));
+        if self.popup.is_some() {
             element.with_activation(Activation::new(SemanticRole::Option, false.into(), |_| {
                 None
             }))
@@ -438,19 +423,20 @@ impl ScrollPart {
 
 impl Component for MinecraftScrollView {
     fn render(&self, cx: &mut ComponentContext<'_>) -> Element {
-        self.element(self.state(cx))
-    }
-}
-
-impl Component for ScrollPart {
-    fn render(&self, _: &mut ComponentContext<'_>) -> Element {
-        self.element()
+        self.element(self.state(cx), cx.layout())
     }
 }
 
 impl ElementExt for ScrollPart {
+    fn border_frame(&self) -> Option<BorderFrame> {
+        let state = self.state.borrow();
+        // 浮层菜单自行处理阴影和外框，嵌套视口只在显式要求时合并。
+        (state.props.frame && state.props.popup.is_none())
+            .then(|| BorderFrame::new(INK, BorderEdges::ALL).explicit())
+    }
+
     fn height(&self) -> f32 {
-        MIN_VIEWPORT_HEIGHT.max(self.state.borrow().row_height() * 4.0)
+        self.natural_height
     }
 
     fn paint(
@@ -460,19 +446,14 @@ impl ElementExt for ScrollPart {
         state: VisualState,
         out: &mut Vec<Command>,
     ) {
-        if self.layer != ScrollLayer::Content {
-            self.state
-                .borrow()
-                .paint_view(bounds, padding.unwrap_or(DEFAULT_PADDING), state, out);
-        }
+        self.state
+            .borrow()
+            .paint_view(bounds, padding.unwrap_or(DEFAULT_PADDING), state, out);
     }
 }
 
 impl ScrollInput for ScrollPart {
     fn reserved_width(&self, width: f32, padding: Option<Insets>) -> f32 {
-        if self.layer != ScrollLayer::Combined {
-            return 0.0;
-        }
         let insets = padding.unwrap_or(DEFAULT_PADDING);
         let remaining = width - insets.left - insets.right;
         let extra = if padding.is_none() {
@@ -489,7 +470,7 @@ impl ScrollInput for ScrollPart {
 
     fn focusable(&self) -> bool {
         let state = self.state.borrow();
-        if self.layer == ScrollLayer::Bar || state.props.popup.is_some() {
+        if state.props.popup.is_some() {
             return false;
         }
         if state.props.uses_children {
@@ -501,28 +482,36 @@ impl ScrollInput for ScrollPart {
 
     fn hit(&self, bounds: Bounds, x: f32, y: f32) -> bool {
         let state = self.state.borrow();
-        if self.layer == ScrollLayer::Bar {
-            return state.offset_limit() > 0.0 && state.gutter.get().contains(x, y);
-        }
         if state.props.popup.is_some() {
             return bounds.contains(x, y);
         }
         // 实际子控件自行命中。滚动视图从滚动条槽直接捕获指针。
-        let target = if state.props.uses_children {
-            state.gutter.get()
+        if state.props.uses_children {
+            state.hit_scrollbar(x, y)
         } else {
-            bounds
-        };
-        target.contains(x, y)
+            bounds.contains(x, y)
+        }
     }
 
     fn scrolls_children(&self) -> bool {
-        self.layer != ScrollLayer::Bar && self.state.borrow().props.uses_children
+        self.state.borrow().props.uses_children
+    }
+
+    fn hit_overlay(&self, x: f32, y: f32) -> bool {
+        let state = self.state.borrow();
+        state.props.placement.is_overlay() && state.hit_scrollbar(x, y)
+    }
+
+    fn paint_overlay(&self, out: &mut Vec<Command>) {
+        let state = self.state.borrow();
+        if state.props.uses_children && state.props.placement.is_overlay() {
+            state.paint_scrollbar(state.last_layout.get(), state.thumb_hovered.get(), out);
+        }
     }
 
     fn hover(&mut self, x: f32, y: f32) {
         let state = self.state.borrow();
-        if state.gutter.get().contains(x, y) && state.offset_limit() > 0.0 {
+        if state.hit_scrollbar(x, y) && state.offset_limit() > 0.0 {
             state.note_activity();
         }
     }
@@ -534,11 +523,12 @@ impl ScrollInput for ScrollPart {
         children_height: f32,
     ) -> Option<(Bounds, f32)> {
         let state = self.state.borrow();
-        if self.layer == ScrollLayer::Bar || !state.props.uses_children {
+        let padding = padding.unwrap_or(DEFAULT_PADDING);
+        state.children_height.set(children_height.max(0.0));
+        let layout = state.layout(bounds, padding);
+        if !state.props.uses_children {
             return None;
         }
-        state.children_height.set(children_height.max(0.0));
-        let layout = state.layout(bounds, padding.unwrap_or(DEFAULT_PADDING));
         let offset = state.offset_at_limit(layout.max_offset);
         if let Some(height) = &state.virtual_height {
             height.set(layout.content.height);
@@ -548,12 +538,7 @@ impl ScrollInput for ScrollPart {
         if let Some(popup) = &state.props.popup {
             popup.viewport_height.set(layout.content.height);
         }
-        let viewport = if self.layer == ScrollLayer::Content {
-            padding.unwrap_or(DEFAULT_PADDING).apply(bounds)
-        } else {
-            layout.content
-        };
-        Some((viewport, offset))
+        Some((layout.content, offset))
     }
 
     fn reveal(&mut self, viewport: Bounds, child: Bounds) -> bool {
@@ -611,7 +596,7 @@ impl ScrollInput for ScrollPart {
 }
 
 impl ScrollState {
-    // 内容层与覆盖层共用此信号。指针停在滚动槽内时，停止移动即可正常淡出。
+    // 指针停在滚动槽内时，停止移动即可正常淡出。
     fn note_activity(&self) {
         if self.props.scrollbar == MinecraftScrollbarMode::Auto {
             self.activity.set(self.activity.peek().wrapping_add(1));
@@ -635,13 +620,15 @@ impl ScrollState {
             self.offset = next.offset.clone().unwrap_or_else(|| Signal::new(0.0));
         }
         let changed_content = !same_source || self.props.uses_children != next.uses_children;
-        if changed_content {
-            // 绑定或内容模式变化后结束旧的拖动。
+        let changed_bar =
+            self.props.scrollbar != next.scrollbar || self.props.placement != next.placement;
+        if changed_content || changed_bar {
+            // 绑定或布局模式变化后，旧滑块的抓取位置已失效。
             self.replace_drag(None);
             self.inertia = None;
-        }
-        if changed_content || self.props.scrollbar != next.scrollbar {
             self.fade = ScrollbarFade::default();
+            self.last_layout.set(ScrollLayout::default());
+            self.thumb_hovered.set(false);
         }
         self.props = next.clone();
         self.props.font_size = font_size;
@@ -660,7 +647,7 @@ impl ScrollState {
     }
 
     fn offset_limit(&self) -> f32 {
-        (self.content_height() - self.viewport_height.get()).max(0.0)
+        self.last_layout.get().max_offset
     }
 
     fn offset_at_limit(&self, max: f32) -> f32 {
@@ -681,40 +668,39 @@ impl ScrollState {
         let inner = padding.apply(bounds);
         let full_height = self.content_height();
         let max_offset = (full_height - inner.height).max(0.0);
-        // 槽位独立于外框，键盘缩短画布时内容宽度保持稳定。
-        let gutter_width = if self.compact {
-            0.0
-        } else {
-            self.props.gutter_width(inner.width, max_offset > 0.0)
-        };
+        let gutter_width = self.props.gutter_width(inner.width, max_offset > 0.0);
         let content = Bounds {
             width: inner.width - gutter_width,
             ..inner
         };
-        let mut gutter = Bounds {
-            x: content.x + content.width,
-            width: gutter_width,
+        // 覆盖模式只分配绘制区域。完整滑块恰好放进 Gallery 已有的右侧页边距。
+        let (bar_width, edge, track_width, thumb_width) = match self.props.placement {
+            MinecraftScrollbarPlacement::Reserved => {
+                (gutter_width, SCROLLBAR_EDGE, TRACK_WIDTH, THUMB_WIDTH)
+            }
+            MinecraftScrollbarPlacement::OverlayWithTrack => {
+                (THUMB_WIDTH, SCROLLBAR_EDGE, TRACK_WIDTH, THUMB_WIDTH)
+            }
+            MinecraftScrollbarPlacement::Overlay => (
+                OVERLAY_THUMB_WIDTH + 2.0 * OVERLAY_INSET,
+                OVERLAY_INSET,
+                OVERLAY_THUMB_WIDTH,
+                OVERLAY_THUMB_WIDTH,
+            ),
+        };
+        let bar_bounds = Bounds {
+            x: inner.x + inner.width - bar_width,
+            width: bar_width,
             ..inner
         };
-        self.viewport_height.set(content.height);
 
         let mut track = Bounds::default();
         let mut thumb = Bounds::default();
         let visible = max_offset > 0.0 || self.props.scrollbar == MinecraftScrollbarMode::Always;
-        let (edge, track_width, thumb_width) = if self.compact {
-            (COMPACT_INSET, COMPACT_THUMB_WIDTH, COMPACT_THUMB_WIDTH)
-        } else {
-            (SCROLLBAR_EDGE, TRACK_WIDTH, THUMB_WIDTH)
-        };
-        let fits = if self.compact {
-            self.props.scrollbar != MinecraftScrollbarMode::Hidden
-                && inner.width >= edge * 2.0 + thumb_width
-        } else {
-            gutter_width > 0.0
-        };
-        if visible && fits && inner.height > edge * 2.0 {
+        let fits = bar_width > 0.0 && inner.width >= bar_width && inner.height > edge * 2.0;
+        if visible && fits && self.props.scrollbar != MinecraftScrollbarMode::Hidden {
             track = Bounds {
-                x: inner.x + inner.width - edge - track_width,
+                x: bar_bounds.x + (bar_width - track_width) * 0.5,
                 y: inner.y + edge,
                 width: track_width,
                 height: inner.height - edge * 2.0,
@@ -734,25 +720,36 @@ impl ScrollState {
                 width: thumb_width,
                 height: thumb_height,
             };
-            // 折叠侧栏只让可见滑块接收拖动，其余区域交给下方的导航项。
-            if self.compact
-                && (self.fade.opacity > 0 || self.props.scrollbar == MinecraftScrollbarMode::Always)
-            {
-                gutter = Bounds {
-                    x: thumb.x - edge,
-                    width: thumb.width + edge * 2.0,
-                    ..thumb
-                };
-            }
         }
-        self.gutter.set(gutter);
-        ScrollLayout {
+        let layout = ScrollLayout {
             content,
-            gutter,
+            bar_bounds,
             track,
             thumb,
             max_offset,
+        };
+        self.last_layout.set(layout);
+        layout
+    }
+
+    fn hit_scrollbar(&self, x: f32, y: f32) -> bool {
+        let layout = self.last_layout.get();
+        if !self.props.placement.is_overlay() {
+            return layout.bar_bounds.contains(x, y);
         }
+        // 覆盖内容时，只在可见且可滚动的轨道和滑块上拦截输入。
+        if self.opacity() == 0 || layout.max_offset <= 0.0 {
+            return false;
+        }
+        if self.props.placement == MinecraftScrollbarPlacement::Overlay {
+            let target = Bounds {
+                x: layout.bar_bounds.x,
+                width: layout.bar_bounds.width,
+                ..layout.thumb
+            };
+            return target.contains(x, y);
+        }
+        layout.thumb.contains(x, y) || layout.track.contains(x, y)
     }
 
     fn paint_rows(&self, content: Bounds, offset: f32, disabled: bool, out: &mut Vec<Command>) {
@@ -813,9 +810,28 @@ impl ScrollState {
                 );
             }
         } else if self.props.frame {
-            ore_ui::paint_framed(out, bounds, Bevel::flat(SURFACE), interior, (0.0, INK));
+            RectFrame::paint_framed_edges(
+                out,
+                bounds,
+                [SURFACE; 3],
+                interior,
+                (0.0, INK),
+                state.frame_edges(INK, interior),
+            );
         }
-        let layout = self.layout(bounds, padding);
+        let layout = if self.props.uses_children {
+            self.last_layout.get()
+        } else {
+            self.layout(bounds, padding)
+        };
+        let hovered = state
+            .pointer
+            .is_some_and(|(x, y)| layout.thumb.contains(x, y));
+        if self.props.placement.is_overlay() && self.props.uses_children {
+            // 子控件绘制完成后再画滚动条，确保它位于列表行和面板上方。
+            self.thumb_hovered.set(hovered);
+            return;
+        }
         let content = layout.content;
         if content.width <= 0.0 || content.height <= 0.0 {
             return;
@@ -830,20 +846,20 @@ impl ScrollState {
             );
         }
 
+        self.paint_scrollbar(layout, hovered, out);
+    }
+
+    fn paint_scrollbar(&self, layout: ScrollLayout, hovered: bool, out: &mut Vec<Command>) {
         let track = layout.track;
         if track.width <= 0.0 || track.height <= 0.0 {
             return;
         }
-        let opacity = match self.props.scrollbar {
-            MinecraftScrollbarMode::Always => 255,
-            MinecraftScrollbarMode::Hidden => return,
-            MinecraftScrollbarMode::Auto if self.drag.is_some() => 255,
-            MinecraftScrollbarMode::Auto => self.fade.opacity,
-        };
+        let opacity = self.opacity();
         if opacity == 0 {
             return;
         }
-        if self.compact {
+        let disabled = self.props.disabled.get();
+        if self.props.placement == MinecraftScrollbarPlacement::Overlay {
             let thumb = layout.thumb;
             let color = if disabled { DISABLED_SHADOW } else { TEXT };
             rect(
@@ -859,15 +875,12 @@ impl ScrollState {
         // 轨道、黑边和滑块作为一组淡出，避免下层轨道透过滑块。
         if opacity < 255 {
             out.push(Command::PushRoundedClip {
-                bounds: layout.gutter,
+                bounds: layout.bar_bounds,
                 radius: 0.0,
                 opacity,
             });
         }
         rect(out, track.x, track.y, track.width, track.height, 0xff58585a);
-        let hovered = state
-            .pointer
-            .is_some_and(|(x, y)| layout.thumb.contains(x, y));
         let (palette, border, shadow) = if disabled {
             (Bevel::flat(DISABLED_SHADOW), DISABLED_EDGE, 0xff8c8d90)
         } else {
@@ -884,6 +897,15 @@ impl ScrollState {
         ore_ui::paint_framed(out, layout.thumb, palette, border, (4.0, shadow));
         if opacity < 255 {
             out.push(Command::PopClip);
+        }
+    }
+
+    fn opacity(&self) -> u8 {
+        match self.props.scrollbar {
+            MinecraftScrollbarMode::Always => 255,
+            MinecraftScrollbarMode::Hidden => 0,
+            MinecraftScrollbarMode::Auto if self.drag.is_some() => 255,
+            MinecraftScrollbarMode::Auto => self.fade.opacity,
         }
     }
 
@@ -972,8 +994,11 @@ impl ScrollState {
         match pointer {
             Pointer::Down { x, y } if layout.max_offset > 0.0 => {
                 self.inertia = None;
-                if layout.gutter.contains(x, y) && layout.thumb_travel() > 0.0 {
-                    let grab_offset = if self.compact || layout.thumb.contains(x, y) {
+                if self.hit_scrollbar(x, y) && layout.thumb_travel() > 0.0 {
+                    let grab_offset = if self.props.placement
+                        == MinecraftScrollbarPlacement::Overlay
+                        || layout.thumb.contains(x, y)
+                    {
                         y - layout.thumb.y
                     } else {
                         let half = layout.thumb.height * 0.5;

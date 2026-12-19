@@ -1,11 +1,11 @@
 //! 组件总览、图标总览、独立示例和 Rust DSL 文档页。
 
-use minecraftui::{Label, MinecraftIconSet, Signal, Ui};
+use minecraftui::{CrossAxisAlignment, Label, Length, MinecraftIconSet, Signal, Ui};
 
 use crate::locales::messages;
 
 use super::{
-    OVERVIEW, Preview,
+    OVERVIEW, PAGE_PADDING, Preview,
     catalog::{self, ComponentPage, Group, PAGES},
     icons, sidebar, sidebar_settings,
 };
@@ -26,18 +26,22 @@ pub(super) fn content(ui: &mut Ui, preview: &Preview) {
             _ => page.map_or(OVERVIEW, |page| page.name),
         };
         // 各页使用独立的键，切换页面时释放当前页的示例树。
-        ui.column(key)
-            .max_size(1144.0, f32::MAX)
-            .padding(12.0)
-            .gap(14.0)
-            .content(|ui| match page {
-                Some(page) => component(ui, &state, page),
-                None if key == ICON_OVERVIEW => icons(ui, &state),
-                None if key == sidebar_settings::ID => {
-                    page_title(ui, &state, sidebar_settings::ID);
-                    sidebar_settings::content(ui, &state);
-                }
-                None => overview(ui, &state),
+        ui.column("viewport")
+            .align(CrossAxisAlignment::Center)
+            .content(|ui| {
+                ui.column(key)
+                    .width(Length::Fill)
+                    .padding(PAGE_PADDING)
+                    .gap(14.0)
+                    .content(|ui| match page {
+                        Some(page) => component(ui, &state, page),
+                        None if key == ICON_OVERVIEW => icons(ui, &state),
+                        None if key == sidebar_settings::ID => {
+                            page_title(ui, &state, sidebar_settings::ID);
+                            sidebar_settings::content(ui, &state);
+                        }
+                        None => overview(ui, &state),
+                    });
             });
     });
 }
@@ -232,7 +236,7 @@ pub(super) fn text_lines(ui: &mut Ui, text: &str, width: f32, size: f32, code: b
     ui.minecraft_text("lines")
         .text(text.to_owned())
         .font_size(size)
-        .max_size(width.max(1.0), f32::MAX)
+        .max_width(width.max(1.0))
         .wrap(true)
         .color(if code { 0xffa5cf93 } else { 0xfff4f4f1 });
 }

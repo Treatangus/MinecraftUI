@@ -95,18 +95,19 @@ pub(super) fn content(ui: &mut Ui, preview: &Preview) {
     let appearance = &preview.sidebar_appearance;
     let selection = appearance.selection.clone();
     let items = STYLES.map(|(key, _)| MinecraftListItem::new(key, preview.text(key)));
-    ui.minecraft_section("selection")
+    ui.minecraft_panel("selection")
         .title(preview.text("sidebar_selected_style"))
         .content(move |ui| {
             ui.minecraft_list("styles")
                 .items(items.to_vec())
-                .divider(MinecraftListDivider::Inset)
+                .divider(MinecraftListDivider::Full)
                 .bind_single(selection.clone());
         });
 
     let state = preview.clone();
-    ui.minecraft_section("appearance")
+    ui.minecraft_panel("appearance")
         .title(preview.text("sidebar_appearance"))
+        .gap(0.0)
         .content(move |ui| {
             let appearance = &state.sidebar_appearance;
             for (key, signal) in [
@@ -136,9 +137,10 @@ pub(super) fn content(ui: &mut Ui, preview: &Preview) {
                         .segments(2)
                         .bind_value(size.clone());
                 });
+            let preferences = appearance.clone();
+            ui.minecraft_button("reset")
+                .text(state.text("sidebar_reset"))
+                .margin(minecraftui::Insets::new(0.0, 12.0, 0.0, 0.0))
+                .on_activate(move |_| preferences.reset());
         });
-    let preferences = appearance.clone();
-    ui.minecraft_button("reset")
-        .text(preview.text("sidebar_reset"))
-        .on_activate(move |_| preferences.reset());
 }

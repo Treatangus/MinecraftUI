@@ -2,7 +2,9 @@
 
 use minecraftui_core::{Binding, Component, ComponentContext, Element, Layout, Node, Signal};
 
-use crate::{MinecraftScrollView, MinecraftScrollbarMode, MinecraftSpacer};
+use crate::{
+    MinecraftScrollView, MinecraftScrollbarMode, MinecraftScrollbarPlacement, MinecraftSpacer,
+};
 
 const DEFAULT_OVERSCAN: usize = 4;
 
@@ -14,6 +16,7 @@ pub struct MinecraftVirtualScroll {
     offset: Option<Signal<f32>>,
     disabled: Binding<bool>,
     scrollbar: MinecraftScrollbarMode,
+    placement: MinecraftScrollbarPlacement,
     key: Option<Box<dyn Fn(usize) -> String>>,
     row: Box<dyn Fn(usize) -> Node>,
 }
@@ -32,6 +35,7 @@ impl MinecraftVirtualScroll {
             offset: None,
             disabled: false.into(),
             scrollbar: MinecraftScrollbarMode::Auto,
+            placement: MinecraftScrollbarPlacement::Reserved,
             key: None,
             row: Box::new(row),
         }
@@ -62,6 +66,12 @@ impl MinecraftVirtualScroll {
 
     pub fn scrollbar(mut self, mode: MinecraftScrollbarMode) -> Self {
         self.scrollbar = mode;
+        self
+    }
+
+    /// 与普通滚动视图共用滚动条的宽度、绘制和命中策略。
+    pub fn scrollbar_placement(mut self, placement: MinecraftScrollbarPlacement) -> Self {
+        self.placement = placement;
         self
     }
 
@@ -104,6 +114,7 @@ impl Component for MinecraftVirtualScroll {
         let mut scroll = MinecraftScrollView::new(Vec::new())
             .with_children()
             .scrollbar(self.scrollbar)
+            .scrollbar_placement(self.placement)
             .disabled(self.disabled.clone());
         if let Some(offset) = &self.offset {
             scroll = scroll.bind_offset(offset.clone());

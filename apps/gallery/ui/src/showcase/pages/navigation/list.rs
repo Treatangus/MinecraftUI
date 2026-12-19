@@ -41,6 +41,8 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     ],
     events: &["on_change(FnMut(MinecraftListEvent))"],
     dsl: r#"
+use minecraftui::MinecraftListItemExt;
+
 ui.minecraft_list("worlds")
     .icon_size(20.0)
     .style(MinecraftListStyle::Flat)
@@ -50,6 +52,13 @@ ui.minecraft_list("worlds")
         MinecraftListItem::new("desert", "Desert").icon(MinecraftIconSet::Normal, "star").icon_size(24.0),
     ])
     .bind_single(Signal::new("forest".to_owned()));
+
+let volume = Signal::new(65_u8);
+ui.minecraft_list("audio")
+    .items(vec![MinecraftListItem::new("music", "Music")
+        .bottom_content(move |ui| {
+            ui.minecraft_slider("volume").frame(false).bind_value(volume.clone());
+        })]);
 "#,
 };
 
@@ -74,6 +83,7 @@ fn list(ui: &mut Ui, preview: &Preview) {
                 .icon(MinecraftIconSet::Color, "storage")
                 .icon_right(MinecraftIconSet::Normal, "chevron-right"),
         ]);
+    slider_rows(ui, preview);
     list_heading(ui, preview, "list_resources");
     let resources = [
         ("settings_account", "account"),
@@ -82,7 +92,7 @@ fn list(ui: &mut Ui, preview: &Preview) {
     ];
     ui.minecraft_list("resources")
         .icon_size(28.0)
-        .divider(MinecraftListDivider::Inset)
+        .divider(MinecraftListDivider::Full)
         .disabled(preview.disabled())
         .items(
             resources
@@ -135,7 +145,7 @@ fn list(ui: &mut Ui, preview: &Preview) {
     ui.minecraft_list("single")
         .items(items())
         .selection_style(MinecraftListSelectionStyle::LeadingAccent)
-        .divider(MinecraftListDivider::Inset)
+        .divider(MinecraftListDivider::Full)
         .bind_single(Signal::new(BIOMES[0].into()))
         .show_radio(true)
         .disabled(preview.disabled());
@@ -145,6 +155,22 @@ fn list(ui: &mut Ui, preview: &Preview) {
         .selection_style(MinecraftListSelectionStyle::Fill)
         .divider(MinecraftListDivider::Full)
         .bind_multiple(Signal::new(vec![BIOMES[1].into()]))
+        .disabled(preview.disabled());
+    list_heading(ui, preview, "list_inset_dividers");
+    ui.minecraft_list("inset")
+        .items(
+            BIOMES[..3]
+                .iter()
+                .map(|&key| {
+                    MinecraftListItem::new(key, preview.text(key))
+                        .icon(MinecraftIconSet::Normal, "world")
+                })
+                .collect(),
+        )
+        .divider(MinecraftListDivider::Inset)
+        .selection_style(MinecraftListSelectionStyle::LeadingAccent)
+        .bind_single(Signal::new(BIOMES[0].into()))
+        .show_radio(false)
         .disabled(preview.disabled());
     list_heading(ui, preview, "list_slots");
     let badge = preview.text("state_success");
@@ -181,6 +207,7 @@ fn list(ui: &mut Ui, preview: &Preview) {
                 .collect();
             ui.minecraft_list("rows")
                 .items(items)
+                .divider(MinecraftListDivider::Full)
                 .selection_style(MinecraftListSelectionStyle::Outline)
                 .bind_single(selected.clone())
                 .show_radio(false)
@@ -193,6 +220,44 @@ fn list(ui: &mut Ui, preview: &Preview) {
         .on_activate(move |_| {
             extra.set(!extra.peek());
         });
+}
+
+fn slider_rows(ui: &mut Ui, preview: &Preview) {
+    list_heading(ui, preview, "list_slider_rows");
+    let rows = [("settings_music", 65_u8, 0), ("settings_effects", 50, 4)]
+        .into_iter()
+        .map(|(key, initial, segments)| {
+            let volume = Signal::new(initial);
+            let value = volume.clone();
+            let label = preview.text(key);
+            let title = label.clone();
+            let locale = preview.locale.clone();
+            let disabled = preview.disabled();
+            let caption_disabled = disabled.clone();
+            let caption = Binding::derive(move || {
+                format!("{}  {}", title.get(), locale.get().percent(value.get()))
+            });
+            MinecraftListItem::new(key, label)
+                .icon(MinecraftIconSet::Color, "sound-block")
+                .content(move |ui| {
+                    ui.minecraft_text("caption")
+                        .text(caption.clone())
+                        .wrap(true)
+                        .disabled(caption_disabled.clone());
+                })
+                .bottom_content(move |ui| {
+                    ui.minecraft_slider("volume")
+                        .frame(false)
+                        .segments(segments)
+                        .bind_value(volume.clone())
+                        .disabled(disabled.clone());
+                })
+        })
+        .collect();
+    ui.minecraft_list("sliders")
+        .divider(MinecraftListDivider::Full)
+        .disabled(preview.disabled())
+        .items(rows);
 }
 
 struct ListStatus(Binding<String>);

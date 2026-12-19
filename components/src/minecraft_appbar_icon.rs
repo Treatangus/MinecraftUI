@@ -2,10 +2,10 @@
 
 use std::{cell::RefCell, rc::Rc};
 
-use minecraftui_core::{Binding, Component, ComponentContext, Element, Layout, Node};
+use minecraftui_core::{Binding, Component, ComponentContext, Element, Layout, Length, Node};
 
 use crate::minecraft_appbar_button::{
-    ACTION_HEIGHT, AppbarActionHeight, Press, action_element, action_icon, action_node, action_text,
+    AppbarActionHeight, Press, action_element, action_icon, action_node, action_text,
 };
 use crate::oreui_size::valid_icon_size;
 
@@ -66,9 +66,10 @@ impl MinecraftAppbarIcon {
         self.height = layout
             .height
             .filter(|height| height.is_finite() && *height >= 0.0);
-        layout
-            .width
-            .get_or_insert(self.height.unwrap_or(ACTION_HEIGHT));
+        // 组件挂载后才能取得顶栏实际高度，显式宽度和百分比声明优先。
+        if layout.width.is_none() && layout.width_rule.is_none() {
+            layout.width_rule = Some(Length::Auto);
+        }
         let (tip, disabled) = (self.tip.clone(), self.disabled.clone());
         action_node(id, layout, self, tip, disabled)
     }
@@ -89,6 +90,7 @@ impl Component for MinecraftAppbarIcon {
         });
         let action = action_element(
             height,
+            Some(height),
             disabled,
             None,
             self.on_click.clone(),

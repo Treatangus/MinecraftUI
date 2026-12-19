@@ -2,7 +2,8 @@
 
 use super::example_support::{demo_heading, demo_height};
 use minecraftui::{
-    Binding, Layout, MinecraftIconSet, MinecraftListItem, MinecraftScrollbarMode, Node, Signal, Ui,
+    Binding, Layout, Length, MinecraftIconSet, MinecraftListItem, MinecraftScrollbarMode,
+    MinecraftScrollbarPlacement, Node, Signal, Ui,
 };
 
 use crate::showcase::Preview;
@@ -23,13 +24,16 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
         "font_size",
         "frame",
         "scrollbar",
+        "scrollbar_placement",
         "disabled",
     ],
     events: &[],
     dsl: r#"
 ui.minecraft_scroll_view("scroll")
-    .height(320.0)
+    .height(Length::Auto)
+    .max_height(320.0)
     .scrollbar(MinecraftScrollbarMode::Auto)
+    .scrollbar_placement(MinecraftScrollbarPlacement::OverlayWithTrack)
     .gap(6.0)
     .content(|ui| {
         ui.minecraft_text_field("name").placeholder("World name");
@@ -44,9 +48,14 @@ fn scroll_view(ui: &mut Ui, preview: &Preview) {
     let offset = Signal::new(0.0);
     let height = demo_height(preview);
     let always = Signal::new(false);
+    let overlay = Signal::new(true);
     ui.minecraft_switch("scroll_always")
         .text(preview.text("scroll_always"))
         .bind_checked(always.clone())
+        .disabled(preview.disabled());
+    ui.minecraft_switch("scroll_overlay")
+        .text(preview.text("scroll_overlay"))
+        .bind_checked(overlay.clone())
         .disabled(preview.disabled());
     let list = preview.clone();
     let position = offset.clone();
@@ -56,9 +65,16 @@ fn scroll_view(ui: &mut Ui, preview: &Preview) {
         } else {
             MinecraftScrollbarMode::Auto
         };
+        let placement = if overlay.get() {
+            MinecraftScrollbarPlacement::OverlayWithTrack
+        } else {
+            MinecraftScrollbarPlacement::Reserved
+        };
         ui.minecraft_scroll_view("biomes")
-            .height(height)
+            .height(Length::Auto)
+            .max_height(height)
             .scrollbar(mode)
+            .scrollbar_placement(placement)
             .font_size(18.0)
             .items(
                 BIOMES
@@ -78,6 +94,7 @@ fn scroll_view(ui: &mut Ui, preview: &Preview) {
         .content(move |ui| {
             ui.minecraft_scroll_view("fields")
                 .height(height)
+                .scrollbar_placement(MinecraftScrollbarPlacement::Overlay)
                 .gap(10.0)
                 .disabled(content.disabled())
                 .content(|ui| {
@@ -127,6 +144,7 @@ pub(in crate::showcase) const VIRTUAL_SCROLL_PAGE: ComponentPage = ComponentPage
         "size",
         "overscan",
         "scrollbar",
+        "scrollbar_placement",
         "item_key",
         "bind_offset",
         "disabled",
@@ -140,6 +158,7 @@ ui.minecraft_virtual_scroll("seed_rows", 1_000, 32.0, |index| {
     )
 })
 .height(340.0)
+.scrollbar_placement(MinecraftScrollbarPlacement::Overlay)
 .overscan(4);
 "#,
 };
@@ -167,6 +186,7 @@ fn virtual_scroll(ui: &mut Ui, preview: &Preview) {
         )
     })
     .height(demo_height(preview) + 40.0)
+    .scrollbar_placement(MinecraftScrollbarPlacement::Overlay)
     .overscan(3)
     .bind_offset(offset.clone())
     .disabled(preview.disabled());

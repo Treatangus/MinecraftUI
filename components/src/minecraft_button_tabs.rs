@@ -16,9 +16,9 @@ use crate::oreui_colors::{
     PRIMARY_HOVER, SURFACE, SURFACE_LIGHT, TEXT,
 };
 
-const JOIN: f32 = 2.0;
+const JOIN: f32 = crate::oreui_size::BORDER_WIDTH;
 const ACTIVE_LINE: f32 = 2.0;
-const FRAME_EDGE: f32 = 2.0;
+const FRAME_EDGE: f32 = crate::oreui_size::BORDER_WIDTH;
 const TAB_DEPTH: f32 = 4.0;
 
 /// 按钮选项卡的整组配色预设。

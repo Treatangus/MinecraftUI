@@ -1,6 +1,8 @@
 //! 交互、静态与禁用列表项。
 
-use minecraftui::{Binding, MinecraftIconSet, MinecraftListStyle, Signal, Ui};
+use minecraftui::{
+    Binding, MinecraftIconSet, MinecraftListStyle, MinecraftProgressStyle, Signal, Ui,
+};
 
 use crate::showcase::Preview;
 use crate::showcase::catalog::{ComponentPage, Group};
@@ -21,7 +23,9 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
         "icon_size",
         "icon_right",
         "left_content",
+        "content",
         "right_content",
+        "bottom_content",
         "interactive",
         "disabled",
     ],
@@ -33,6 +37,16 @@ ui.minecraft_list_item("forest", "world_forest")
     .icon(MinecraftIconSet::Normal, "world")
     .icon_size(28.0)
     .on_click(|_| { /* Open world */ });
+
+ui.minecraft_list_item("usage", "storage")
+    .label("Storage")
+    .icon(MinecraftIconSet::Color, "storage")
+    .content(|ui| {
+        ui.minecraft_text("space").text("Storage  64 / 100 MB").wrap(true);
+    })
+    .bottom_content(|ui| {
+        ui.minecraft_progress("used").value(64.0).show_value(false);
+    });
 "#,
 };
 
@@ -73,11 +87,28 @@ fn list_item(ui: &mut Ui, preview: &Preview) {
             }
         }))
         .interactive(false);
-    ui.minecraft_list_item("audio", "ambient")
-        .label(preview.text("settings_ambient"))
-        .subtitle(preview.text("settings_ambient_desc"))
-        .icon(MinecraftIconSet::Normal, "settings")
+    let storage = preview.text("settings_storage");
+    let usage = Binding::derive({
+        let storage = storage.clone();
+        move || format!("{}  64 / 100 MB", storage.get())
+    });
+    let disabled = preview.disabled();
+    ui.minecraft_list_item("usage", "storage")
+        .label(storage)
+        .icon(MinecraftIconSet::Color, "storage")
         .disabled(preview.disabled())
+        .content(move |ui| {
+            ui.minecraft_text("space")
+                .text(usage.clone())
+                .wrap(true)
+                .disabled(disabled.clone());
+        })
+        .bottom_content(|ui| {
+            ui.minecraft_progress("used")
+                .style(MinecraftProgressStyle::Minimal)
+                .value(64.0)
+                .show_value(false);
+        })
         .interactive(false);
     ui.minecraft_list_item("disabled", "locked")
         .label(preview.text("state_disabled"))

@@ -2,14 +2,13 @@
 
 use minecraftui::{
     Binding, Layout, Length, Locale, MinecraftAppbar, MinecraftAppbarButton, MinecraftAppbarIcon,
-    Ui,
+    MinecraftScrollbarPlacement, Ui,
 };
 
 use crate::locales::messages;
 
 use super::{Preview, TOP_HEIGHT, catalog, page, sidebar};
 
-const TOP_ICON_WIDTH: f32 = 46.0;
 const TOP_TITLE_SPACE: f32 = 150.0;
 
 pub(super) fn responsive(ui: &mut Ui, preview: &Preview) {
@@ -28,6 +27,7 @@ fn shell(ui: &mut Ui, preview: &Preview) {
     // 布局器先测量顶栏，再将剩余高度交给侧栏与主区。
     ui.minecraft_layout("shell")
         .size((Length::Fill, Length::Fill))
+        .scrollbar_placement(MinecraftScrollbarPlacement::OverlayWithTrack)
         .bind_scroll_offset(preview.scroll.clone())
         .top(move |ui| {
             // 背景延伸到屏幕边缘，按钮保留原有高度与命中区域。
@@ -47,6 +47,10 @@ fn shell(ui: &mut Ui, preview: &Preview) {
 }
 
 fn toolbar(preview: &Preview, viewport_width: f32, compact: bool) -> MinecraftAppbar {
+    let bar = MinecraftAppbar::new()
+        .title("MinecraftUI")
+        .height(TOP_HEIGHT);
+    let icon_width = bar.action_height();
     let can_disable =
         catalog::find(&preview.page.get()).is_some_and(|page| page.supports_disabling);
     let locale = preview.clone();
@@ -66,11 +70,11 @@ fn toolbar(preview: &Preview, viewport_width: f32, compact: bool) -> MinecraftAp
     // 宽度和文案变化时重新分配右侧空间，旋转后可从图标恢复为完整标签。
     let insets = preview.toolbar_insets.get();
     let show_lock_text = viewport_width - insets.left - insets.right
-        >= TOP_ICON_WIDTH + TOP_TITLE_SPACE + lock_text_width + language_width;
+        >= icon_width + TOP_TITLE_SPACE + lock_text_width + language_width;
     let lock_width = if show_lock_text {
         lock_text_width
     } else {
-        TOP_ICON_WIDTH
+        icon_width
     };
     let navigation = preview.clone();
     let lock = preview.locked.clone();
@@ -80,77 +84,73 @@ fn toolbar(preview: &Preview, viewport_width: f32, compact: bool) -> MinecraftAp
     } else {
         preview.text("collapse_navigation")
     };
-    MinecraftAppbar::new()
-        .title("MinecraftUI")
-        .height(TOP_HEIGHT)
-        .leading_width(TOP_ICON_WIDTH)
-        .leading(move || {
-            let state = navigation.clone();
-            vec![
-                MinecraftAppbarIcon::new()
-                    .icon("menu")
-                    .tip(menu_label.clone())
-                    .on_click(move || {
-                        state.toggle_sidebar(viewport_width);
-                    })
-                    .into_node("navigation", Layout::default()),
-            ]
-        })
-        .right_width(language_width + if can_disable { lock_width } else { 0.0 })
-        .right(move || {
-            let selected = locale.clone();
-            let mut actions = Vec::with_capacity(2);
-            if can_disable {
-                let toggle_lock = lock.clone();
-                let toggle = move || {
-                    toggle_lock.set(!toggle_lock.peek());
-                };
-                let layout = Layout {
-                    width: Some(lock_width),
-                    ..Layout::default()
-                };
-                actions.push(if show_lock_text {
-                    MinecraftAppbarButton::new()
-                        .text(lock_label.clone())
-                        .on_click(toggle)
-                        .into_node("disable_examples", layout)
-                } else {
-                    // 两个素材的锁身均宽 16，按各自原始画布绘制以保持锁身和锁孔对齐。
-                    let (icon, size) = if lock.get() {
-                        ("locked", 16.0)
-                    } else {
-                        ("lock-unlocked", 24.0)
-                    };
-                    MinecraftAppbarIcon::new()
-                        .icon(icon)
-                        .icon_size(size)
-                        .tip(lock_label.clone())
-                        .on_click(toggle)
-                        .into_node("disable_examples", layout)
-                });
-            }
-            actions.push(
+    bar.leading(move || {
+        let state = navigation.clone();
+        vec![
+            MinecraftAppbarIcon::new()
+                .icon("menu")
+                .tip(menu_label.clone())
+                .on_click(move || {
+                    state.toggle_sidebar(viewport_width);
+                })
+                .into_node("navigation", Layout::default()),
+        ]
+    })
+    .right_width(language_width + if can_disable { lock_width } else { 0.0 })
+    .right(move || {
+        let selected = locale.clone();
+        let mut actions = Vec::with_capacity(2);
+        if can_disable {
+            let toggle_lock = lock.clone();
+            let toggle = move || {
+                toggle_lock.set(!toggle_lock.peek());
+            };
+            let layout = Layout {
+                width: Some(lock_width),
+                ..Layout::default()
+            };
+            actions.push(if show_lock_text {
                 MinecraftAppbarButton::new()
-                    .text(language.clone())
-                    .on_click(move || {
-                        let next = match selected.locale.peek() {
-                            Locale::En => Locale::ZhHans,
-                            Locale::ZhHans => Locale::En,
-                        };
-                        let system = selected.language_preference.get().system;
-                        // 切换回宿主语言时恢复跟随，后续系统语言变化可继续同步。
-                        selected.select_language((next != system).then_some(next));
-                    })
-                    .into_node(
-                        "language",
-                        Layout {
-                            width: Some(language_width),
-                            ..Layout::default()
-                        },
-                    ),
-            );
-            actions
-        })
+                    .text(lock_label.clone())
+                    .on_click(toggle)
+                    .into_node("disable_examples", layout)
+            } else {
+                // 两个素材的锁身均宽 16，按各自原始画布绘制以保持锁身和锁孔对齐。
+                let (icon, size) = if lock.get() {
+                    ("locked", 16.0)
+                } else {
+                    ("lock-unlocked", 24.0)
+                };
+                MinecraftAppbarIcon::new()
+                    .icon(icon)
+                    .icon_size(size)
+                    .tip(lock_label.clone())
+                    .on_click(toggle)
+                    .into_node("disable_examples", layout)
+            });
+        }
+        actions.push(
+            MinecraftAppbarButton::new()
+                .text(language.clone())
+                .on_click(move || {
+                    let next = match selected.locale.peek() {
+                        Locale::En => Locale::ZhHans,
+                        Locale::ZhHans => Locale::En,
+                    };
+                    let system = selected.language_preference.get().system;
+                    // 切换回宿主语言时恢复跟随，后续系统语言变化可继续同步。
+                    selected.select_language((next != system).then_some(next));
+                })
+                .into_node(
+                    "language",
+                    Layout {
+                        width: Some(language_width),
+                        ..Layout::default()
+                    },
+                ),
+        );
+        actions
+    })
 }
 
 fn disable_text(preview: &Preview) -> Binding<String> {

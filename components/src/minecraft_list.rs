@@ -3,7 +3,7 @@
 use std::{cell::RefCell, rc::Rc};
 
 use minecraftui_core::{
-    Binding, Component, ComponentContext, Element, InputSource, Insets, Layout, Node, Rect, Signal,
+    Binding, Component, ComponentContext, Element, InputSource, Layout, Node, Rect, Signal,
 };
 
 use crate::oreui_size::{DEFAULT_ICON_SIZE, valid_icon_size};
@@ -15,6 +15,16 @@ pub enum MinecraftListStyle {
     #[default]
     Flat,
     Raised,
+}
+
+impl MinecraftListStyle {
+    /// 立体行之间的间距也用于侧栏边缘，让外框四周的留白一致。
+    pub(crate) fn row_gap(self) -> f32 {
+        match self {
+            Self::Flat => 0.0,
+            Self::Raised => 4.0,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -61,7 +71,6 @@ pub struct MinecraftList {
     icon_size: f32,
     style: MinecraftListStyle,
     divider: MinecraftListDivider,
-    gutter: f32,
     after_heading: bool,
     selection_style: MinecraftListSelectionStyle,
     disabled: Binding<bool>,
@@ -83,7 +92,6 @@ impl MinecraftList {
             icon_size: DEFAULT_ICON_SIZE,
             style: MinecraftListStyle::Flat,
             divider: MinecraftListDivider::None,
-            gutter: 0.0,
             after_heading: false,
             selection_style: MinecraftListSelectionStyle::Outline,
             disabled: false.into(),
@@ -108,9 +116,8 @@ impl MinecraftList {
         self
     }
 
-    /// 侧栏背景铺满整行，只有图文内容需要给滚动槽留出位置。
-    pub(crate) fn navigation(mut self, gutter: f32, after_heading: bool) -> Self {
-        self.gutter = gutter;
+    /// 首行紧邻侧栏标题时，复用标题下方的分隔线。
+    pub(crate) fn navigation(mut self, after_heading: bool) -> Self {
         self.after_heading = after_heading;
         self
     }
@@ -210,40 +217,21 @@ impl Component for MinecraftList {
                     && let Some(next) = self.items.get(index + 1)
                     && next.surface_style(self.style) == MinecraftListStyle::Flat
                 {
-                    item.set_divider(self.divider, next, &group);
+                    item.divider = self.divider;
                 }
                 after_divider = item.divider != MinecraftListDivider::None;
-                list_row(item, self.compact, self.gutter, &group)
+                list_row(item, self.compact, &group)
             })
             .collect();
-        let gap = if self.style == MinecraftListStyle::Raised {
-            4.0
-        } else {
-            0.0
-        };
-        let items = Node::column("items", Layout::default(), gap, items);
+        let items = Node::column("items", Layout::default(), self.style.row_gap(), items);
         let theme = cx.inherited::<MinecraftTheme>();
         let surface = theme.as_deref().unwrap_or(&ORE_COLORS).surface;
         Element::new(Rect::new(0.0).with_fill(surface)).with_children(0.0, vec![items])
     }
 }
 
-fn list_row(
-    mut item: MinecraftListItem,
-    compact: bool,
-    gutter: f32,
-    group: &Rc<ListGroup>,
-) -> Node {
+fn list_row(mut item: MinecraftListItem, compact: bool, group: &Rc<ListGroup>) -> Node {
     let id = item.value().to_owned();
-    let mut layout = Layout::default();
-    if gutter > 0.0 {
-        let inset = Insets::new(0.0, 0.0, gutter, 0.0);
-        if item.surface_style(group.style) == MinecraftListStyle::Raised {
-            layout.margin = inset;
-        } else {
-            layout.padding = Some(inset);
-        }
-    }
     item = item.with_group(group.clone());
     if compact {
         item = item.compact(true);
@@ -253,10 +241,10 @@ fn list_row(
         let tooltip = MinecraftTooltip::new(label)
             .placement(MinecraftTooltipPlacement::End)
             .delay(180)
-            .trigger(move || Node::component("item", layout, item.clone()));
+            .trigger(move || Node::component("item", Layout::default(), item.clone()));
         return Node::component(id, Layout::default(), tooltip);
     }
-    Node::component(id, layout, item)
+    Node::component(id, Layout::default(), item)
 }
 
 struct LocalSelection {

@@ -103,7 +103,7 @@ pub use minecraft_data_table::{
     MinecraftDataValue,
 };
 pub use minecraft_defaults_provider::{MinecraftDefaults, MinecraftDefaultsProvider};
-pub use minecraft_dialog::{MinecraftDialog, MinecraftDialogActions};
+pub use minecraft_dialog::{MinecraftDialog, MinecraftDialogActions, MinecraftDialogScrollMode};
 pub use minecraft_divider::MinecraftDivider;
 pub use minecraft_drawer::{MinecraftDrawer, MinecraftDrawerMode};
 pub use minecraft_expansion_panel::{MinecraftExpansionPanel, MinecraftExpansionValue};
@@ -143,7 +143,9 @@ pub use minecraft_radio_group::{
     MinecraftRadioGroup, MinecraftRadioGroupDirection, MinecraftRadioOption,
 };
 pub use minecraft_row::{MinecraftGridJustify, MinecraftRow};
-pub use minecraft_scroll_view::{MinecraftScrollView, MinecraftScrollbarMode};
+pub use minecraft_scroll_view::{
+    MinecraftScrollView, MinecraftScrollbarMode, MinecraftScrollbarPlacement,
+};
 pub use minecraft_section::MinecraftSection;
 pub use minecraft_select::{MinecraftSelect, MinecraftSelectOption, MinecraftSelectPresentation};
 pub use minecraft_setting_item::MinecraftSettingItem;

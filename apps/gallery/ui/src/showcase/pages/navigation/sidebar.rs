@@ -1,8 +1,8 @@
 //! 三种侧边栏选中样式及其图标动画。
 
 use minecraftui::{
-    Binding, MinecraftIconSet, MinecraftListItem, MinecraftListSelectionStyle, MinecraftListStyle,
-    MinecraftSidebar, MinecraftSidebarGroup, Signal, Ui,
+    Binding, Length, MinecraftIconSet, MinecraftListItem, MinecraftListSelectionStyle,
+    MinecraftListStyle, MinecraftSidebarGroup, Signal, Ui,
 };
 
 use crate::showcase::Preview;
@@ -32,7 +32,8 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     dsl: r#"
 let selected = Signal::new("home".to_owned());
 ui.minecraft_sidebar("navigation")
-    .width(MinecraftSidebar::COMPACT_WIDTH)
+    .width(Length::Auto)
+    .max_width(230.0)
     .compact(true)
     .compact_labels(true)
     .icon_size(28.0)
@@ -48,7 +49,8 @@ ui.minecraft_sidebar("navigation")
     )])
     .style(MinecraftListStyle::Flat)
     .selection_style(MinecraftListSelectionStyle::Fill)
-    .height(360.0)
+    .height(Length::Auto)
+    .max_height(360.0)
     .bind_selection(selected)
     .on_change(|event| { /* Navigate to event.value */ });
 "#,
@@ -91,11 +93,6 @@ fn render(ui: &mut Ui, preview: &Preview) {
         } else {
             MinecraftListStyle::Flat
         };
-        let width = if compact {
-            MinecraftSidebar::COMPACT_WIDTH
-        } else {
-            228.0
-        };
         ui.column("examples").gap(10.0).content(|ui| {
             let group = |id: &'static str, entries: &[(&'static str, &str)]| {
                 MinecraftSidebarGroup::new(
@@ -111,11 +108,11 @@ fn render(ui: &mut Ui, preview: &Preview) {
                 )
             };
             ui.minecraft_sidebar("settings")
-                .width(width)
+                .width(Length::Auto)
+                .max_width(230.0)
                 .icon_size(28.0)
-                .height(
-                    crate::showcase::pages::layout::example_support::demo_height(&content) + 80.0,
-                )
+                .height(Length::Auto)
+                .max_height(460.0)
                 .style(surface)
                 .compact(compact)
                 .compact_labels(labels.clone())
@@ -160,7 +157,8 @@ fn render(ui: &mut Ui, preview: &Preview) {
                 ui.minecraft_text(format!("label_{key}"))
                     .text(content.text(key));
                 ui.minecraft_sidebar(key)
-                    .width(width)
+                    .width(Length::Auto)
+                    .max_width(230.0)
                     .style(surface)
                     .groups(vec![MinecraftSidebarGroup::new(
                         "navigation",
@@ -186,7 +184,8 @@ fn render(ui: &mut Ui, preview: &Preview) {
                 ui.minecraft_text(format!("label_{key}_trail"))
                     .text(content.text(key));
                 ui.minecraft_sidebar(format!("{key}_trail"))
-                    .width(width)
+                    .width(Length::Auto)
+                    .max_width(230.0)
                     .style(surface)
                     .items(animated_items.clone().into())
                     .compact(compact)

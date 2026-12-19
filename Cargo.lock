@@ -754,7 +754,7 @@ dependencies = [
 
 [[package]]
 name = "minecraftui"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "minecraftui-controls",
  "minecraftui-core",
@@ -764,7 +764,7 @@ dependencies = [
 
 [[package]]
 name = "minecraftui-audio"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "lewton",
  "libloading",
@@ -772,7 +772,7 @@ dependencies = [
 
 [[package]]
 name = "minecraftui-backend-android"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "minecraftui-core",
  "minecraftui-skia",
@@ -780,7 +780,7 @@ dependencies = [
 
 [[package]]
 name = "minecraftui-controls"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "minecraftui-core",
  "minecraftui-i18n",
@@ -788,11 +788,11 @@ dependencies = [
 
 [[package]]
 name = "minecraftui-core"
-version = "0.2.0"
+version = "0.3.0"
 
 [[package]]
 name = "minecraftui-gallery"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "minecraftui",
  "minecraftui-skia",
@@ -800,7 +800,7 @@ dependencies = [
 
 [[package]]
 name = "minecraftui-gallery-android"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "jni",
  "minecraftui-backend-android",
@@ -810,7 +810,7 @@ dependencies = [
 
 [[package]]
 name = "minecraftui-gallery-desktop"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "minecraftui-core",
  "minecraftui-gallery",
@@ -820,14 +820,14 @@ dependencies = [
 
 [[package]]
 name = "minecraftui-i18n"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "minecraftui-ios"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "lewton",
  "minecraftui-core",
@@ -837,7 +837,7 @@ dependencies = [
 
 [[package]]
 name = "minecraftui-skia"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "minecraftui-core",
  "skia-safe",
@@ -845,7 +845,7 @@ dependencies = [
 
 [[package]]
 name = "minecraftui-winit"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "minecraftui-audio",
  "minecraftui-core",

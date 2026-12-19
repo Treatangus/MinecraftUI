@@ -6,6 +6,11 @@ use crate::{
 
 /// 基础图元向布局提供固有尺寸，并生成与平台无关的绘制命令。
 pub trait ElementExt: 'static {
+    /// 声明与元素边界重合的标准外框，由布局器决定保留哪些边。
+    fn border_frame(&self) -> Option<crate::BorderFrame> {
+        None
+    }
+
     fn height(&self) -> f32;
 
     /// 允许文字等图元在知道可用宽度后计算换行高度。
@@ -224,6 +229,12 @@ pub trait ScrollInput: 'static {
     fn disabled(&self) -> bool;
     fn focusable(&self) -> bool;
     fn hit(&self, bounds: Bounds, x: f32, y: f32) -> bool;
+    /// 覆盖式滑块在子控件上方接收指针，隐藏后将命中交还内容。
+    fn hit_overlay(&self, _x: f32, _y: f32) -> bool {
+        false
+    }
+    /// 在内容的裁剪和滚动变换恢复后绘制前景。
+    fn paint_overlay(&self, _out: &mut Vec<Command>) {}
     fn hover(&mut self, _x: f32, _y: f32) {}
     fn child_viewport(
         &self,
@@ -281,6 +292,10 @@ pub(crate) struct MountedElement {
 }
 
 impl Control for MountedElement {
+    fn border_frame(&self) -> Option<crate::BorderFrame> {
+        self.primitive.border_frame()
+    }
+
     fn semantic_role(&self) -> Option<SemanticRole> {
         if self.text_input.is_some() {
             Some(SemanticRole::TextField)
@@ -446,6 +461,10 @@ impl Control for MountedElement {
         self.scroll_input
             .as_ref()
             .map_or_else(|| bounds.contains(x, y), |input| input.hit(bounds, x, y))
+    }
+
+    fn scroll_input(&self) -> Option<&dyn ScrollInput> {
+        self.scroll_input.as_deref()
     }
 
     fn scrolls_children(&self) -> bool {

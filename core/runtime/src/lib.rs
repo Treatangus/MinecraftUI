@@ -2,6 +2,7 @@
 
 mod alignment;
 mod animation;
+mod border;
 mod component;
 mod element;
 mod elements;
@@ -15,6 +16,7 @@ mod text;
 mod widget;
 
 pub use alignment::{CrossAxisAlignment, MainAxisAlignment};
+pub use border::{BorderCollapse, BorderEdges, BorderFrame};
 pub use component::{Component, ComponentContext};
 pub use element::{
     Activation, Element, ElementExt, RangeInput, ScrollInput, SemanticRole, TextInput,

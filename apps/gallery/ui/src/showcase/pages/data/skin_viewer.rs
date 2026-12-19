@@ -28,15 +28,23 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
         "pitch",
         "yaw",
         "background",
+        "transparent_background",
     ],
     events: &["on_view_change(FnMut((f32, f32)))"],
     dsl: r#"
 let skin = MinecraftSkinTexture::sample();
+let transparent = Signal::new(false);
+let checked = transparent.clone();
 ui.minecraft_skin_viewer("player", skin)
     .scale(6.0)
     .pose(MinecraftSkinPose::None)
     .auto_rotate(false)
+    .background(0xff252b37)
+    .transparent_background(Binding::from_reader(move || checked.get()))
     .interactive(true);
+ui.minecraft_checkbox("transparent_background")
+    .text("透明背景")
+    .bind_checked(transparent);
 "#,
 };
 
@@ -44,6 +52,9 @@ fn skin_viewer(ui: &mut Ui, preview: &Preview) {
     let slim = Signal::new(false);
     let second_layer = Signal::new(true);
     let rotating = Signal::new(false);
+    let transparent = Signal::new(false);
+    let checked = transparent.clone();
+    let preview_transparent = Binding::from_reader(move || checked.get());
     let scale = Signal::new(6_u8);
     let pose = Signal::new(Some("skin_pose_static".into()));
     let format = Signal::new(Some("skin_standard".into()));
@@ -77,6 +88,7 @@ fn skin_viewer(ui: &mut Ui, preview: &Preview) {
         ui.minecraft_skin_viewer("player", skin)
             .height(264.0)
             .background(0xff252b37)
+            .transparent_background(preview_transparent.clone())
             .pose(pose)
             .slim(slim)
             .show_second_layer(second_layer.get())
@@ -86,6 +98,9 @@ fn skin_viewer(ui: &mut Ui, preview: &Preview) {
     ui.minecraft_text("hint")
         .text(preview.text("skin_drag_hint"))
         .font_size(15.0);
+    ui.minecraft_checkbox("transparent_background")
+        .text(preview.text("skin_transparent_background"))
+        .bind_checked(transparent);
     skin_file_controls(ui, preview, &custom, &failed, &slim);
     ui.minecraft_select("format", format)
         .label(preview.text("skin_format"))

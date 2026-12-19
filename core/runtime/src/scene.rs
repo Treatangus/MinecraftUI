@@ -330,8 +330,12 @@ impl Scene {
             }
             return;
         }
-        // 容器查询仅对订阅了宽度的组件生效。限制反馈轮数，防止自定义循环约束卡住事件线程。
-        for pass in 0..4 {
+        // 容器查询与共享边框都可能改变内容宽度，先稳定几何，再通知控件。
+        const MAX_WIDTH_UPDATES: usize = 3;
+        const MAX_BORDER_UPDATES: usize = 3;
+        let mut width_updates = 0;
+        let mut border_updates = 0;
+        loop {
             self.layout_invalid = false;
             self.resources.width_changed.set(false);
             let remeasure_all = std::mem::take(&mut self.remeasure_all);
@@ -339,18 +343,32 @@ impl Scene {
                 self.root
                     .measure_frame(self.viewport, &self.controls, remeasure_all);
             });
-            if !self.resources.width_changed.get() || pass == 3 {
+            if self.resources.width_changed.get() && width_updates < MAX_WIDTH_UPDATES {
+                width_updates += 1;
+                self.sync_nodes();
+                continue;
+            }
+            self.max_scroll = self.root.max_scroll();
+            self.scroll = self.scroll.clamp(0.0, self.max_scroll);
+            self.arrange_geometry();
+            // 收回重复边线后复核贴合关系。若自适应尺寸使两边分开，优先恢复边线。
+            let allow_merge = border_updates + 1 < MAX_BORDER_UPDATES;
+            if border_updates == MAX_BORDER_UPDATES
+                || !self.root.resolve_borders(&self.placements, allow_merge)
+            {
                 break;
             }
-            self.sync_nodes();
+            border_updates += 1;
         }
-        self.max_scroll = self.root.max_scroll();
-        // 尺寸变化后先把滚动量限制在可滚动范围内，再更新控件位置。
-        self.scroll = self.scroll.clamp(0.0, self.max_scroll);
-        self.arrange();
+        self.finish_arrangement();
     }
 
     fn arrange(&mut self) {
+        self.arrange_geometry();
+        self.finish_arrangement();
+    }
+
+    fn arrange_geometry(&mut self) {
         self.placement_observer.track_isolated(|| {
             self.root.arrange_frame(
                 self.viewport,
@@ -360,6 +378,9 @@ impl Scene {
                 &mut self.floating,
             );
         });
+    }
+
+    fn finish_arrangement(&mut self) {
         self.active_modal = self.floating.iter().rposition(|event| event.is_modal);
         for &index in &self.control_order {
             let bounds = self.placements[index].bounds;
@@ -511,10 +532,18 @@ impl Scene {
         }
         let paint_control = |index: usize, bounds, padding, out: &mut Vec<Command>| {
             let control = self.controls.get(index);
+            let border_edges = self.placements[index].border_edges;
+            let border_mask = self.placements[index].border_mask;
             let state = if control.disabled() {
-                VisualState::default()
+                VisualState {
+                    border_edges,
+                    border_mask,
+                    ..VisualState::default()
+                }
             } else {
                 VisualState {
+                    border_edges,
+                    border_mask,
                     hovered: self.hover == Some(index),
                     focused: self.focus_visible && self.focus == Some(index),
                     press: self.transitions[index].value(self.now),
@@ -530,7 +559,10 @@ impl Scene {
             } else {
                 control.paint(bounds, state, out);
             }
-            control.painted_child_offset(bounds, state)
+            (
+                control.painted_child_offset(bounds, state),
+                control.scroll_input(),
+            )
         };
         if self.ui_scale != 1.0 {
             out.push(Command::PushScale {
@@ -596,6 +628,9 @@ impl Scene {
                 && !self.input_blocked(index)
                 && control.hit_test(placement.bounds, x, y)
             {
+                if let Some(scroller) = self.hit_scroll_overlay(placement.scroll_ancestor, x, y) {
+                    return Some(scroller);
+                }
                 if self.input_enabled(index) {
                     return Some(index);
                 }
@@ -608,6 +643,26 @@ impl Scene {
             return self.nearest_touch_target(x, y, layer);
         }
         None
+    }
+
+    fn hit_scroll_overlay(&self, mut ancestor: Option<usize>, x: f32, y: f32) -> Option<usize> {
+        let mut target = None;
+        while let Some(index) = ancestor {
+            let placement = self.placements[index];
+            // 外层视口的前景最后绘制，重叠时优先捕获滑块。
+            if placement.visible.contains(x, y)
+                && self
+                    .controls
+                    .get(index)
+                    .scroll_input()
+                    .is_some_and(|scroll| scroll.hit_overlay(x, y))
+                && self.input_enabled(index)
+            {
+                target = Some(index);
+            }
+            ancestor = placement.scroll_ancestor;
+        }
+        target
     }
 
     fn touch_layer(&self, x: f32, y: f32) -> Option<usize> {
@@ -734,12 +789,11 @@ impl Scene {
                 return true;
             }
         }
-        let mut parent = hit
-            .and_then(|index| self.placements[index].scroll_ancestor)
-            .or_else(|| {
-                self.child_scroll_at(x, y)
-                    .filter(|index| Some(*index) != hit)
-            });
+        // 已命中的滑块只向上交接滚轮，避免外层到达边界后滚动被它覆盖的列表。
+        let mut parent = match hit {
+            Some(index) => self.placements[index].scroll_ancestor,
+            None => self.child_scroll_at(x, y),
+        };
         while let Some(index) = parent {
             if self.input_enabled(index) && self.controls.get_mut(index).scroll(delta_y) {
                 return true;

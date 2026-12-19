@@ -134,6 +134,7 @@ pub struct MinecraftSkinViewer {
     yaw: f32,
     interactive: Binding<bool>,
     background: Binding<u32>,
+    transparent_background: Binding<bool>,
     on_view_change: Option<ViewChange>,
 }
 
@@ -151,6 +152,7 @@ impl MinecraftSkinViewer {
             yaw: -20.0,
             interactive: true.into(),
             background: 0.into(),
+            transparent_background: false.into(),
             on_view_change: None,
         }
     }
@@ -212,6 +214,12 @@ impl MinecraftSkinViewer {
 
     pub fn background(mut self, color: impl Into<Binding<u32>>) -> Self {
         self.background = color.into();
+        self
+    }
+
+    /// 开启时透出父布局，关闭后恢复当前背景色。皮肤纹理的透明度独立处理。
+    pub fn transparent_background(mut self, transparent: impl Into<Binding<bool>>) -> Self {
+        self.transparent_background = transparent.into();
         self
     }
 
@@ -299,7 +307,11 @@ impl Component for MinecraftSkinViewer {
             pose: self.pose,
             pitch: self.pitch,
             yaw: self.yaw,
-            background: self.background.clone(),
+            background: if self.transparent_background.get() {
+                0.into()
+            } else {
+                self.background.clone()
+            },
             view: view.clone(),
         });
         if interactive {

@@ -85,6 +85,11 @@ impl MinecraftAppbar {
         self
     }
 
+    /// 操作区扣除底边后的净高度，也用于计算方形图标按钮的宽度。
+    pub fn action_height(&self) -> f32 {
+        (self.height - BOTTOM_EDGE - SEPARATOR).max(0.0)
+    }
+
     /// 设置由 `MinecraftLayout` 处理的停靠边。
     pub fn position(mut self, position: MinecraftAppbarPosition) -> Self {
         self.position = position;
@@ -188,7 +193,7 @@ impl MinecraftAppbar {
 
 impl Component for MinecraftAppbar {
     fn render(&self, cx: &mut ComponentContext<'_>) -> Element {
-        let height = (self.height - BOTTOM_EDGE - SEPARATOR).max(0.0);
+        let height = self.action_height();
         let mut children = Vec::with_capacity(5);
         if let Some(leading) = &self.leading {
             children.push(bar_slot(

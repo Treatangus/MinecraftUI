@@ -6,7 +6,7 @@ use minecraftui_core::{
     Component, ComponentContext, Element, Insets, Layout, Length, Node, Rect, Signal,
 };
 
-use crate::{minecraft_app::ShellSlot, minecraft_scroll_view::MinecraftScrollView};
+use crate::{MinecraftScrollView, MinecraftScrollbarPlacement, minecraft_app::ShellSlot};
 
 /// 页面内容四周预留的逻辑像素。
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -24,6 +24,7 @@ pub struct MinecraftMain {
     content: Option<ShellSlot>,
     scroll_height: Option<f32>,
     scroll_offset: Option<Signal<f32>>,
+    scrollbar_placement: MinecraftScrollbarPlacement,
     gap: f32,
 }
 
@@ -64,6 +65,12 @@ impl MinecraftMain {
         self.scroll_offset = Some(offset);
         self
     }
+
+    /// 选择为滚动条保留位置，或让它覆盖在正文边缘。
+    pub fn scrollbar_placement(mut self, placement: MinecraftScrollbarPlacement) -> Self {
+        self.scrollbar_placement = placement;
+        self
+    }
 }
 
 impl Component for MinecraftMain {
@@ -77,7 +84,9 @@ impl Component for MinecraftMain {
         );
         let bounded = cx.layout().has_bounded_height();
         let content = if self.scroll_height.is_some() || bounded {
-            let mut scroll = MinecraftScrollView::new(Vec::new()).with_children();
+            let mut scroll = MinecraftScrollView::new(Vec::new())
+                .with_children()
+                .scrollbar_placement(self.scrollbar_placement);
             if let Some(offset) = &self.scroll_offset {
                 scroll = scroll.bind_offset(offset.clone());
             }

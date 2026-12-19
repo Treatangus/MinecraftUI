@@ -3,21 +3,22 @@
 use std::{cell::RefCell, rc::Rc};
 
 use minecraftui_core::{
-    Activation, Binding, Bounds, Command, Component, ComponentContext, CrossAxisAlignment, Element,
-    ElementExt, Insets, Label, Layout, Node, Signal, TextMetrics, VisualState,
+    Activation, Binding, BorderEdges, BorderFrame, Bounds, Command, Component, ComponentContext,
+    CrossAxisAlignment, Element, ElementExt, Insets, Label, Layout, Node, RectFrame, Signal,
+    TextMetrics, VisualState,
 };
 
 use crate::{
     MinecraftText,
     minecraft_overlay::MinecraftOverlay,
     minecraft_scroll_view::MinecraftScrollView,
-    ore_ui::{Bevel, Elevation, paint_framed, paint_matrix, rect},
+    ore_ui::{Bevel, Elevation, paint_matrix, rect},
     oreui_theme::{MinecraftTheme, ORE_COLORS},
 };
 
 const CLOSE_SIZE: f32 = 28.0;
 const HEADER_HEIGHT: f32 = 54.0;
-const FRAME_WIDTH: f32 = 2.0;
+const FRAME_WIDTH: f32 = BorderFrame::WIDTH;
 const WHITE: u32 = 0xffffffff;
 const ACTION_GAP: f32 = 8.0;
 pub(crate) const DEFAULT_WIDTH: f32 = 520.0;
@@ -31,6 +32,16 @@ pub(crate) fn dialog_extent(preferred: f32, viewport: f32) -> f32 {
 type Slot = Rc<dyn Fn() -> Vec<Node>>;
 type ActionSlot = Rc<dyn Fn(MinecraftDialogActions) -> Vec<Node>>;
 type Callback = Rc<RefCell<dyn FnMut()>>;
+
+/// 对话框正文的滚动方式，标题和底部操作区始终独立布局。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum MinecraftDialogScrollMode {
+    /// 正文超过可用高度时，由对话框提供滚动视口。
+    #[default]
+    Auto,
+    /// 正文获得有界高度，内部布局可用 `Length::Fill` 填满并自行处理滚动。
+    Disabled,
+}
 
 /// 提供给对话框操作区的关闭句柄。
 #[derive(Clone)]
@@ -67,6 +78,7 @@ pub struct MinecraftDialog {
     height: f32,
     body_padding: Insets,
     body_gap: f32,
+    scroll_mode: MinecraftDialogScrollMode,
     body_offset: Option<Signal<f32>>,
     action_height: f32,
     action_padding: Insets,
@@ -98,6 +110,7 @@ impl MinecraftDialog {
             height: 320.0,
             body_padding: 16.0.into(),
             body_gap: 6.0,
+            scroll_mode: MinecraftDialogScrollMode::Auto,
             body_offset: None,
             action_height: 72.0,
             action_padding: 16.0.into(),
@@ -133,7 +146,7 @@ impl MinecraftDialog {
         self
     }
 
-    /// 声明可滚动的正文。
+    /// 声明自定义正文。
     pub fn content(mut self, compose: impl Fn() -> Vec<Node> + 'static) -> Self {
         self.content = Some(Rc::new(compose));
         self
@@ -203,7 +216,13 @@ impl MinecraftDialog {
         self
     }
 
-    /// 共享正文滚动位置，例如在再次打开前将其重置。
+    /// 正文默认自动滚动。嵌入自带滚动的布局时可改用 `Disabled`。
+    pub fn scroll_mode(mut self, mode: MinecraftDialogScrollMode) -> Self {
+        self.scroll_mode = mode;
+        self
+    }
+
+    /// 在 `Auto` 模式下共享正文滚动位置，例如在再次打开前将其重置。
     pub fn bind_body_offset(mut self, offset: Signal<f32>) -> Self {
         self.body_offset = Some(offset);
         self
@@ -281,6 +300,7 @@ impl MinecraftDialog {
             on_dismiss: self.on_dismiss.clone(),
             body_padding: self.body_padding,
             body_gap: self.body_gap,
+            scroll_mode: self.scroll_mode,
             body_offset: self.body_offset.clone(),
             action_height: self.action_height,
             action_padding: self.action_padding,
@@ -300,6 +320,7 @@ impl Component for MinecraftDialog {
         let close = self.on_close.clone();
         let base = self.base.clone();
         let contents = self.contents(height);
+        let frame_layout = cx.layout();
         let scrim = cx
             .inherited::<MinecraftTheme>()
             .map_or(ORE_COLORS.scrim, |theme| theme.scrim);
@@ -313,7 +334,7 @@ impl Component for MinecraftDialog {
                 invoke(close.as_ref());
             })
             .base(move || base.as_ref().map_or_else(Vec::new, |compose| compose()))
-            .content(move || vec![contents.clone().into_node(Some(width))])
+            .content(move || vec![contents.clone().into_node(width, frame_layout)])
             .render(cx)
     }
 }
@@ -332,6 +353,7 @@ struct DialogContents {
     on_dismiss: Option<Callback>,
     body_padding: Insets,
     body_gap: f32,
+    scroll_mode: MinecraftDialogScrollMode,
     body_offset: Option<Signal<f32>>,
     action_height: f32,
     action_padding: Insets,
@@ -345,7 +367,8 @@ impl Component for DialogContents {
         let theme = cx.inherited::<MinecraftTheme>();
         let theme = theme.as_deref().unwrap_or(&ORE_COLORS);
         let title = self.title.get();
-        let available = (self.height - 2.0 * FRAME_WIDTH).max(0.0);
+        let frame = cx.layout().border_edges.insets(FRAME_WIDTH);
+        let available = (self.height - frame.top - frame.bottom).max(0.0);
         let width = cx.available_width();
         let mut children = Vec::with_capacity(3);
         let header_height = if !title.is_empty() || self.title_content.is_some() {
@@ -456,11 +479,12 @@ impl Component for DialogContents {
 }
 
 impl DialogContents {
-    fn into_node(self, width: Option<f32>) -> Node {
+    fn into_node(self, width: f32, frame_layout: Layout) -> Node {
         let layout = Layout {
-            width,
+            width: Some(width),
             height: Some(self.height),
-            padding: Some(FRAME_WIDTH.into()),
+            border_edges: frame_layout.border_edges,
+            border_collapse: frame_layout.border_collapse,
             ..Layout::default()
         };
         Node::component("dialog", layout, self)
@@ -535,7 +559,8 @@ impl DialogContents {
         } else {
             Vec::new()
         };
-        if content.is_empty() {
+        // 普通列将剩余高度传递给子布局，避免外层滚动视口按自然高度测量它。
+        if content.is_empty() || self.scroll_mode == MinecraftDialogScrollMode::Disabled {
             Node::column("body", layout, self.body_gap, content)
         } else {
             let mut scroll = MinecraftScrollView::new(Vec::new())
@@ -650,13 +675,24 @@ struct DialogFrame {
 }
 
 impl ElementExt for DialogFrame {
+    fn border_frame(&self) -> Option<BorderFrame> {
+        Some(BorderFrame::new(self.border, BorderEdges::ALL).with_insets())
+    }
+
     fn height(&self) -> f32 {
         0.0
     }
 
-    fn paint(&self, bounds: Bounds, _: Option<Insets>, _: VisualState, out: &mut Vec<Command>) {
+    fn paint(&self, bounds: Bounds, _: Option<Insets>, state: VisualState, out: &mut Vec<Command>) {
         self.elevation.paint(out, bounds);
-        paint_framed(out, bounds, Bevel::flat(self.color), self.border, (0.0, 0));
+        RectFrame::paint_framed_edges(
+            out,
+            bounds,
+            [self.color; 3],
+            self.border,
+            (0.0, 0),
+            state.border_edges,
+        );
     }
 }
 

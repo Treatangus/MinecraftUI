@@ -1,13 +1,21 @@
 //! 由 Gallery 根节点承载的演示覆盖层和共用状态。
 
 use minecraftui::{
-    Binding, MinecraftButtonStyle, MinecraftIconSet, MinecraftOverlayLocation, Signal, Ui,
+    Binding, BorderCollapse, MinecraftButtonStyle, MinecraftDialogScrollMode, MinecraftIconSet,
+    MinecraftOverlayLocation, Signal, Ui,
 };
 
 use super::pages::layout::settings::volume_row;
+use super::pages::overlays::dialog::{MultiPageSettings, multipage_body};
 use super::{Preview, shell::responsive};
 
 const AUDIO_DEFAULTS: [u8; 4] = [50, 30, 100, 100];
+const AUDIO_CHANNELS: [(&str, &str); 4] = [
+    ("settings_master", "settings_master_desc"),
+    ("settings_music", "settings_music_desc"),
+    ("settings_effects", "settings_effects_desc"),
+    ("settings_ambient", "settings_ambient_desc"),
+];
 
 #[derive(Clone)]
 pub(super) struct Feedback {
@@ -16,6 +24,7 @@ pub(super) struct Feedback {
     pub dialog: Signal<bool>,
     pub audio_dialog: Signal<bool>,
     audio_levels: [Signal<u8>; 4],
+    pub multipage: MultiPageSettings,
     pub persistent_dialog: Signal<bool>,
     pub(super) dialog_settings: DialogSettings,
     pub(super) dialog_confirmation: Signal<bool>,
@@ -35,6 +44,7 @@ impl Feedback {
             dialog: Signal::new(false),
             audio_dialog: Signal::new(false),
             audio_levels: AUDIO_DEFAULTS.map(Signal::new),
+            multipage: MultiPageSettings::new(AUDIO_DEFAULTS),
             persistent_dialog: Signal::new(false),
             dialog_settings: DialogSettings::new(),
             dialog_confirmation: Signal::new(false),
@@ -277,17 +287,9 @@ fn audio_dialog(ui: &mut Ui, preview: &Preview) {
     .body_gap(0.0)
     .action_padding(12.0.into())
     .footer_bevel(true)
-    .base(move |ui| dialog(ui, &base))
+    .base(move |ui| multipage_dialog(ui, &base))
     .content(move |ui| {
-        let channels = [
-            ("settings_master", "settings_master_desc"),
-            ("settings_music", "settings_music_desc"),
-            ("settings_effects", "settings_effects_desc"),
-            ("settings_ambient", "settings_ambient_desc"),
-        ];
-        for ((title, description), level) in channels.into_iter().zip(&body.feedback.audio_levels) {
-            volume_row(ui, &body, title, description, level.clone());
-        }
+        audio_rows(ui, &body, &body.feedback.audio_levels);
     })
     .actions(move |dialog, ui| {
         let levels = levels.clone();
@@ -298,6 +300,43 @@ fn audio_dialog(ui: &mut Ui, preview: &Preview) {
                     level.set(initial);
                 }
             });
+        ui.minecraft_button("done")
+            .text(done.clone())
+            .style(MinecraftButtonStyle::Green)
+            .on_activate(move |_| dialog.close());
+    });
+}
+
+pub(super) fn audio_rows(ui: &mut Ui, preview: &Preview, levels: &[Signal<u8>; 4]) {
+    for ((title, description), level) in AUDIO_CHANNELS.into_iter().zip(levels) {
+        volume_row(ui, preview, title, description, level.clone());
+    }
+}
+
+fn multipage_dialog(ui: &mut Ui, preview: &Preview) {
+    let base = preview.clone();
+    let body = Preview {
+        // 对话框页独立于其他示例的禁用开关。
+        locked: Signal::new(false),
+        ..preview.clone()
+    };
+    let done = preview.text("appbar_done");
+    ui.minecraft_dialog(
+        "multipage_dialog",
+        preview.feedback.multipage.open.clone(),
+        preview.viewport(),
+    )
+    .title(preview.text("settings_title"))
+    .surface_size(640.0, 460.0)
+    .border_collapse(BorderCollapse::Auto)
+    .scroll_mode(MinecraftDialogScrollMode::Disabled)
+    .body_padding(0.0.into())
+    .action_height(60.0)
+    .action_padding(8.0.into())
+    .footer_bevel(true)
+    .base(move |ui| dialog(ui, &base))
+    .content(move |ui| multipage_body(ui, &body))
+    .actions(move |dialog, ui| {
         ui.minecraft_button("done")
             .text(done.clone())
             .style(MinecraftButtonStyle::Green)

@@ -3,8 +3,8 @@
 use std::{cell::RefCell, rc::Rc};
 
 use minecraftui_core::{
-    Activation, Binding, Bounds, Command, Component, ComponentContext, Element, ElementExt, Insets,
-    Label, Layout, Node, Rect, RectFrame, Sound, VisualState,
+    Activation, Binding, BorderEdges, BorderFrame, Bounds, Command, Component, ComponentContext,
+    Element, ElementExt, Insets, Label, Layout, Node, Rect, RectFrame, Sound, VisualState,
 };
 
 use crate::{
@@ -13,8 +13,6 @@ use crate::{
     minecraft_card_text::MinecraftCardText,
     oreui_colors::{DISABLED_EDGE, INK, SURFACE, SURFACE_LIGHT},
 };
-
-const FRAME: f32 = 2.0;
 
 pub(crate) type Slot = Rc<dyn Fn() -> Vec<Node>>;
 type Click = Rc<RefCell<dyn FnMut()>>;
@@ -187,18 +185,18 @@ impl Component for MinecraftCard {
         let target = self.target();
         let interactive = self.clickable || target.is_some();
         let disabled = self.disabled.clone().unwrap_or_else(|| false.into());
-        let paint_disabled = disabled.clone();
+        // 交互卡片的焦点轮廓会变色，默认只让静态卡片自动共用外边框。
+        let muted = disabled.get();
+        let color = card_frame(interactive, muted, VisualState::default()).border;
+        let border = BorderFrame::new(color, BorderEdges::ALL).with_insets();
+        let border = if interactive {
+            border.explicit()
+        } else {
+            border
+        };
         let frame = Rect::new(0.0)
-            .with_frame(move |state| card_frame(interactive, paint_disabled.get(), state));
-        let content = Node::column(
-            "content",
-            Layout {
-                padding: Some(FRAME.into()),
-                ..Layout::default()
-            },
-            self.gap,
-            self.children(),
-        );
+            .with_bordered_frame(border, move |state| card_frame(interactive, muted, state));
+        let content = Node::column("content", Layout::default(), self.gap, self.children());
         let element = Element::new(frame).with_children(0.0, vec![content]);
         if !interactive {
             return element;

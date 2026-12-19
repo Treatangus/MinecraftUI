@@ -6,7 +6,7 @@ MinecraftUI 是一个用 Rust 声明界面、用 Skia 绘制的 Ore UI 风格控
 
 ## 快速接入
 
-本页对应 **v0.2.0**。可下载 [Windows 和 Android 展示应用](https://github.com/Treatangus/MinecraftUI/releases/tag/v0.2.0)，或查阅 [v0.1.0 版本说明](https://github.com/Treatangus/MinecraftUI/tree/v0.1.0)。普通滚动视图默认透明无框，需要面框时设置 `.frame(true)`。列表和侧边栏默认使用 `Flat`，立体行使用 `.style(MinecraftListStyle::Raised)`。
+本页对应 **MinecraftUI v0.3.0**。本版支持相邻控件共用边框、侧栏按内容调整宽度、滚动条覆盖显示、列表自定义正文和底部区域，以及对话框内的多级导航。皮肤查看器新增透明背景开关。[下载 Windows x64 和 Android ARM64 展示应用](https://github.com/Treatangus/MinecraftUI/releases/tag/v0.3.0)
 
 把 MinecraftUI 与应用放在同级目录，应用的 `Cargo.toml` 可以直接引用本地源码。`minecraftui` 提供控件和场景，`minecraftui-winit` 提供桌面窗口、事件循环、Skia 渲染与音效。
 
@@ -16,12 +16,12 @@ minecraftui = { path = "../MinecraftUI/include" }
 minecraftui-winit = { path = "../MinecraftUI/core/window/winit" }
 ```
 
-也可以直接引用 GitHub 的 `v0.2.0` 标签。两个依赖应使用同一版本，应用提交 `Cargo.lock` 后可固定构建版本。
+从 GitHub 引用源码时，让两个依赖使用同一版本标签，并提交应用的 `Cargo.lock` 固定修订版本。
 
 ```toml
 [dependencies]
-minecraftui = { git = "https://github.com/Treatangus/MinecraftUI.git", tag = "v0.2.0" }
-minecraftui-winit = { git = "https://github.com/Treatangus/MinecraftUI.git", tag = "v0.2.0" }
+minecraftui = { git = "https://github.com/Treatangus/MinecraftUI.git", tag = "v0.3.0" }
+minecraftui-winit = { git = "https://github.com/Treatangus/MinecraftUI.git", tag = "v0.3.0" }
 ```
 
 ## 声明一个响应式界面
@@ -122,11 +122,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 | `size` | `(宽, 高)`、`OreUiSize`、`MinecraftAvatarSize` | 同时声明两个轴，元组可混用像素和 `Length` |
 | `width`、`height` | `f32` 或 `Length` | 默认宽度跟随容器，高度由内容决定 |
 | `min_size`、`max_size` | 两个 `f32` | 约束两个轴的尺寸，实际空间受父级限制 |
+| `min_width`、`max_width` | `f32` | 单独限制宽度，可与 `width(Length::Auto)` 搭配 |
+| `min_height`、`max_height` | `f32` | 单独限制高度，短侧栏可按内容收缩，超过上限时滚动 |
 | `aspect_ratio` | 正数 `f32` | 按宽高比计算自然高度，显式高度优先 |
 | `flex_grow`、`flex_shrink` | 非负 `f32` | 横向分配额外宽度或缩减比例，0 表示优先保留原尺寸 |
 | `wrap` | `bool` | `ui.row` 中按首选宽度和最小宽度换行，默认关闭。`MinecraftText` 中控制文字折行 |
 | `accessibility_label` | `impl Into<Binding<String>>` | 提供当前节点的可访问名称，适合纯图标按钮 |
 | `margin`、`padding` | `f32` 或 `Insets::new(左, 上, 右, 下)` | 外边距在命中区域外，内边距为内容留白 |
+| `border_collapse` | `BorderCollapse::Auto`、`Separate`、`Collapse` | 设置标准外框的合并方式，默认 `Auto` |
+| `border_edges` | `BorderEdges` | 限定可以绘制的外框边，例如 `BorderEdges::LEFT \| BorderEdges::RIGHT` |
 | `gap` | `f32` | 行或列相邻子节点间的最小距离，默认 0 |
 | `justify` | `MainAxisAlignment` | `Start`、`Center`、`End`、`SpaceBetween`、`SpaceAround`、`SpaceEvenly` |
 | `align` | `CrossAxisAlignment` | `Start`、`Center`、`End`、`Stretch` |
@@ -134,6 +138,36 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 `Length::Px(48.0)` 等价于 `48.0`。`Auto` 使用固有尺寸，文字可以按字形宽度测量。`Fill` 在有限空间内分配剩余尺寸。`Percent(35.0)` 表示可用空间的 35%，数值限制在 0 至 100。滚动内容沿纵轴按自然高度布局，独立的滚动区需要有界高度。`OreUiSize` 的 `ExtraSmall`、`Small`、`Medium`、`Large` 分别对应 100 × 28、130 × 34、200 × 40、272 × 48。
 
 水平行先扣除间距和外边距，再分配百分比宽度。宽 300、间距 12 的两个 50% 子项各占 144。`minecraft_row` 默认基于实际容器宽度选取栅格断点，适用于嵌套面板和对话框。
+
+### 共用边框
+
+对话框、侧栏、布局停靠区、面板和静态卡片默认使用 `Auto`。同色不透明外框紧贴时，父容器保留外框，相邻区域共用一条宽 2 逻辑像素的分隔线。框线长度不同时，只有被完整覆盖的短边会合并。合并会释放重复框线的默认占位，显式设置的内容内边距仍然生效。
+
+```rust
+use minecraftui::{BorderCollapse, BorderEdges, Ui};
+
+fn settings(ui: &mut Ui) {
+    ui.column("sections").gap(0.0).content(|ui| {
+        ui.minecraft_panel("world").title("世界");
+        ui.minecraft_panel("display").title("显示");
+    });
+    ui.minecraft_sidebar("navigation")
+        .border_collapse(BorderCollapse::Separate)
+        .border_edges(BorderEdges::RIGHT);
+
+    // 只保留上、下、左三条边。
+    ui.minecraft_panel("details")
+        .border_collapse(BorderCollapse::Separate)
+        .border_edges(BorderEdges::ALL.without(BorderEdges::RIGHT))
+        .title("详情");
+}
+```
+
+`without()` 从当前组合中移除指定的边。例如 `BorderEdges::ALL.without(BorderEdges::TOP | BorderEdges::RIGHT)` 只保留左边和下边。
+
+`Separate` 保留独立轮廓。需要让可点击卡片、立体列表项或带框滚动视图参与时，在相应控件或包裹它们的行、列上设置 `Collapse`。实际存在间隙、颜色不同、跨浮层或跨滚动视口的边线各自绘制。`border_edges` 只筛选控件已有的外框，可用 `|` 组合方向。矩阵高光、阴影和按钮选中条由各控件绘制。
+
+### 自适应排列与图标
 
 ```rust
 ui.row("actions").wrap(true).gap(12.0).content(|ui| {
@@ -159,9 +193,13 @@ fn settings(ui: &mut Ui) {
     let volume = Signal::new(50_u8);
     ui.minecraft_layout("settings")
         .size((Length::Fill, Length::Fill))
+        .scrollbar_placement(MinecraftScrollbarPlacement::OverlayWithTrack)
         .appbar("title", MinecraftAppbar::new().title("设置"))
         .start(|ui| {
             ui.minecraft_sidebar("nav")
+                .width(Length::Auto)
+                .min_width(144.0)
+                .max_width(220.0)
                 .bind_selection(Signal::new("audio".to_owned()))
                 .items(vec![MinecraftListItem::new("audio", "音频")
                     .icon(MinecraftIconSet::Color, "sound-block")]);
@@ -180,9 +218,55 @@ fn settings(ui: &mut Ui) {
 }
 ```
 
-`MinecraftLayout` 先测量各个固定区域，再将余下高度分给侧栏和主区。侧栏和正文可以分别绑定 `Signal<f32>` 保存滚动位置。`MinecraftScrollView` 处理普通内容，固定行高的大数据集可用 `MinecraftVirtualScroll`。默认的 `Auto` 滚动条在滚动时显示，停止后稍作停留再淡出。普通视口为子控件预留稳定宽度，避免淡出时文字重新换行。`Always` 常驻，`Hidden` 释放槽位并保留滚动操作。
+### 侧栏、主区域和滚动条
 
-将单个 `MinecraftSidebar` 直接放入 `start` 或 `end` 插槽时，默认展开宽度为 220。正文剩余空间不足 260 时自动使用 `MinecraftSidebar::COMPACT_WIDTH`，总宽 56，包含默认 52 × 52 的图标行和两条宽 2 的边线。紧凑模式默认只显示图标。添加 `.compact_labels(true)` 可在图标下方居中显示单行名称，长名称自动省略，悬停和键盘聚焦时可查看全名。滚动指示条临时叠在图标行右侧。显式 `start_width`、`end_width` 优先。设置项通过 `trailing` 放置短操作，通过 `content` 放置通栏滑块等内容。
+`MinecraftLayout` 先测量顶栏和底栏，再将余下高度分给侧栏和主区。将单个 `MinecraftSidebar` 直接放入 `start` 或 `end` 时，默认展开宽度为 220。设置 `.width(Length::Auto)` 后，侧栏按当前语言的标题、图标、字号和间距测量宽度。显式 `start_width`、`end_width` 优先。正文空间不足 260 时，布局会依次尝试折叠右侧和左侧的自动停靠栏。
+
+紧凑侧栏默认显示图标。`MinecraftSidebar::COMPACT_WIDTH` 为 56，包含 52 × 52 的平面图标行和两条宽 2 的边线。设置 `.compact_labels(true)` 后，名称显示在图标下方，长名称自动省略。`Raised` 样式隐藏分组标题下的分隔线，在条目与侧栏边框之间留出间距。建议配合 `.width(Length::Auto)`，让宽度跟随图标、字号和边距。独立侧栏使用 `.height(Length::Auto).max_height(460.0)` 即可在短列表时收缩，内容超出上限后滚动。
+
+Gallery 用一列容纳导航和底部设置入口。外层列和上方导航使用 `.height(Length::Fill)`，下方设置入口按自身高度布局。只有上方导航绑定滚动位置，两段侧栏绑定同一个选中值。正文和侧栏使用 `OverlayWithTrack`。主页面的完整滑块绘制在已有的 12 逻辑像素右边距内，两侧页边距相等。[侧栏布局](apps/gallery/ui/src/showcase/sidebar.rs) · [页面布局](apps/gallery/ui/src/showcase/page.rs)
+
+`MinecraftScrollView` 适合普通内容，`MinecraftVirtualScroll` 适合固定行高的大数据集。两者都支持 `.scrollbar(...)` 和 `.scrollbar_placement(...)`。`MinecraftLayout` 和 `MinecraftMain` 也能设置正文滚动条的位置。侧栏与正文可分别绑定 `Signal<f32>` 保存滚动位置。
+
+| 配置 | 行为 |
+| --- | --- |
+| `MinecraftScrollbarMode::Auto` | 默认在滚动时显示，停止后稍作停留再淡出 |
+| `MinecraftScrollbarMode::Always` | 常驻显示 |
+| `MinecraftScrollbarMode::Hidden` | 隐藏滚动条并释放槽位，仍能滚动 |
+| `MinecraftScrollbarPlacement::Reserved` | 普通视口的默认布局。为子控件右侧预留稳定的滚动槽，避免淡出时文字重新换行 |
+| `MinecraftScrollbarPlacement::Overlay` | 细滑块绘制在内容上方，宽度为 4，距右边缘 2。可见滑块接收拖动 |
+| `MinecraftScrollbarPlacement::OverlayWithTrack` | 在内容上方绘制 `Reserved` 的完整轨道和立体滑块。轨道宽 6，滑块宽 12。可点击轨道或拖动滑块，淡出后点击交给下方内容 |
+
+普通滚动视图默认透明无框，需要面框时设置 `.frame(true)`。`MinecraftAppbarIcon` 的默认边长跟随顶栏操作区高度，`.icon_size(...)` 单独控制内部图标尺寸。通过 `MinecraftAppbar::action_height()` 可读取扣除底边后的操作区高度。
+
+### 列表与多页面对话框
+
+`MinecraftSettingItem` 适合单个设置项，`trailing` 放开关，`content` 放通栏滑块。`MinecraftList` 统一管理一组行的选择、事件和分隔线。平面行的 `Full` 分隔线横跨整行，`Inset` 从正文起点开始，`None` 隐藏分隔线。切换选中项时分隔线的长度保持稳定。立体行通过 `.style(MinecraftListStyle::Raised)` 启用。
+
+```rust
+use minecraftui::*;
+
+fn audio_list(ui: &mut Ui) {
+    let volume = Signal::new(65_u8);
+    let value = volume.clone();
+    let music = MinecraftListItem::new("music", "音乐音量")
+        .content(move |ui| {
+            let value = value.clone();
+            ui.minecraft_text("caption")
+                .text(Binding::derive(move || format!("音乐音量  {}%", value.get())));
+        })
+        .bottom_content(move |ui| {
+            ui.minecraft_slider("level").frame(false).bind_value(volume.clone());
+        });
+    ui.minecraft_list("audio")
+        .divider(MinecraftListDivider::Full)
+        .items(vec![music, MinecraftListItem::new("output", "输出设备")]);
+}
+```
+
+`MinecraftDialog` 的 `.surface_size(640.0, 460.0)` 设置面板首选宽高，构造函数的 `viewport` 提供整个窗口的可用尺寸。默认 `MinecraftDialogScrollMode::Auto` 固定标题和底部操作，正文独立滚动。嵌套有独立滚动区的页面时，使用 `.scroll_mode(MinecraftDialogScrollMode::Disabled)` 并给内部布局设置 `.height(Length::Fill)`。
+
+多页示例用 `ui.row` 将侧栏与右侧页面并排。宽屏和窄屏均用侧栏切换「通用」和「音频」。「通用」页顶部的 `MinecraftButtonTabs` 切换「世界」和「显示」两个子页，正文直接放入按钮选项卡的无框内容区。各页使用 `MinecraftMain` 管理滚动位置，两级选中值和输入值保存在切页闭包外，返回页面时即可复用状态。[多页对话框示例](apps/gallery/ui/src/showcase/pages/overlays/dialog.rs)
 
 ### 输入、缩放与绘制
 
@@ -1076,7 +1160,7 @@ ui.minecraft_button_tabs("inventory")
 <details>
 <summary><strong>侧边栏 · MinecraftSidebar</strong></summary>
 
-分组展示导航项，支持展开、紧凑图文、纯图标和独立滚动。 items 位于 groups 之前，bind_selection 共享选中值。默认使用 Flat 和 Fill，可改为 Raised、Outline 或 LeadingAccent。compact(true) 配合 MinecraftSidebar::COMPACT_WIDTH 显示方形图标行，compact_labels(true) 在图标下方居中显示名称，过长时自动省略。icon_size 默认 24，单项可覆盖。icon_selection_trail(true) 播放轨迹。停靠时独立滚动，on_change 报告条目和输入来源。 [查看展示源码](apps/gallery/ui/src/showcase/pages/navigation/sidebar.rs)
+分组展示导航项，支持展开、紧凑图文、纯图标和独立滚动。 items 位于 groups 之前，bind_selection 共享选中值，on_change 报告条目和输入来源。width(Length::Auto) 按图标、文字和边距测量宽度。height(Length::Auto) 配合 max_height 让短列表按内容收缩，超出上限后独立滚动。内置 OverlayWithTrack 在内容上方显示完整轨道和滑块，展开和收起时均保留整行宽度。style 默认 Flat，Raised 隐藏分组标题下的分隔线，并在条目与侧栏外框之间留出间距。selection_style 默认 Fill，可选 Outline 或 LeadingAccent。compact(true) 收起侧栏，compact_labels(true) 在图标下方居中显示名称，过长时自动省略。icon_size 默认 24，单项可覆盖。icon_selection_trail(true) 开启选中轨迹。 [查看展示源码](apps/gallery/ui/src/showcase/pages/navigation/sidebar.rs)
 
 - `ui.minecraft_sidebar(id: impl Into<String>)`
 
@@ -1099,7 +1183,8 @@ ui.minecraft_button_tabs("inventory")
 ```rust
 let selected = Signal::new("home".to_owned());
 ui.minecraft_sidebar("navigation")
-    .width(MinecraftSidebar::COMPACT_WIDTH)
+    .width(Length::Auto)
+    .max_width(230.0)
     .compact(true)
     .compact_labels(true)
     .icon_size(28.0)
@@ -1115,7 +1200,8 @@ ui.minecraft_sidebar("navigation")
     )])
     .style(MinecraftListStyle::Flat)
     .selection_style(MinecraftListSelectionStyle::Fill)
-    .height(360.0)
+    .height(Length::Auto)
+    .max_height(360.0)
     .bind_selection(selected)
     .on_change(|event| { /* Navigate to event.value */ });
 ```
@@ -1126,7 +1212,7 @@ ui.minecraft_sidebar("navigation")
 <details>
 <summary><strong>列表 · MinecraftList</strong></summary>
 
-纵向排列条目，可按需使用单选或多选。 每个条目的 value 在列表内需唯一。style 可选 Flat 或 Raised，divider 可选 None、Full 或 Inset。Inset 通常与正文对齐，选中行相邻的分隔线延伸至整行。icon_size 默认 24。bind_single 使用 MinecraftRadio，可用 show_radio(false) 隐藏标记。bind_multiple 使用 MinecraftCheckbox。点击标记或整行均由列表统一更新选择并触发 on_change。selection_style 可选 Outline、LeadingAccent 或 Fill。 [查看展示源码](apps/gallery/ui/src/showcase/pages/navigation/list.rs)
+纵向排列条目，可按需使用单选或多选。 每个条目的 value 在列表内需唯一且稳定。style 可选 Flat 或 Raised。平面列表的 divider 默认 None，Full 横跨整行，Inset 始终从正文起点绘制。icon_size 默认 24。bind_single 使用 MinecraftRadio，可用 show_radio(false) 隐藏标记。bind_multiple 使用 MinecraftCheckbox。点击标记或整行均由列表更新选择并触发一次 on_change。selection_style 可选 Outline、LeadingAccent 或 Fill。可在条目的 right_content 放开关，在 bottom_content 放通栏滑块。 [查看展示源码](apps/gallery/ui/src/showcase/pages/navigation/list.rs)
 
 - `ui.minecraft_list(id: impl Into<String>)`
 
@@ -1146,6 +1232,8 @@ ui.minecraft_sidebar("navigation")
 | `on_change` | 事件 | `impl FnMut(MinecraftListEvent) + 'static` | 无回调 |
 
 ```rust
+use minecraftui::MinecraftListItemExt;
+
 ui.minecraft_list("worlds")
     .icon_size(20.0)
     .style(MinecraftListStyle::Flat)
@@ -1155,6 +1243,13 @@ ui.minecraft_list("worlds")
         MinecraftListItem::new("desert", "Desert").icon(MinecraftIconSet::Normal, "star").icon_size(24.0),
     ])
     .bind_single(Signal::new("forest".to_owned()));
+
+let volume = Signal::new(65_u8);
+ui.minecraft_list("audio")
+    .items(vec![MinecraftListItem::new("music", "Music")
+        .bottom_content(move |ui| {
+            ui.minecraft_slider("volume").frame(false).bind_value(volume.clone());
+        })]);
 ```
 
 </details>
@@ -1163,7 +1258,7 @@ ui.minecraft_list("worlds")
 <details>
 <summary><strong>列表项 · MinecraftListItem</strong></summary>
 
-以文本及可选图标表示一个可导航或选择的列表行。 label 和 subtitle 自动换行。icon 和 icon_right 设置两侧图标，icon_size 可覆盖列表或侧栏设定的边长，默认 24。left_content 和 right_content 可放独立操作，窄屏时右侧操作可换到下一行。直接构造列表项时导入 MinecraftListItemExt 使用这些插槽。 [查看展示源码](apps/gallery/ui/src/showcase/pages/navigation/list_item.rs)
+以文本及可选图标表示一个可导航或选择的列表行。 label 和 subtitle 自动换行。icon 和 icon_right 设置两侧图标，icon_size 可覆盖列表或侧栏设定的边长，默认 24。left_content 和 right_content 可放独立操作，窄屏时右侧操作可换到下一行。用 content 自定义正文，或用 bottom_content 在下方放置通栏滑块、进度条等控件。直接构造列表项时导入 MinecraftListItemExt 使用这些插槽。 [查看展示源码](apps/gallery/ui/src/showcase/pages/navigation/list_item.rs)
 
 - `ui.minecraft_list_item(id: impl Into<String>, value: impl Into<String>)`
 
@@ -1182,6 +1277,8 @@ ui.minecraft_list("worlds")
 | `icon_right` | 属性 | `set: MinecraftIconSet, name: impl Into<Binding<String>>` | 未指定 |
 | `left_content` | 插槽 | `width: f32, compose: impl Fn(&mut Ui) + 'static` | 未设置 |
 | `right_content` | 插槽 | `width: f32, compose: impl Fn(&mut Ui) + 'static` | 未设置 |
+| `content` | 插槽 | `compose: impl Fn(&mut Ui) + 'static` | 未设置 |
+| `bottom_content` | 插槽 | `compose: impl Fn(&mut Ui) + 'static` | 未设置 |
 
 ```rust
 ui.minecraft_list_item("forest", "world_forest")
@@ -1190,6 +1287,16 @@ ui.minecraft_list_item("forest", "world_forest")
     .icon(MinecraftIconSet::Normal, "world")
     .icon_size(28.0)
     .on_click(|_| { /* Open world */ });
+
+ui.minecraft_list_item("usage", "storage")
+    .label("Storage")
+    .icon(MinecraftIconSet::Color, "storage")
+    .content(|ui| {
+        ui.minecraft_text("space").text("Storage  64 / 100 MB").wrap(true);
+    })
+    .bottom_content(|ui| {
+        ui.minecraft_progress("used").value(64.0).show_value(false);
+    });
 ```
 
 </details>
@@ -1371,14 +1478,15 @@ ui.minecraft_app("game")
 <details>
 <summary><strong>应用布局 · MinecraftLayout</strong></summary>
 
-统筹应用栏、侧栏区域和可滚动的主区域。 用 height(Length::Fill) 填充窗口，或给示例指定固定高度。顶栏和底部插槽自动测量，start、end 与主内容共享剩余高度，侧栏与正文独立滚动。viewport_height 可绑定动态总高度。 [查看展示源码](apps/gallery/ui/src/showcase/pages/layout/layout.rs)
+统筹应用栏、侧栏区域和可滚动的主区域。 用 height(Length::Fill) 填充窗口，或指定固定高度。顶栏和底部插槽自动测量，start、end 与主内容共享剩余高度。start_width 和 end_width 设置两侧宽度。侧栏与正文独立滚动。scrollbar_placement 控制正文滚动条，默认 Reserved。Overlay 和 OverlayWithTrack 均让正文使用全宽，后者与侧栏一样显示完整轨道和立体滑块。viewport_height 可绑定动态总高度。 [查看展示源码](apps/gallery/ui/src/showcase/pages/layout/layout.rs)
 
 - `ui.minecraft_layout(id: impl Into<String>)`
 
 | 方法 | 用途 | 参数 | 缺省行为或值 |
 | --- | --- | --- | --- |
-| `start_width` | 属性 | `f32` | 220，窄屏侧栏 56 |
-| `end_width` | 属性 | `f32` | 220，窄屏侧栏 56 |
+| `scrollbar_placement` | 属性 | `MinecraftScrollbarPlacement` | Reserved |
+| `start_width` | 属性 | `f32` | 220，支持侧栏自动测量 |
+| `end_width` | 属性 | `f32` | 220，支持侧栏自动测量 |
 | `top_height` | 属性 | `f32` | 按内容测量 |
 | `bottom_height` | 属性 | `f32` | 按内容测量 |
 | `viewport_height` | 属性 | `impl Into<Binding<f32>>` | 未指定 |
@@ -1393,10 +1501,12 @@ ui.minecraft_app("game")
 ```rust
 ui.minecraft_layout("screen")
     .size((Length::Fill, Length::Fill))
+    .scrollbar_placement(MinecraftScrollbarPlacement::Overlay)
     .appbar("top", MinecraftAppbar::new().title("Settings"))
-    .start_width(220.0)
     .start(|ui| {
         ui.minecraft_sidebar("nav")
+            .width(Length::Auto)
+            .max_width(220.0)
             .items(vec![MinecraftListItem::new("audio", "Audio")]);
     })
     .bottom(|ui| { ui.minecraft_text("status").text("Ready"); })
@@ -1470,12 +1580,13 @@ ui.minecraft_setting_item("background")
 <details>
 <summary><strong>主体区域 · MinecraftMain</strong></summary>
 
-将主内容放到统一的边距或可滚动视口中。 offsets 预留四周空间。指定 height 后正文自动滚动，scroll_height 可单独指定内部滚动高度，bind_scroll_offset 共享滚动位置。 [查看展示源码](apps/gallery/ui/src/showcase/pages/layout/main.rs)
+将主内容放到统一的边距或可滚动视口中。 offsets 设置正文四周留白。限定 height 后正文可滚动，scroll_height 可单独指定内部视口高度，bind_scroll_offset 共享滚动位置。scrollbar_placement 默认 Reserved，在右侧预留滚动槽。Overlay 覆盖显示细滑块，OverlayWithTrack 覆盖显示完整轨道和立体滑块，两者均保留正文全宽。 [查看展示源码](apps/gallery/ui/src/showcase/pages/layout/main.rs)
 
 - `ui.minecraft_main(id: impl Into<String>)`
 
 | 方法 | 用途 | 参数 | 缺省行为或值 |
 | --- | --- | --- | --- |
+| `scrollbar_placement` | 属性 | `MinecraftScrollbarPlacement` | Reserved |
 | `offsets` | 属性 | `MinecraftLayoutOffsets` | 四边为 0 |
 | `gap` | 属性 | `f32` | 0 |
 | `scroll_height` | 属性 | `f32` | 跟随布局 |
@@ -1485,6 +1596,7 @@ ui.minecraft_setting_item("background")
 ```rust
 ui.minecraft_main("viewport")
     .height(320.0)
+    .scrollbar_placement(MinecraftScrollbarPlacement::Overlay)
     .gap(8.0)
     .content(|ui| { ui.minecraft_text("seed").text("World seed"); });
 ```
@@ -1620,7 +1732,16 @@ ui.minecraft_text("lower").text("Advanced");
 | `footer` | 插槽 | `compose: impl Fn(&mut Ui) + 'static` | 未设置 |
 
 ```rust
+ui.column("summary").gap(0.0).content(|ui| {
+    ui.minecraft_panel("mode")
+        .content(|ui| { ui.minecraft_text("value").text("Survival"); });
+    ui.minecraft_panel("difficulty")
+        .content(|ui| { ui.minecraft_text("value").text("Normal"); });
+});
+
+// 面板贴合其他区域时也保留独立边框。
 ui.minecraft_panel("settings")
+    .border_collapse(BorderCollapse::Separate)
     .title("World settings")
     .subtitle("Local world")
     .content(|ui| { ui.minecraft_text("seed").text("Seed: 42"); });
@@ -1700,7 +1821,7 @@ ui.minecraft_appbar_button("save")
 <details>
 <summary><strong>顶栏图标按钮 · MinecraftAppbarIcon</strong></summary>
 
-在顶栏展示仅含图标的紧凑操作。 icon 指定资源，icon_size 设置边长，默认 24。悬停或键盘聚焦时显示 tip。disabled 控制禁用，on_click 处理激活。 [查看展示源码](apps/gallery/ui/src/showcase/pages/layout/appbar.rs)
+在顶栏展示仅含图标的紧凑操作。 按钮默认以顶栏操作区高度为边长，显式指定 width 可调整按钮宽度。icon 指定资源，icon_size 设置居中图标的边长，默认 24。悬停或键盘聚焦时显示 tip。disabled 控制禁用，on_click 处理激活。 [查看展示源码](apps/gallery/ui/src/showcase/pages/layout/appbar.rs)
 
 - `ui.minecraft_appbar_icon(id: impl Into<String>)`
 
@@ -1786,7 +1907,7 @@ ui.minecraft_drawer("nav", Signal::new(false), (700.0, 500.0))
 <details>
 <summary><strong>滚动视图 · MinecraftScrollView</strong></summary>
 
-在指定高度内滚动静态文本或可交互控件。 height 定义视口。items 放置文本，content 放置交互控件。默认透明无框，frame(true) 开启面框。scrollbar 默认 Auto，滚动时显示、空闲后淡出。Always 常驻，Hidden 隐藏滚动条并保留滚动操作。bind_offset 可读取或重设滚动位置。 [查看展示源码](apps/gallery/ui/src/showcase/pages/layout/scroll_view.rs)
+在指定高度内滚动静态文本或可交互控件。 height 定义视口。height(Length::Auto) 配合 max_height 可让短内容按需收缩。items 放置文本，content 放置交互控件。默认透明无框，frame(true) 开启外框。scrollbar 默认 Auto，滚动时显示、空闲后淡出。Always 常驻，Hidden 隐藏滚动条并保留滚动操作。scrollbar_placement 默认 Reserved，右侧预留滚动槽。Overlay 覆盖显示细滑块，OverlayWithTrack 覆盖显示完整轨道和立体滑块，两者均保留正文全宽。bind_offset 可读取或重设滚动位置。 [查看展示源码](apps/gallery/ui/src/showcase/pages/layout/scroll_view.rs)
 
 - `ui.minecraft_scroll_view(id: impl Into<String>)`
 
@@ -1795,6 +1916,7 @@ ui.minecraft_drawer("nav", Signal::new(false), (700.0, 500.0))
 | `gap` | 属性 | `gap: f32` | 0 |
 | `content` | 插槽 | `compose: impl FnOnce(&mut Ui)` | 未设置 |
 | `scrollbar` | 属性 | `MinecraftScrollbarMode` | Auto |
+| `scrollbar_placement` | 属性 | `MinecraftScrollbarPlacement` | Reserved |
 | `items` | 属性 | `Vec<Binding<String>>` | 空 |
 | `font_size` | 属性 | `f32` | 15 |
 | `disabled` | 属性 | `impl Into<Binding<bool>>` | false |
@@ -1803,8 +1925,10 @@ ui.minecraft_drawer("nav", Signal::new(false), (700.0, 500.0))
 
 ```rust
 ui.minecraft_scroll_view("scroll")
-    .height(320.0)
+    .height(Length::Auto)
+    .max_height(320.0)
     .scrollbar(MinecraftScrollbarMode::Auto)
+    .scrollbar_placement(MinecraftScrollbarPlacement::OverlayWithTrack)
     .gap(6.0)
     .content(|ui| {
         ui.minecraft_text_field("name").placeholder("World name");
@@ -1820,13 +1944,14 @@ ui.minecraft_scroll_view("scroll")
 <details>
 <summary><strong>虚拟滚动 · MinecraftVirtualScroll</strong></summary>
 
-长列表仅挂载可见及临近条目。 构造时传入总条数、固定行高和行声明，通过 height 或 size 设置视口。overscan 预留附近条目，item_key 提供稳定 ID。scrollbar 默认 Auto，空闲后自动淡出。 [查看展示源码](apps/gallery/ui/src/showcase/pages/layout/scroll_view.rs)
+长列表仅挂载可见及临近条目。 构造时传入总条数、固定行高和行声明，通过 height 或 size 设置视口。overscan 预留附近条目，item_key 提供稳定 ID。scrollbar 默认 Auto，空闲后自动淡出。scrollbar_placement 默认 Reserved，右侧预留滚动槽。Overlay 覆盖显示细滑块，OverlayWithTrack 覆盖显示完整轨道和立体滑块，两者均保留整行宽度。 [查看展示源码](apps/gallery/ui/src/showcase/pages/layout/scroll_view.rs)
 
 - `ui.minecraft_virtual_scroll(id: impl Into<String>, item_count: impl Into<Binding<usize>>, item_height: f32, row: impl Fn(usize) -> Node + 'static)`
 
 | 方法 | 用途 | 参数 | 缺省行为或值 |
 | --- | --- | --- | --- |
 | `scrollbar` | 属性 | `MinecraftScrollbarMode` | Auto |
+| `scrollbar_placement` | 属性 | `MinecraftScrollbarPlacement` | Reserved |
 | `overscan` | 属性 | `usize` | 4 |
 | `item_key` | 属性 | `impl Fn(usize) -> String + 'static` | 行索引 |
 | `bind_offset` | 绑定 | `Signal<f32>` | 内部状态 |
@@ -1840,6 +1965,7 @@ ui.minecraft_virtual_scroll("seed_rows", 1_000, 32.0, |index| {
     )
 })
 .height(340.0)
+.scrollbar_placement(MinecraftScrollbarPlacement::Overlay)
 .overscan(4);
 ```
 
@@ -2015,7 +2141,7 @@ ui.minecraft_chip("biome")
 <details>
 <summary><strong>皮肤查看器 · MinecraftSkinViewer</strong></summary>
 
-以三维方式预览 Minecraft 玩家皮肤，支持拖动旋转和姿势动画。 MinecraftSkinTexture::from_rgba 接收 64×64、64×32 或 128×128 皮肤数据。slim 和 show_second_layer 控制模型，scale 设置缩放，pose 和 auto_rotate 控制动画。拖动后 on_view_change 以角度报告偏航和俯仰。 [查看展示源码](apps/gallery/ui/src/showcase/pages/data/skin_viewer.rs)
+以三维方式预览 Minecraft 玩家皮肤，支持拖动旋转和姿势动画。 MinecraftSkinTexture::from_rgba 接收 64×64、64×32 或 128×128 皮肤数据。slim 和 show_second_layer 控制模型，scale 设置缩放，pose 和 auto_rotate 控制动画。background 设置底色，默认透明。开启 transparent_background 后透出父布局，关闭后恢复设定的底色。拖动后 on_view_change 以角度报告偏航和俯仰。 [查看展示源码](apps/gallery/ui/src/showcase/pages/data/skin_viewer.rs)
 
 - `ui.minecraft_skin_viewer(id: impl Into<String>, skin: impl Into<Binding<MinecraftSkinTexture>>)`
 
@@ -2031,15 +2157,23 @@ ui.minecraft_chip("biome")
 | `yaw` | 属性 | `f32` | -20 |
 | `interactive` | 属性 | `impl Into<Binding<bool>>` | true |
 | `background` | 属性 | `impl Into<Binding<u32>>` | 透明 |
+| `transparent_background` | 属性 | `impl Into<Binding<bool>>` | false |
 | `on_view_change` | 事件 | `impl FnMut((f32, f32)) + 'static` | 无回调 |
 
 ```rust
 let skin = MinecraftSkinTexture::sample();
+let transparent = Signal::new(false);
+let checked = transparent.clone();
 ui.minecraft_skin_viewer("player", skin)
     .scale(6.0)
     .pose(MinecraftSkinPose::None)
     .auto_rotate(false)
+    .background(0xff252b37)
+    .transparent_background(Binding::from_reader(move || checked.get()))
     .interactive(true);
+ui.minecraft_checkbox("transparent_background")
+    .text("透明背景")
+    .bind_checked(transparent);
 ```
 
 </details>
@@ -2082,12 +2216,13 @@ ui.minecraft_overlay("preview", open, (700.0, 500.0))
 <details>
 <summary><strong>对话框 · MinecraftDialog</strong></summary>
 
-用模态界面显示提示或承载简短任务。 标题和正文支持换行，正文独立滚动。body_padding 和 body_gap 调整内容间距，footer_bevel 和 footer_divider 控制底部样式。actions 的直接子按钮根据宽度和字号排列，stack_actions 可强制纵排或横排。用关闭句柄结束对话框。persistent 阻止点击遮罩或按 Escape 关闭。 [查看展示源码](apps/gallery/ui/src/showcase/pages/overlays/dialog.rs)
+用模态界面显示提示或承载简短任务。 surface_size 设置面板首选宽高，实际尺寸受视口限制。标题和正文支持换行。scroll_mode 默认 Auto，正文独立滚动，可用 bind_body_offset 绑定位置。嵌套布局可设为 Disabled，让高度为 Length::Fill 的子布局分配空间。示例用侧栏切换通用和音频，在通用页顶部用 MinecraftButtonTabs 切换世界和显示，子页正文使用无框布局。body_padding 和 body_gap 调整内容间距，footer_bevel 和 footer_divider 控制底部样式。actions 的直接子按钮根据宽度和字号排列，stack_actions 可强制纵排或横排。用关闭句柄结束对话框。persistent 阻止点击遮罩或按 Escape 关闭。 [查看展示源码](apps/gallery/ui/src/showcase/pages/overlays/dialog.rs)
 
 - `ui.minecraft_dialog(id: impl Into<String>, open: Signal<bool>, viewport: impl Into<Binding<(f32, f32)>>)`
 
 | 方法 | 用途 | 参数 | 缺省行为或值 |
 | --- | --- | --- | --- |
+| `scroll_mode` | 属性 | `MinecraftDialogScrollMode` | Auto |
 | `stack_actions` | 属性 | `impl Into<Binding<bool>>` | 按可用宽度自动排列 |
 | `title` | 属性 | `impl Into<Binding<String>>` | 未指定 |
 | `text` | 属性 | `impl Into<Binding<String>>` | 未指定 |
@@ -2112,19 +2247,80 @@ ui.minecraft_overlay("preview", open, (700.0, 500.0))
 | `actions` | 插槽 | `compose: impl Fn(MinecraftDialogActions, &mut Ui) + 'static` | 未设置 |
 
 ```rust
-let open = Signal::new(false);
-ui.minecraft_dialog("edit", open, (700.0, 500.0))
-    .title("Rename world")
-    .persistent(true)
-    .surface_size(340.0, 220.0)
-    .body_padding(12.0.into())
+let open = Signal::new(true);
+let viewport = (700.0_f32, 500.0_f32);
+let page = Signal::new("general".to_owned());
+let tab = Signal::new("world".to_owned());
+let name = Signal::new("Overworld".to_owned());
+let particles = Signal::new(true);
+let volume = Signal::new(50_u8);
+let world_offset = Signal::new(0.0);
+let display_offset = Signal::new(0.0);
+let audio_offset = Signal::new(0.0);
+ui.minecraft_dialog("settings", open, viewport)
+    .title("Settings")
+    .surface_size(640.0, 460.0)
+    .border_collapse(BorderCollapse::Auto)
+    .scroll_mode(MinecraftDialogScrollMode::Disabled)
+    .body_padding(0.0.into())
     .footer_bevel(true)
-    .content(|ui| { ui.minecraft_text_field("name"); })
-    .actions(|dialog, ui| {
-        let cancel = dialog.clone();
-        ui.minecraft_button("cancel").text("Cancel").on_activate(move |_| {
-            cancel.close();
+    .content(move |ui| {
+        ui.row("pages").height(Length::Fill).content(|ui| {
+            ui.minecraft_sidebar("navigation")
+                .width(Length::Auto)
+                .max_width(156.0)
+                .height(Length::Fill)
+                .compact(viewport.0 - 24.0 < 480.0)
+                .items(vec![
+                    MinecraftListItem::new("general", "General")
+                        .icon(MinecraftIconSet::Normal, "settings"),
+                    MinecraftListItem::new("audio", "Audio")
+                        .icon(MinecraftIconSet::Color, "sound-block"),
+                ])
+                .selection_style(MinecraftListSelectionStyle::LeadingAccent)
+                .bind_selection(page.clone());
+            if page.get() == "audio" {
+                let volume = volume.clone();
+                ui.minecraft_main("audio")
+                    .height(Length::Fill)
+                    .scrollbar_placement(MinecraftScrollbarPlacement::Overlay)
+                    .bind_scroll_offset(audio_offset.clone())
+                    .content(move |ui| {
+                        ui.minecraft_slider("volume").bind_value(volume.clone());
+                    });
+                return;
+            }
+            let (name, particles) = (name.clone(), particles.clone());
+            let offsets = (world_offset.clone(), display_offset.clone());
+            ui.minecraft_button_tabs("general")
+                .height(Length::Fill)
+                .padding(12.0)
+                .items(vec![
+                    MinecraftTabItem::new("world", "World"),
+                    MinecraftTabItem::new("display", "Display"),
+                ])
+                .bind_selection(tab.clone())
+                .content(move |key, ui| {
+                    let world = key == "world";
+                    let offset = if world { &offsets.0 } else { &offsets.1 };
+                    let (name, particles) = (name.clone(), particles.clone());
+                    ui.minecraft_main(key)
+                        .height(Length::Fill)
+                        .scrollbar_placement(MinecraftScrollbarPlacement::Overlay)
+                        .bind_scroll_offset(offset.clone())
+                        .content(move |ui| {
+                            if world {
+                                ui.minecraft_text_field("name").bind_text(name.clone());
+                            } else {
+                                ui.minecraft_switch("particles")
+                                    .text("Particles")
+                                    .bind_checked(particles.clone());
+                            }
+                        });
+                });
         });
+    })
+    .actions(|dialog, ui| {
         ui.minecraft_button("done").text("Done").on_activate(move |_| {
             dialog.close();
         });

@@ -1,8 +1,8 @@
 //! 桌面和移动端共用的设置页，停靠区与主内容分别滚动。
 
 use minecraftui::{
-    Binding, CrossAxisAlignment, MinecraftAppbar, MinecraftIconSet, MinecraftListItem,
-    MinecraftSidebar, MinecraftSidebarGroup, Signal, Ui,
+    Binding, CrossAxisAlignment, Length, MinecraftAppbar, MinecraftIconSet, MinecraftListItem,
+    MinecraftScrollbarPlacement, MinecraftSidebarGroup, Signal, Ui,
 };
 
 use super::example_support::{demo_heading, demo_height, demo_width};
@@ -29,15 +29,18 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
         "end",
         "content",
         "bind_scroll_offset",
+        "scrollbar_placement",
     ],
     events: &[],
     dsl: r#"
 ui.minecraft_layout("screen")
     .size((Length::Fill, Length::Fill))
+    .scrollbar_placement(MinecraftScrollbarPlacement::Overlay)
     .appbar("top", MinecraftAppbar::new().title("Settings"))
-    .start_width(220.0)
     .start(|ui| {
         ui.minecraft_sidebar("nav")
+            .width(Length::Auto)
+            .max_width(220.0)
             .items(vec![MinecraftListItem::new("audio", "Audio")]);
     })
     .bottom(|ui| { ui.minecraft_text("status").text("Ready"); })
@@ -117,6 +120,7 @@ fn audio_layout(ui: &mut Ui, preview: &Preview) {
     let screen = ui
         .minecraft_layout("settings")
         .height(demo_height(preview) + 100.0)
+        .scrollbar_placement(MinecraftScrollbarPlacement::Overlay)
         .appbar(
             "bar",
             MinecraftAppbar::new()
@@ -154,18 +158,15 @@ fn audio_layout(ui: &mut Ui, preview: &Preview) {
         });
     if width >= 260.0 {
         let side = preview.clone();
-        let side_width = if compact {
-            MinecraftSidebar::COMPACT_WIDTH
-        } else {
-            (width * 0.33).min(240.0)
-        };
-        screen.start_width(side_width).start(move |ui| {
+        screen.start(move |ui| {
             let items = SECTIONS
                 .iter()
                 .map(|&(id, name, set)| MinecraftListItem::new(id, side.text(id)).icon(set, name))
                 .collect();
             let reset = offset.clone();
             ui.minecraft_sidebar("navigation")
+                .width(Length::Auto)
+                .max_width(220.0)
                 .groups(vec![MinecraftSidebarGroup::new(
                     "settings",
                     side.text("settings_general"),

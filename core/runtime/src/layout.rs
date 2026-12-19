@@ -1,5 +1,7 @@
 //! 布局节点的测量、摆放、裁剪和按 ID 查询。
 
+mod borders;
+
 use std::any::Any;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::rc::Rc;
@@ -9,11 +11,15 @@ use crate::element::MountedElement;
 use crate::floating::FloatingEvents;
 use crate::mounted_controls::MountedControls;
 use crate::{
-    Binding, Bounds, Command, Component, ComponentContext, Control, CrossAxisAlignment, Element,
-    Floating, FrameObserver, Length, MainAxisAlignment, Scene, Signal,
+    Binding, BorderCollapse, BorderEdges, BorderFrame, Bounds, Command, Component,
+    ComponentContext, Control, CrossAxisAlignment, Element, Floating, FrameObserver, Length,
+    MainAxisAlignment, Scene, Signal,
 };
 
 const BACKDROP_BORDER_WIDTH: f32 = 1.0;
+
+/// 同一次控件绘制提供子内容位移和子内容绘制完毕后使用的滚动前景。
+type PaintedControl<'a> = (f32, Option<&'a dyn crate::ScrollInput>);
 
 /// 按左、上、右、下四边表示逻辑像素间距。
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -74,6 +80,8 @@ pub struct Layout {
     pub wrap: bool,
     pub margin: Insets,
     pub padding: Option<Insets>,
+    pub border_edges: BorderEdges,
+    pub border_collapse: BorderCollapse,
 }
 
 impl Layout {
@@ -179,7 +187,15 @@ impl Node {
 
     /// 组合布局可以识别直接放入插槽的组件，保留其余自定义内容的声明尺寸。
     pub fn is_component<C: Component>(&self) -> bool {
-        matches!(&self.content, Content::Component(c) if c.as_ref().type_id() == std::any::TypeId::of::<C>())
+        self.component_ref::<C>().is_some()
+    }
+
+    /// 父容器可以在挂载前读取直接子组件的尺寸配置。
+    pub fn component_ref<C: Component>(&self) -> Option<&C> {
+        let Content::Component(component) = &self.content else {
+            return None;
+        };
+        (component.as_ref() as &dyn Any).downcast_ref()
     }
 
     pub fn control(id: impl Into<String>, layout: Layout, control: impl Control + 'static) -> Self {
@@ -440,6 +456,9 @@ impl Node {
             backdrop: self.backdrop,
             context,
             bounds: Bounds::default(),
+            frame: None,
+            border_edges: BorderEdges::ALL,
+            contains_frames: false,
             content_clip: Bounds::default(),
             height: 0.0,
             measured_width: 0.0,
@@ -553,6 +572,9 @@ pub(crate) struct MountedNode {
     backdrop: Option<Binding<(u32, u32)>>,
     context: ContextValues,
     bounds: Bounds,
+    frame: Option<BorderFrame>,
+    border_edges: BorderEdges,
+    contains_frames: bool,
     content_clip: Bounds,
     height: f32,
     measured_width: f32,
@@ -578,6 +600,8 @@ fn has_popup(floating: Option<&Floating>) -> bool {
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Placement {
     pub bounds: Bounds,
+    pub border_edges: BorderEdges,
+    pub border_mask: BorderEdges,
     pub visible: Bounds,
     // 普通容器会裁剪焦点范围，滚动视口中的子节点可在获得焦点后滚入视野。
     pub focus_bounds: Bounds,
@@ -911,7 +935,7 @@ impl MountedNode {
     }
 
     fn content_padding(&self) -> Insets {
-        let padding = self.layout.padding.unwrap_or_default();
+        let padding = self.effective_padding().unwrap_or_default();
         if self.backdrop.is_some() {
             Insets {
                 left: padding.left + BACKDROP_BORDER_WIDTH,
@@ -931,6 +955,12 @@ impl MountedNode {
             .content
             .index()
             .and_then(|index| controls.get(index).intrinsic_width());
+        // 显式 Auto 优先采用组件自己的度量，避免长名称撑开紧凑图标栏。
+        if self.layout.width_rule == Some(Length::Auto)
+            && let Some(preferred) = width
+        {
+            return Some(preferred + padding.left + padding.right);
+        }
         let horizontal = matches!(self.content, MountedContent::Container(Axis::Horizontal));
         let mut children = 0.0_f32;
         for (i, child) in self.children[..self.main_children_count()]
@@ -961,7 +991,7 @@ impl MountedNode {
         let reserved = self.content.index().map_or(0.0, |index| {
             controls
                 .get(index)
-                .reserved_width(width, self.layout.padding)
+                .reserved_width(width, self.effective_padding())
         });
         let inner_width = (width - padding.left - padding.right - reserved).max(0.0);
         if let MountedContent::Component(component) = &self.content
@@ -1061,16 +1091,20 @@ impl MountedNode {
                 FrameObserver::track_measurement(|| {
                     (
                         length(control.height_for_width(inner_width)),
-                        has_children && control.scrolls_children(),
+                        control.scrolls_children(),
                         length(control.extra_height()),
                     )
                 });
             scrolling = scrolls_children;
-            self.content_height = if !has_children || scrolls_children {
-                natural + padding.top + padding.bottom
-            } else {
-                natural.max(padded_children)
-            };
+            self.content_height =
+                if scrolls_children && self.layout.height_rule == Some(Length::Auto) {
+                    // 先按完整内容测量，随后由布局上限截取视口，保留真实滚动范围。
+                    padded_children
+                } else if !has_children || scrolls_children {
+                    natural + padding.top + padding.bottom
+                } else {
+                    natural.max(padded_children)
+                };
             (extra, reads_signals)
         } else {
             self.content_height = padded_children;
@@ -1233,6 +1267,7 @@ impl MountedNode {
         controls: &MountedControls,
         remeasure_all: bool,
     ) {
+        self.prepare_borders(controls, remeasure_all);
         let frame = self.layout.margin.apply(viewport);
         self.measure(controls, remeasure_all, self.layout.width(frame.width));
         let height = if let Some(h) = self
@@ -1314,9 +1349,13 @@ impl MountedNode {
         if let Some(index) = self.content.index() {
             let mut placement = Placement {
                 bounds,
+                border_edges: self.border_edges,
+                border_mask: self.frame.map_or(BorderEdges::ALL, |frame| {
+                    frame.edges & self.layout.border_edges
+                }),
                 visible,
                 focus_bounds: focus_clip.map_or(bounds, |clip| bounds.intersect(clip)),
-                padding: self.layout.padding,
+                padding: self.effective_padding(),
                 scroll_ancestor,
                 scroll_viewport: None,
                 scroll_offset: 0.0,
@@ -1324,11 +1363,11 @@ impl MountedNode {
                 modal: area.modal,
                 layer: area.layer,
             };
-            if let Some((viewport, offset)) = controls.get(index).scroll_content(
-                bounds,
-                self.layout.padding,
-                self.children_height,
-            ) {
+            if let Some((viewport, offset)) =
+                controls
+                    .get(index)
+                    .scroll_content(bounds, placement.padding, self.children_height)
+            {
                 inner = viewport.intersect(bounds);
                 y = inner.y - offset;
                 bounded = false;
@@ -1578,11 +1617,16 @@ impl MountedNode {
         self.children.iter().find_map(|child| child.lookup(path))
     }
 
-    pub(crate) fn paint_frame(
+    pub(crate) fn paint_frame<'scene>(
         &self,
         clip: Bounds,
         out: &mut Vec<Command>,
-        paint_control: &impl Fn(usize, Bounds, Option<Insets>, &mut Vec<Command>) -> f32,
+        paint_control: &impl Fn(
+            usize,
+            Bounds,
+            Option<Insets>,
+            &mut Vec<Command>,
+        ) -> PaintedControl<'scene>,
     ) {
         let mut layers = LayerQueue::new();
         self.paint(clip, out, paint_control, &mut layers);
@@ -1603,11 +1647,16 @@ impl MountedNode {
         }
     }
 
-    fn paint<'a>(
+    fn paint<'a, 'scene>(
         &'a self,
         clip: Bounds,
         out: &mut Vec<Command>,
-        paint_control: &impl Fn(usize, Bounds, Option<Insets>, &mut Vec<Command>) -> f32,
+        paint_control: &impl Fn(
+            usize,
+            Bounds,
+            Option<Insets>,
+            &mut Vec<Command>,
+        ) -> PaintedControl<'scene>,
         layers: &mut LayerQueue<(&'a Self, Option<u32>)>,
     ) {
         let (children, layer) = self.split_layers();
@@ -1624,16 +1673,19 @@ impl MountedNode {
             }
             return;
         }
-        let offset = if let Some(index) = self.content.index() {
-            paint_control(index, self.bounds, self.layout.padding, out)
+        let (offset, scroll) = if let Some(index) = self.content.index() {
+            paint_control(index, self.bounds, self.effective_padding(), out)
         } else {
             if let Some(backdrop) = &self.backdrop {
                 let (fill, border) = backdrop.get();
                 paint_backdrop(self.bounds, fill, border, out);
             }
-            0.0
+            (0.0, None)
         };
         if children.is_empty() {
+            if let Some(scroll) = scroll {
+                scroll.paint_overlay(out);
+            }
             return;
         }
         let content_clip = self.content_clip;
@@ -1662,6 +1714,9 @@ impl MountedNode {
         }
         if clip_changed {
             out.push(Command::PopClip);
+        }
+        if let Some(scroll) = scroll {
+            scroll.paint_overlay(out);
         }
     }
 }

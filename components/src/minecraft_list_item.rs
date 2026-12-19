@@ -3,9 +3,9 @@
 use std::{cell::RefCell, rc::Rc};
 
 use minecraftui_core::{
-    Activation, Binding, Bounds, Command, Component, ComponentContext, CrossAxisAlignment, Element,
-    ElementExt, InputSource, Insets, Label, Layout, MainAxisAlignment, Node, SemanticRole, Sound,
-    VisualState,
+    Activation, Binding, BorderEdges, BorderFrame, Bounds, Command, Component, ComponentContext,
+    CrossAxisAlignment, Element, ElementExt, InputSource, Insets, Label, Layout, MainAxisAlignment,
+    Node, RectFrame, SemanticRole, Sound, TextMetrics, VisualState,
 };
 
 use crate::minecraft_icon_frame::{IconSelectionTrail, paint_selection_icon_in_set};
@@ -13,7 +13,7 @@ use crate::minecraft_list::{
     ListGroup, MinecraftListDivider, MinecraftListMode, MinecraftListSelectionStyle,
     MinecraftListStyle,
 };
-use crate::ore_ui::{Bevel, inset, paint_framed, rect};
+use crate::ore_ui::{Bevel, inset, rect};
 use crate::oreui_colors::{DISABLED_EDGE, TEXT};
 use crate::oreui_size::{
     BORDER_WIDTH, DEFAULT_ICON_SIZE, LIST_ICON_GAP as ITEM_GAP, LIST_INSET as CONTENT_INSET,
@@ -25,8 +25,10 @@ use crate::{MinecraftCheckbox, MinecraftIcon, MinecraftIconSet, MinecraftRadio, 
 const INDICATOR_SIZE: f32 = 24.0;
 const SUBTITLE_SCALE: f32 = 0.85;
 const COMPACT_LABEL_SIZE: f32 = 11.0;
+const COMPACT_LABEL_GAP: f32 = 2.0;
 
 type ClickHandler = Rc<RefCell<dyn FnMut(InputSource)>>;
+type SlotContent = Rc<dyn Fn() -> Node>;
 pub(crate) type SharedIconTrail = Rc<RefCell<IconSelectionTrail>>;
 
 #[derive(Clone)]
@@ -38,7 +40,7 @@ struct Icon {
 #[derive(Clone)]
 struct Slot {
     width: f32,
-    content: Rc<dyn Fn() -> Node>,
+    content: SlotContent,
 }
 
 /// 用稳定值标识的单个列表项，可独立声明或交给列表管理选择。
@@ -53,7 +55,6 @@ pub struct MinecraftListItem {
     show_compact_label: bool,
     style: Option<MinecraftListStyle>,
     pub(crate) divider: MinecraftListDivider,
-    next_selected: Option<Binding<bool>>,
     pub(crate) after_divider: bool,
     font_size: f32,
     icon: Option<Icon>,
@@ -62,6 +63,8 @@ pub struct MinecraftListItem {
     icon_right: Option<Icon>,
     left_slot: Option<Slot>,
     right_slot: Option<Slot>,
+    content_slot: Option<SlotContent>,
+    bottom_slot: Option<SlotContent>,
     on_click: Option<ClickHandler>,
     group: Option<Rc<ListGroup>>,
 }
@@ -82,7 +85,6 @@ impl MinecraftListItem {
             show_compact_label: false,
             style: None,
             divider: MinecraftListDivider::None,
-            next_selected: None,
             after_divider: false,
             font_size: 16.0,
             icon: None,
@@ -91,6 +93,8 @@ impl MinecraftListItem {
             icon_right: None,
             left_slot: None,
             right_slot: None,
+            content_slot: None,
+            bottom_slot: None,
             on_click: None,
             group: None,
         }
@@ -104,21 +108,62 @@ impl MinecraftListItem {
         self.style.unwrap_or(inherited)
     }
 
-    pub(crate) fn set_divider(
-        &mut self,
-        divider: MinecraftListDivider,
-        next: &Self,
-        group: &Rc<ListGroup>,
-    ) {
-        self.divider = divider;
-        // 只有缩进分隔线的长度受下一项影响。相邻两行始终由上方那行绘制共享边界。
-        if divider == MinecraftListDivider::Inset && group.mode != MinecraftListMode::None {
-            let group = group.clone();
-            let value = next.value.clone();
-            let disabled = next.disabled.clone();
-            self.next_selected = Some(Binding::derive(move || {
-                group.selected(&value) && !group.disabled.get() && !disabled.get()
-            }));
+    /// 展开侧栏按实际标题、左右插槽和图标计算首选宽度，边框由外层统一计入。
+    pub(crate) fn navigation_width(
+        &self,
+        metrics: &TextMetrics,
+        font_scale: f32,
+        icon_size: f32,
+    ) -> f32 {
+        let font = self.font_size * font_scale;
+        let text_width = |text: &str, size: f32| {
+            text.lines()
+                .map(|line| metrics.measure(line, size, f32::INFINITY).width().ceil())
+                .fold(0.0, f32::max)
+        };
+        let (subtitle, height) = self.subtitle_and_height();
+        let mut width = text_width(&self.label.get(), font)
+            .max(text_width(&subtitle, font * SUBTITLE_SCALE))
+            .max(2.0 * font);
+        // 右侧操作插槽和主内容同排时，主内容至少需要五个全角字的空间。
+        if self.right_slot.is_some() {
+            width = width.max(5.0 * font);
+        }
+        let icon_side = self.icon_size.unwrap_or(icon_size).min(height);
+        let side_width = |slot: &Option<Slot>, icon: &Option<Icon>| match (slot, icon) {
+            (Some(slot), _) => slot.width.max(0.0) + ITEM_GAP,
+            (None, Some(_)) => icon_side + ITEM_GAP,
+            (None, None) => 0.0,
+        };
+        2.0 * CONTENT_INSET
+            + side_width(&self.left_slot, &self.icon)
+            + width
+            + side_width(&self.right_slot, &self.icon_right)
+    }
+
+    /// 紧凑侧栏的外部布局与实际图文共用行高，避免字号变化后裁剪文字。
+    pub(crate) fn compact_item_height(
+        icon_size: f32,
+        font_scale: f32,
+        raised: bool,
+        show_label: bool,
+    ) -> f32 {
+        if !show_label {
+            return MIN_HEIGHT;
+        }
+        let padding = Self::compact_padding(raised);
+        let caption = Label::new("", COMPACT_LABEL_SIZE * font_scale, TEXT).height();
+        (padding.top + icon_size.min(MIN_HEIGHT) + COMPACT_LABEL_GAP + caption + padding.bottom)
+            .max(MIN_HEIGHT)
+    }
+
+    fn compact_padding(raised: bool) -> Insets {
+        if raised {
+            // 先让出黑框和斜面，再给图文各留 4 像素的上下间距。
+            let frame = 2.0 * BORDER_WIDTH;
+            Insets::new(frame, frame + 4.0, frame, frame + 4.0)
+        } else {
+            Insets::new(3.0, BORDER_WIDTH, 3.0, BORDER_WIDTH)
         }
     }
 
@@ -231,6 +276,18 @@ impl MinecraftListItem {
         self
     }
 
+    /// 替换标题和副标题区域，保留原标签作为整行的无障碍名称。
+    pub fn content_slot(mut self, content: impl Fn() -> Node + 'static) -> Self {
+        self.content_slot = Some(Rc::new(content));
+        self
+    }
+
+    /// 在图文下方放置通栏内容，适合滑块、进度条等独立控件。
+    pub fn bottom_slot(mut self, content: impl Fn() -> Node + 'static) -> Self {
+        self.bottom_slot = Some(Rc::new(content));
+        self
+    }
+
     pub fn on_click(mut self, callback: impl FnMut(InputSource) + 'static) -> Self {
         self.on_click = Some(Rc::new(RefCell::new(callback)));
         self
@@ -240,18 +297,31 @@ impl MinecraftListItem {
         self.compact && (self.left_slot.is_some() || self.icon.is_some())
     }
 
-    fn compact_content(&self, disabled: bool, theme: &MinecraftTheme) -> Node {
+    fn subtitle_and_height(&self) -> (String, f32) {
+        // 自定义正文自行决定高度，无需订阅被替换的副标题。
+        if self.content_slot.is_none() {
+            let subtitle = self.subtitle.get();
+            if !subtitle.is_empty() {
+                return (subtitle, LIST_SUBTITLE_HEIGHT);
+            }
+        }
+        (String::new(), MIN_HEIGHT)
+    }
+
+    fn compact_content(
+        &self,
+        disabled: bool,
+        theme: &MinecraftTheme,
+        style: MinecraftListStyle,
+    ) -> Node {
         if !self.show_compact_label || self.label.get().trim().is_empty() {
             return self.compact_symbol(disabled, MIN_HEIGHT);
         }
-        // 图标和文字整体居中。字号放大时允许行高增长，避免文字侵入下一项。
+        let padding = Self::compact_padding(style == MinecraftListStyle::Raised);
         let icon = self.compact_symbol(disabled, self.icon_side().min(MIN_HEIGHT));
         let caption = Node::component(
             "caption",
-            Layout {
-                margin: Insets::new(3.0, 0.0, 3.0, 0.0),
-                ..Layout::default()
-            },
+            Layout::default(),
             CompactCaption {
                 text: self.label.clone(),
                 color: if disabled { DISABLED_EDGE } else { theme.text },
@@ -261,10 +331,10 @@ impl MinecraftListItem {
             "stack",
             Layout {
                 min_height: Some(MIN_HEIGHT),
-                padding: Some(Insets::new(0.0, BORDER_WIDTH, 0.0, BORDER_WIDTH)),
+                padding: Some(padding),
                 ..Layout::default()
             },
-            1.0,
+            COMPACT_LABEL_GAP,
             vec![icon, caption],
         )
     }
@@ -305,7 +375,7 @@ impl MinecraftListItem {
         selected: bool,
         disabled: bool,
         theme: &MinecraftTheme,
-    ) -> (Node, f32, f32) {
+    ) -> (Vec<Node>, f32, f32) {
         // 列表负责行内间距，去掉独立选择控件为标签预留的左右内边距。
         let indicator_layout = Layout {
             height: Some(INDICATOR_SIZE),
@@ -329,12 +399,7 @@ impl MinecraftListItem {
             )),
             _ => None,
         };
-        let subtitle = self.subtitle.get();
-        let height = if subtitle.is_empty() {
-            MIN_HEIGHT
-        } else {
-            LIST_SUBTITLE_HEIGHT
-        };
+        let (subtitle, height) = self.subtitle_and_height();
         let icon_size = self.icon_side().min(height);
         let left = side(
             "left",
@@ -405,8 +470,20 @@ impl MinecraftListItem {
             children = vec![primary];
         }
         children.extend(right);
-        let content = Node::row("contents", layout, gap, children);
-        (content, height, text_start)
+        let mut rows = vec![Node::row("contents", layout, gap, children)];
+        if let Some(bottom) = &self.bottom_slot {
+            // 底部插槽跨过图标与右侧操作，保留整行两端相同的边距。
+            rows.push(Node::column(
+                "bottom",
+                Layout {
+                    padding: Some(Insets::new(inset, 0.0, inset, 10.0)),
+                    ..Layout::default()
+                },
+                0.0,
+                vec![bottom()],
+            ));
+        }
+        (rows, height, text_start)
     }
 
     fn labels(
@@ -416,6 +493,14 @@ impl MinecraftListItem {
         disabled: bool,
         min_width: f32,
     ) -> Node {
+        let layout = Layout {
+            min_width: Some(min_width),
+            padding: Some(Insets::new(0.0, 9.0, 0.0, 9.0)),
+            ..Layout::default()
+        };
+        if let Some(content) = &self.content_slot {
+            return Node::column("custom", layout, 0.0, vec![content()]);
+        }
         let mut lines = vec![Node::component(
             "title",
             Layout::default(),
@@ -438,16 +523,7 @@ impl MinecraftListItem {
                     .wrap(true),
             ));
         }
-        Node::column(
-            "labels",
-            Layout {
-                min_width: Some(min_width),
-                padding: Some(Insets::new(0.0, 9.0, 0.0, 9.0)),
-                ..Layout::default()
-            },
-            3.0,
-            lines,
-        )
+        Node::column("labels", layout, 3.0, lines)
     }
 
     fn leading_trail(&self) -> Option<(&SharedIconTrail, &str)> {
@@ -474,27 +550,25 @@ impl Component for MinecraftListItem {
             .group
             .as_ref()
             .map_or(MinecraftListMode::None, |group| group.mode);
+        let style = self.surface_style(
+            self.group
+                .as_ref()
+                .map(|group| group.style)
+                .unwrap_or_default(),
+        );
         let (content, height, text_start) = if self.uses_compact_icon() {
-            (self.compact_content(disabled, colors), MIN_HEIGHT, 0.0)
+            (
+                vec![self.compact_content(disabled, colors, style)],
+                MIN_HEIGHT,
+                0.0,
+            )
         } else {
             self.full_content(cx, mode, selected, disabled, colors)
         };
         let element = Element::new(RowSurface {
             theme,
-            style: self.surface_style(
-                self.group
-                    .as_ref()
-                    .map(|group| group.style)
-                    .unwrap_or_default(),
-            ),
-            divider: if self.divider == MinecraftListDivider::Inset
-                && ((selected && !disabled)
-                    || self.next_selected.as_ref().is_some_and(Binding::get))
-            {
-                MinecraftListDivider::Full
-            } else {
-                self.divider
-            },
+            style,
+            divider: self.divider,
             after_divider: self.after_divider,
             text_start,
             height,
@@ -508,7 +582,7 @@ impl Component for MinecraftListItem {
                     group.selection_style
                 }),
         })
-        .with_children(0.0, vec![content])
+        .with_children(0.0, content)
         .with_accessibility_label(self.label.clone());
         // 禁用的独立行也要把禁用状态传给插槽内的输入控件。
         if !disabled && self.group.is_none() && self.on_click.is_none() {
@@ -709,6 +783,15 @@ struct RowSurface {
 }
 
 impl ElementExt for RowSurface {
+    fn border_frame(&self) -> Option<BorderFrame> {
+        // 平面行只绘制分隔线和选中提示，这些线条不参与外框合并。
+        if self.style == MinecraftListStyle::Flat {
+            return None;
+        }
+        let theme = self.theme.as_deref().unwrap_or(&ORE_COLORS);
+        Some(BorderFrame::new(self.border_color(theme), BorderEdges::ALL).explicit())
+    }
+
     fn allows_child_input(&self) -> bool {
         true
     }
@@ -727,6 +810,20 @@ impl ElementExt for RowSurface {
         let accent = selected && self.selection_style == MinecraftListSelectionStyle::LeadingAccent;
         let outline = selected && self.selection_style == MinecraftListSelectionStyle::Outline
             || (hovered && state.focused && !fill && !accent);
+        let edge = BORDER_WIDTH
+            .min(bounds.width * 0.5)
+            .min(bounds.height * 0.5);
+        // 分隔线由上方行独占，背景、焦点和选中标记共用扣除分隔线后的边界。
+        let divided = flat && self.divider != MinecraftListDivider::None;
+        let bounds = if divided {
+            self.paint_divider(out, bounds, edge, theme);
+            Bounds {
+                height: (bounds.height - 2.0 * edge).max(0.0),
+                ..bounds
+            }
+        } else {
+            bounds
+        };
         if flat {
             // 普通行共用底色，选中和悬停分别使用主题中的两档亮度。
             if selected || hovered {
@@ -746,12 +843,16 @@ impl ElementExt for RowSurface {
             } else {
                 theme.border
             };
-            paint_framed(out, bounds, palette, border, (0.0, theme.shadow));
+            RectFrame::paint_framed_edges(
+                out,
+                bounds,
+                [palette.face, palette.light, palette.shade],
+                border,
+                (0.0, theme.shadow),
+                state.frame_edges(self.border_color(theme), border),
+            );
         }
 
-        let edge = BORDER_WIDTH
-            .min(bounds.width * 0.5)
-            .min(bounds.height * 0.5);
         if flat && fill {
             // 分组标题或前一项已经绘制分隔线时，复用该边界。
             if !self.after_divider {
@@ -764,50 +865,19 @@ impl ElementExt for RowSurface {
                     theme.group_dark,
                 );
             }
-            rect(
-                out,
-                bounds.x,
-                bounds.y + bounds.height - edge,
-                bounds.width,
-                edge,
-                theme.divider_light,
-            );
-        } else if flat && !outline && self.divider != MinecraftListDivider::None {
-            let start = if self.divider == MinecraftListDivider::Inset {
-                self.text_start
-            } else {
-                0.0
-            };
-            let bottom = bounds.y + bounds.height;
-            rect(
-                out,
-                bounds.x + start,
-                bottom - 2.0 * edge,
-                bounds.width - start,
-                edge,
-                theme.group_dark,
-            );
-            rect(
-                out,
-                bounds.x + start,
-                bottom - edge,
-                bounds.width - start,
-                edge,
-                theme.group_light,
-            );
+            if !divided {
+                rect(
+                    out,
+                    bounds.x,
+                    bounds.y + bounds.height - edge,
+                    bounds.width,
+                    edge,
+                    theme.divider_light,
+                );
+            }
         }
         if accent {
-            // 绿色标记止于分隔线的上沿，末项没有分隔线时才延伸到底部。
-            let inner = if !flat {
-                inset(bounds, edge)
-            } else if self.divider != MinecraftListDivider::None {
-                Bounds {
-                    height: (bounds.height - 2.0 * edge).max(0.0),
-                    ..bounds
-                }
-            } else {
-                bounds
-            };
+            let inner = if flat { bounds } else { inset(bounds, edge) };
             rect(
                 out,
                 inner.x,
@@ -841,6 +911,36 @@ impl ElementExt for RowSurface {
 }
 
 impl RowSurface {
+    fn border_color(&self, theme: &MinecraftTheme) -> u32 {
+        if self.selected
+            && !self.disabled
+            && self.selection_style == MinecraftListSelectionStyle::Outline
+        {
+            theme.text
+        } else {
+            theme.border
+        }
+    }
+
+    fn paint_divider(
+        &self,
+        out: &mut Vec<Command>,
+        bounds: Bounds,
+        edge: f32,
+        theme: &MinecraftTheme,
+    ) {
+        let start = if self.divider == MinecraftListDivider::Inset {
+            self.text_start
+        } else {
+            0.0
+        };
+        let x = bounds.x + start;
+        let width = bounds.width - start;
+        let bottom = bounds.y + bounds.height;
+        rect(out, x, bottom - 2.0 * edge, width, edge, theme.group_dark);
+        rect(out, x, bottom - edge, width, edge, theme.group_light);
+    }
+
     fn raised_palette(
         &self,
         theme: &MinecraftTheme,

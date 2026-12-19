@@ -1,6 +1,9 @@
 //! 矩形、九宫格边缘和按压框体的绘制。
 
-use crate::{Binding, Bounds, Command, Element, ElementExt, Insets, Label, VisualState};
+use crate::{
+    Binding, BorderEdges, BorderFrame, Bounds, Command, Element, ElementExt, Insets, Label,
+    VisualState,
+};
 
 /// 矩形的面色、内边高光、边框和底影。
 #[derive(Clone, Copy)]
@@ -22,6 +25,15 @@ impl RectFrame {
 
     /// 绘制随按压进度下沉的矩形，返回用于前景文本的边界。
     pub fn paint(self, bounds: Bounds, out: &mut Vec<Command>) -> Option<Bounds> {
+        self.paint_edges(bounds, out, BorderEdges::ALL)
+    }
+
+    fn paint_edges(
+        self,
+        bounds: Bounds,
+        out: &mut Vec<Command>,
+        edges: BorderEdges,
+    ) -> Option<Bounds> {
         if bounds.width < 10.0 {
             return None;
         }
@@ -33,12 +45,13 @@ impl RectFrame {
             height: body.height - travel,
             ..body
         };
-        Self::paint_framed(
+        Self::paint_framed_edges(
             out,
             face,
             [self.face, self.light, self.shade],
             self.border,
             (depth - travel, self.shadow),
+            edges,
         );
         Some(Bounds {
             height: body.height - depth,
@@ -52,19 +65,35 @@ impl RectFrame {
         bounds: Bounds,
         colors: [u32; 3],
         border: u32,
+        shadow: (f32, u32),
+    ) {
+        Self::paint_framed_edges(out, bounds, colors, border, shadow, BorderEdges::ALL);
+    }
+
+    /// 按实际保留的外边框收缩矩阵，合并处仍绘制完整的内侧高光和底影。
+    pub fn paint_framed_edges(
+        out: &mut Vec<Command>,
+        bounds: Bounds,
+        colors: [u32; 3],
+        border: u32,
         (depth, shadow): (f32, u32),
+        edges: BorderEdges,
     ) {
         if bounds.width < 4.0 || bounds.height < 4.0 {
             return;
         }
-        let inner = inset(bounds, 2.0);
+        let insets = edges.insets(BorderFrame::WIDTH);
+        let inner = insets.apply(bounds);
         let depth = depth.min(inner.height);
         // 透明表面只画边缘，否则边框底色会填满本应透明的区域。
-        if (colors[0] & colors[1] & colors[2]) >> 24 == 255 && (depth <= 0.0 || shadow >> 24 == 255)
-        {
-            fill(out, bounds, border);
-        } else {
-            outline(out, bounds, inner, border);
+        if edges != BorderEdges::NONE {
+            if (colors[0] & colors[1] & colors[2]) >> 24 == 255
+                && (depth <= 0.0 || shadow >> 24 == 255)
+            {
+                fill(out, bounds, border);
+            } else {
+                outline(out, bounds, inner, insets, border);
+            }
         }
         let face = Bounds {
             height: inner.height - depth,
@@ -128,29 +157,18 @@ fn overlap_edges(face: u32, light: u32, shade: u32) -> u32 {
     (face & 0xff000000) | channel(16) | channel(8) | channel(0)
 }
 
-fn outline(out: &mut Vec<Command>, outer: Bounds, inner: Bounds, color: u32) {
-    let edge = 2.0;
-    for y in [outer.y, inner.y + inner.height] {
-        fill(
-            out,
-            Bounds {
-                y,
-                height: edge,
-                ..outer
-            },
-            color,
-        );
+fn outline(out: &mut Vec<Command>, outer: Bounds, inner: Bounds, insets: Insets, color: u32) {
+    for (y, height) in [
+        (outer.y, insets.top),
+        (inner.y + inner.height, insets.bottom),
+    ] {
+        fill(out, Bounds { y, height, ..outer }, color);
     }
-    for x in [outer.x, inner.x + inner.width] {
-        fill(
-            out,
-            Bounds {
-                x,
-                width: edge,
-                ..inner
-            },
-            color,
-        );
+    for (x, width) in [
+        (outer.x, insets.left),
+        (inner.x + inner.width, insets.right),
+    ] {
+        fill(out, Bounds { x, width, ..inner }, color);
     }
 }
 
@@ -173,7 +191,10 @@ fn inset(bounds: Bounds, amount: f32) -> Bounds {
 enum Appearance {
     Empty,
     Fill(Binding<u32>),
-    Frame(Box<dyn Fn(VisualState) -> RectFrame>),
+    Frame {
+        paint: Box<dyn Fn(VisualState) -> RectFrame>,
+        border: Option<BorderFrame>,
+    },
 }
 
 enum Foreground {
@@ -222,7 +243,23 @@ impl Rect {
     }
 
     pub fn with_frame(mut self, frame: impl Fn(VisualState) -> RectFrame + 'static) -> Self {
-        self.appearance = Appearance::Frame(Box::new(frame));
+        self.appearance = Appearance::Frame {
+            paint: Box::new(frame),
+            border: None,
+        };
+        self
+    }
+
+    /// 仅在框体外沿与布局边界重合时声明共享边框，内缩和移动的框体使用 `with_frame`。
+    pub fn with_bordered_frame(
+        mut self,
+        border: BorderFrame,
+        frame: impl Fn(VisualState) -> RectFrame + 'static,
+    ) -> Self {
+        self.appearance = Appearance::Frame {
+            paint: Box::new(frame),
+            border: Some(border),
+        };
         self
     }
 
@@ -260,11 +297,18 @@ impl ElementExt for Rect {
         self.height
     }
 
+    fn border_frame(&self) -> Option<BorderFrame> {
+        match &self.appearance {
+            Appearance::Frame { border, .. } => *border,
+            _ => None,
+        }
+    }
+
     fn intrinsic_width(&self) -> Option<f32> {
         let (foreground, padding) = self.foreground.as_ref()?;
         let width = foreground.element().intrinsic_width()?;
         let frame = match &self.appearance {
-            Appearance::Frame(frame) => 2.0 * frame(VisualState::default()).inset,
+            Appearance::Frame { paint, .. } => 2.0 * paint(VisualState::default()).inset,
             _ => 0.0,
         };
         Some(width + padding.left + padding.right + frame)
@@ -273,9 +317,9 @@ impl ElementExt for Rect {
     fn painted_child_offset(&self, bounds: Bounds, state: VisualState) -> f32 {
         if self.moves_children
             && state.press > 0.0
-            && let Appearance::Frame(frame) = &self.appearance
+            && let Appearance::Frame { paint, .. } = &self.appearance
         {
-            let frame = frame(state);
+            let frame = paint(state);
             return frame.travel(inset(bounds, frame.inset));
         }
         0.0
@@ -307,7 +351,13 @@ impl ElementExt for Rect {
                 );
                 Some(bounds)
             }
-            Appearance::Frame(frame) => frame(state).paint(bounds, out),
+            Appearance::Frame { paint, border } => {
+                let frame = paint(state);
+                let edges = border.map_or(BorderEdges::ALL, |border| {
+                    state.frame_edges(border.color, frame.border)
+                });
+                frame.paint_edges(bounds, out, edges)
+            }
         };
         if let (Some((foreground, fallback)), Some(content)) = (&self.foreground, content) {
             foreground

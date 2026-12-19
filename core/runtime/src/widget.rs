@@ -251,6 +251,10 @@ pub struct ValueChange<T> {
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct VisualState {
+    /// 布局完成后实际需要绘制的外框边。
+    pub border_edges: crate::BorderEdges,
+    /// 手动选边后的原始轮廓，供悬停或焦点变色时使用。
+    pub border_mask: crate::BorderEdges,
     pub hovered: bool,
     pub focused: bool,
     pub press: f32,
@@ -258,7 +262,22 @@ pub struct VisualState {
     pub pointer: Option<(f32, f32)>,
 }
 
+impl VisualState {
+    /// 交互轮廓变色时只恢复合并的边，手动隐藏的边继续隐藏。
+    pub fn frame_edges(self, normal: u32, current: u32) -> crate::BorderEdges {
+        if normal == current {
+            self.border_edges
+        } else {
+            self.border_mask
+        }
+    }
+}
+
 pub trait Control: Any {
+    fn border_frame(&self) -> Option<crate::BorderFrame> {
+        None
+    }
+
     fn semantic_role(&self) -> Option<crate::SemanticRole> {
         None
     }
@@ -295,6 +314,10 @@ pub trait Control: Any {
     /// 附加在声明高度下方的流式区域，例如展开的下拉选项。
     fn extra_height(&self) -> f32 {
         0.0
+    }
+    /// 场景通过滚动输入接口绘制并命中滚动前景。
+    fn scroll_input(&self) -> Option<&dyn crate::ScrollInput> {
+        None
     }
     /// 由控件提供子节点的滚动视口和当前偏移。
     fn scrolls_children(&self) -> bool {

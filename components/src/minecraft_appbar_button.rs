@@ -186,6 +186,7 @@ impl Component for MinecraftAppbarButton {
         let row = Node::row("label", Layout::default(), ICON_GAP, children);
         let action = action_element(
             height,
+            None,
             disabled,
             self.color.clone(),
             self.on_click.clone(),
@@ -249,6 +250,7 @@ pub(crate) fn action_text(disabled: Binding<bool>) -> Binding<u32> {
 
 pub(crate) fn action_element(
     height: f32,
+    intrinsic_width: Option<f32>,
     disabled: Binding<bool>,
     color: Option<Binding<u32>>,
     callback: Option<Press>,
@@ -256,6 +258,7 @@ pub(crate) fn action_element(
 ) -> Element {
     Element::new(ActionFace {
         height,
+        intrinsic_width,
         disabled: disabled.clone(),
         color,
     })
@@ -270,6 +273,7 @@ pub(crate) fn action_element(
 
 struct ActionFace {
     height: f32,
+    intrinsic_width: Option<f32>,
     disabled: Binding<bool>,
     color: Option<Binding<u32>>,
 }
@@ -277,6 +281,10 @@ struct ActionFace {
 impl ElementExt for ActionFace {
     fn height(&self) -> f32 {
         self.height
+    }
+
+    fn intrinsic_width(&self) -> Option<f32> {
+        self.intrinsic_width
     }
 
     fn paint(&self, bounds: Bounds, _: Option<Insets>, state: VisualState, out: &mut Vec<Command>) {

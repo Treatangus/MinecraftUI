@@ -3,13 +3,12 @@
 use std::{cell::RefCell, rc::Rc};
 
 use minecraftui_core::{
-    Binding, Bounds, Command, Component, ComponentContext, Element, ElementExt, Insets, Label,
-    Layout, Length, Node, Rect, Signal, VisualState,
+    Binding, BorderFrame, Bounds, Command, Component, ComponentContext, Element, ElementExt,
+    Insets, Label, Layout, Length, Node, Signal, TextMetrics, VisualState,
 };
 
-use crate::minecraft_layout::SideEdges;
+use crate::minecraft_layout::{DockWidth, SideEdges};
 use crate::minecraft_list_item::SharedIconTrail;
-use crate::minecraft_scroll_view::ScrollOverlay;
 use crate::ore_ui::rect;
 use crate::oreui_size::{
     BORDER_WIDTH, DEFAULT_ICON_SIZE, GROUP_HEIGHT, LIST_INSET, valid_icon_size,
@@ -17,7 +16,7 @@ use crate::oreui_size::{
 use crate::oreui_theme::{MinecraftTheme, ORE_COLORS};
 use crate::{
     MinecraftList, MinecraftListEvent, MinecraftListItem, MinecraftListSelectionStyle,
-    MinecraftListStyle, MinecraftScrollView,
+    MinecraftListStyle, MinecraftScrollView, MinecraftScrollbarPlacement,
 };
 
 type ChangeHandler = Rc<RefCell<dyn FnMut(MinecraftListEvent)>>;
@@ -61,7 +60,7 @@ pub struct MinecraftSidebar {
 }
 
 impl MinecraftSidebar {
-    /// 紧凑侧栏只占方形图标行和两条边，滚动指示条覆盖在行内。
+    /// 默认平面紧凑侧栏的宽度，包含方形图标行和两条边线。
     pub const COMPACT_WIDTH: f32 = MinecraftList::COMPACT_WIDTH + 2.0 * BORDER_WIDTH;
 
     pub fn new() -> Self {
@@ -133,6 +132,47 @@ impl MinecraftSidebar {
         self
     }
 
+    /// 计算含两侧边线的首选宽度，便于多个导航区共用同一停靠宽度。
+    pub fn measured_width_at_scale(&self, metrics: &TextMetrics, font_scale: f32) -> f32 {
+        let scale = if font_scale.is_finite() && font_scale > 0.0 {
+            font_scale
+        } else {
+            1.0
+        };
+        if self.compact.get() {
+            return self.compact_width(scale);
+        }
+        let items = self
+            .items
+            .iter()
+            .chain(self.groups.iter().flat_map(|group| &group.items));
+        let rows = items.map(|item| item.navigation_width(metrics, scale, self.icon_size));
+        let headings = self.groups.iter().map(|group| {
+            let size = 14.0 * scale;
+            let width = metrics
+                .measure(&group.title.get(), size, f32::INFINITY)
+                .width();
+            2.0 * LIST_INSET + width.ceil()
+        });
+        let inner = rows
+            .chain(headings)
+            .fold(MinecraftList::COMPACT_WIDTH, f32::max);
+        inner + self.horizontal_insets()
+    }
+
+    fn horizontal_insets(&self) -> f32 {
+        2.0 * (BORDER_WIDTH + self.style.row_gap())
+    }
+
+    pub(crate) fn compact_width(&self, scale: f32) -> f32 {
+        MinecraftListItem::compact_item_height(
+            self.icon_size,
+            scale,
+            self.style == MinecraftListStyle::Raised,
+            self.compact_labels.get(),
+        ) + self.horizontal_insets()
+    }
+
     pub fn bind_selection(mut self, selection: Signal<String>) -> Self {
         self.selection = Some(selection);
         self
@@ -161,7 +201,6 @@ impl MinecraftSidebar {
         selection: &Signal<String>,
         compact: bool,
         trail: Option<&SharedIconTrail>,
-        gutter: f32,
         after_heading: bool,
     ) -> Node {
         let labels = compact && self.compact_labels.get();
@@ -175,7 +214,7 @@ impl MinecraftSidebar {
             .icon_size(self.icon_size)
             .show_radio(false)
             .compact(compact)
-            .navigation(gutter, after_heading)
+            .navigation(after_heading)
             .selection_style(self.selection_style)
             .disabled(self.disabled.clone())
             .bind_single(selection.clone());
@@ -196,16 +235,25 @@ impl Default for MinecraftSidebar {
 struct SidebarState {
     local_selection: Option<Signal<String>>,
     trail: Option<SharedIconTrail>,
-    overlay: ScrollOverlay,
 }
 
 impl Component for MinecraftSidebar {
     fn render(&self, cx: &mut ComponentContext<'_>) -> Element {
-        let bounded = cx.layout().has_bounded_height();
-        let docked = cx.inherited::<SideEdges>().is_some();
-        let narrow_dock =
-            docked && cx.available_width() <= Self::COMPACT_WIDTH - 2.0 * BORDER_WIDTH;
+        let layout = cx.layout();
+        let bounded = layout.has_bounded_height();
+        let dock = cx.inherited::<DockWidth>();
+        let docked = dock.is_some();
+        let narrow_dock = dock.is_some_and(|dock| {
+            let compact_width = self.compact_width(cx.font_size(1.0));
+            dock.0 <= compact_width || cx.available_width() <= compact_width - 2.0 * BORDER_WIDTH
+        });
         let font_size = cx.font_size(14.0);
+        // 只有显式请求自动宽度才遍历导航文本，固定宽度和填充布局无需字形测量。
+        let intrinsic_width = (!docked && layout.width_rule == Some(Length::Auto)).then(|| {
+            let metrics = cx.inherited::<TextMetrics>().unwrap_or_default();
+            // 自动宽度由布局器另加实际保留的边框和用户内边距。
+            self.measured_width_at_scale(&metrics, cx.font_size(1.0)) - 2.0 * BORDER_WIDTH
+        });
         let theme = cx.inherited::<MinecraftTheme>();
         let colors = theme.as_deref().unwrap_or(&ORE_COLORS);
         let state = cx.state(SidebarState::default);
@@ -232,88 +280,73 @@ impl Component for MinecraftSidebar {
             None
         };
         let compact = narrow_dock || self.compact.get();
+        let raised = self.style == MinecraftListStyle::Raised;
+        let inset = self.style.row_gap();
+        // 立体模式收起标题后用两倍行距分组，首组上方只保留正常边距。
+        let section_gap = if compact { 2.0 * inset } else { 0.0 };
         let height = self.viewport_height.as_ref().map(Binding::get);
-        let scrolling = height.is_some() || bounded;
-        // 仅展开时为文字预留滚动槽，收起后图标按整行居中。
-        let gutter = if scrolling && !compact {
-            MinecraftScrollView::SCROLLBAR_GUTTER
-        } else {
-            0.0
-        };
+        let scrolling = height.is_some() || bounded || layout.max_height.is_some();
         let mut sections = Vec::with_capacity(1 + self.groups.len());
         if !self.items.is_empty() {
-            sections.push(self.list(
-                &self.items,
-                &selection,
-                compact,
-                trail.as_ref(),
-                gutter,
-                false,
-            ));
+            sections.push(self.list(&self.items, &selection, compact, trail.as_ref(), false));
         }
         for group in &self.groups {
-            // 折叠后只保留组间留白和分隔线。
-            let heading = Node::component(
-                "heading",
-                Layout::default(),
-                GroupHeading {
-                    title: (!compact).then(|| group.title.clone()),
-                    font_size,
-                    gutter,
-                    text: colors.text_secondary,
-                    dark: colors.group_dark,
-                    light: colors.group_light,
-                },
-            );
+            let mut children = Vec::with_capacity(2);
+            if !compact || !raised {
+                children.push(Node::component(
+                    "heading",
+                    Layout::default(),
+                    GroupHeading {
+                        title: (!compact).then(|| group.title.clone()),
+                        font_size,
+                        text: colors.text_secondary,
+                        divider: (!raised).then_some([colors.group_dark, colors.group_light]),
+                    },
+                ));
+            }
+            children.push(self.list(&group.items, &selection, compact, trail.as_ref(), !raised));
             sections.push(Node::column(
                 format!("group:{}", group.id),
                 Layout::default(),
                 0.0,
-                vec![
-                    heading,
-                    self.list(
-                        &group.items,
-                        &selection,
-                        compact,
-                        trail.as_ref(),
-                        gutter,
-                        true,
-                    ),
-                ],
+                children,
             ));
         }
 
+        // 滚动导航和固定设置入口共用四边留白，紧凑时图标行仍为正方形。
+        let pane_layout = Layout {
+            padding: Some(inset.into()),
+            ..Layout::default()
+        };
         let pane = if scrolling {
             let mut scroll = MinecraftScrollView::new(Vec::new())
                 .with_children()
-                .frame(false);
+                .scrollbar_placement(MinecraftScrollbarPlacement::OverlayWithTrack);
             if let Some(offset) = &self.scroll_offset {
                 scroll = scroll.bind_offset(offset.clone());
             }
-            scroll.overlay_node(
-                &mut state.overlay,
+            // 有限高度时填满剩余区域，仅指定上限时允许短列表收缩。
+            let rule = if bounded { Length::Fill } else { Length::Auto };
+            Node::component_with_children(
+                "pane",
                 Layout {
                     height,
-                    height_rule: height.is_none().then_some(Length::Fill),
-                    ..Layout::default()
+                    height_rule: height.is_none().then_some(rule),
+                    max_height: layout.max_height,
+                    ..pane_layout
                 },
+                scroll,
+                section_gap,
                 sections,
-                compact,
             )
         } else {
-            Node::column("pane", Layout::default(), 0.0, sections)
+            Node::column("pane", pane_layout, section_gap, sections)
         };
-        // 停靠时父布局已经分配和绘制两条边。独立侧栏在同一宽度内自行留边。
-        let surface = Rect::new(0.0).with_fill(colors.surface);
-        let (surface, pane) = if docked {
-            (surface, pane)
-        } else {
-            let surface = surface.with_foreground(SideEdges(colors.border), Insets::default());
-            let inset = Layout {
-                padding: Some(Insets::new(BORDER_WIDTH, 0.0, BORDER_WIDTH, 0.0)),
-                ..Layout::default()
-            };
-            (surface, Node::column("interior", inset, 0.0, vec![pane]))
+        // 停靠区域统一持有边线，独立侧栏将框线交给当前节点参与合并。
+        let surface = SidebarSurface {
+            fill: colors.surface,
+            edges: (!docked).then_some(SideEdges(colors.border)),
+            intrinsic_width,
         };
         let element = Element::new(surface).with_children(0.0, vec![pane]);
         if let Some(trail) = trail {
@@ -324,14 +357,52 @@ impl Component for MinecraftSidebar {
     }
 }
 
+struct SidebarSurface {
+    fill: u32,
+    edges: Option<SideEdges>,
+    intrinsic_width: Option<f32>,
+}
+
+impl ElementExt for SidebarSurface {
+    fn height(&self) -> f32 {
+        0.0
+    }
+
+    fn intrinsic_width(&self) -> Option<f32> {
+        self.intrinsic_width
+    }
+
+    fn border_frame(&self) -> Option<BorderFrame> {
+        self.edges?.border_frame()
+    }
+
+    fn paint(
+        &self,
+        bounds: Bounds,
+        padding: Option<Insets>,
+        state: VisualState,
+        out: &mut Vec<Command>,
+    ) {
+        rect(
+            out,
+            bounds.x,
+            bounds.y,
+            bounds.width,
+            bounds.height,
+            self.fill,
+        );
+        if let Some(edges) = self.edges {
+            edges.paint(bounds, padding, state, out);
+        }
+    }
+}
+
 #[derive(Clone)]
 struct GroupHeading {
     title: Option<Binding<String>>,
     font_size: f32,
-    gutter: f32,
     text: u32,
-    dark: u32,
-    light: u32,
+    divider: Option<[u32; 2]>,
 }
 
 impl Component for GroupHeading {
@@ -351,13 +422,15 @@ impl ElementExt for GroupHeading {
 
     fn paint(&self, bounds: Bounds, _: Option<Insets>, _: VisualState, out: &mut Vec<Command>) {
         if let Some(title) = &self.title {
-            let area =
-                Insets::new(LIST_INSET, 4.0, self.gutter + 4.0, 2.0 * BORDER_WIDTH).apply(bounds);
+            let area = Insets::new(LIST_INSET, 4.0, LIST_INSET, 2.0 * BORDER_WIDTH).apply(bounds);
             Label::paint_text(out, &title.get(), area, self.font_size, self.text, false);
         }
+        let Some([dark, light]) = self.divider else {
+            return;
+        };
         let edge = BORDER_WIDTH.min(bounds.height * 0.5);
         let y = bounds.y + bounds.height - 2.0 * edge;
-        rect(out, bounds.x, y, bounds.width, edge, self.dark);
-        rect(out, bounds.x, y + edge, bounds.width, edge, self.light);
+        rect(out, bounds.x, y, bounds.width, edge, dark);
+        rect(out, bounds.x, y + edge, bounds.width, edge, light);
     }
 }

@@ -3,12 +3,12 @@
 use std::rc::Rc;
 
 use minecraftui_core::{
-    Binding, Bounds, Command, Component, ComponentContext, Element, ElementExt, Insets, Label,
-    Layout, Node, VisualState,
+    Binding, BorderEdges, BorderFrame, Bounds, Command, Component, ComponentContext, Element,
+    ElementExt, Insets, Label, Layout, Node, RectFrame, VisualState,
 };
 
 use crate::minecraft_scroll_view::MinecraftScrollView;
-use crate::ore_ui::{Bevel, paint_framed, rect};
+use crate::ore_ui::rect;
 use crate::oreui_colors::{BACKGROUND, INK, SURFACE};
 use crate::oreui_size::BORDER_WIDTH as BORDER;
 use crate::oreui_theme::MinecraftTheme;
@@ -98,8 +98,7 @@ impl MinecraftPanel {
     }
 
     /// 默认在两逻辑像素的框线以内摆放三个区域。
-    pub fn into_node(self, id: impl Into<String>, mut layout: Layout) -> Node {
-        layout.padding.get_or_insert(BORDER.into());
+    pub fn into_node(self, id: impl Into<String>, layout: Layout) -> Node {
         Node::component(id, layout, self)
     }
 
@@ -234,7 +233,11 @@ impl Component for MinecraftPanel {
         children.extend(self.header_node(colors));
         children.push(self.body_node());
         children.extend(self.footer_node(colors));
-        Element::new(PanelSurface(colors)).with_children(0.0, children)
+        Element::new(PanelSurface {
+            colors,
+            default_padding: cx.layout().padding.is_none(),
+        })
+        .with_children(0.0, children)
     }
 }
 
@@ -245,7 +248,10 @@ struct PanelColors {
     border: u32,
 }
 
-struct PanelSurface(PanelColors);
+struct PanelSurface {
+    colors: PanelColors,
+    default_padding: bool,
+}
 
 struct PanelLabel {
     text: Binding<String>,
@@ -264,14 +270,25 @@ impl ElementExt for PanelSurface {
         0.0
     }
 
-    fn paint(&self, bounds: Bounds, _: Option<Insets>, _: VisualState, out: &mut Vec<Command>) {
-        let border = self.0.border;
-        paint_framed(
+    fn border_frame(&self) -> Option<BorderFrame> {
+        let frame = BorderFrame::new(self.colors.border, BorderEdges::ALL);
+        // 显式内边距仍可覆盖面板的默认边框占位。
+        Some(if self.default_padding {
+            frame.with_insets()
+        } else {
+            frame
+        })
+    }
+
+    fn paint(&self, bounds: Bounds, _: Option<Insets>, state: VisualState, out: &mut Vec<Command>) {
+        let border = self.colors.border;
+        RectFrame::paint_framed_edges(
             out,
             bounds,
-            Bevel::flat(self.0.surface),
+            [self.colors.surface; 3],
             border,
             (0.0, border),
+            state.border_edges,
         );
     }
 }

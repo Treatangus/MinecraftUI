@@ -784,14 +784,34 @@ impl<T> Builder<'_, T> {
 
     /// 在父容器有足够空间时，为宽和高设置下限。
     pub fn min_size(self, width: f32, height: f32) -> Self {
-        self.declaration.layout.min_width = Some(width);
-        self.declaration.layout.min_height = Some(height);
-        self
+        self.min_width(width).min_height(height)
     }
 
     /// 限制节点的布局宽和高。
     pub fn max_size(self, width: f32, height: f32) -> Self {
+        self.max_width(width).max_height(height)
+    }
+
+    /// 仅设置宽度下限。
+    pub fn min_width(self, width: f32) -> Self {
+        self.declaration.layout.min_width = Some(width);
+        self
+    }
+
+    /// 仅设置高度下限。
+    pub fn min_height(self, height: f32) -> Self {
+        self.declaration.layout.min_height = Some(height);
+        self
+    }
+
+    /// 限制内容伸展的宽度，保留高度声明。
+    pub fn max_width(self, width: f32) -> Self {
         self.declaration.layout.max_width = Some(width);
+        self
+    }
+
+    /// 限制自然高度，适用于内容不足时自动收缩的滚动视口。
+    pub fn max_height(self, height: f32) -> Self {
         self.declaration.layout.max_height = Some(height);
         self
     }
@@ -823,6 +843,18 @@ impl<T> Builder<'_, T> {
     /// 设置内容内边距。显式的零内边距会覆盖控件默认值。
     pub fn padding(self, padding: impl Into<Insets>) -> Self {
         self.declaration.layout.padding = Some(padding.into());
+        self
+    }
+
+    /// 设置紧贴的标准外框是否共用边线，默认为自动合并。
+    pub fn border_collapse(self, mode: crate::BorderCollapse) -> Self {
+        self.declaration.layout.border_collapse = mode;
+        self
+    }
+
+    /// 限制控件绘制的外框边，可用 `|` 组合多个方向。
+    pub fn border_edges(self, edges: crate::BorderEdges) -> Self {
+        self.declaration.layout.border_edges = edges;
         self
     }
 
@@ -1160,6 +1192,7 @@ control_properties!(MinecraftSkinViewer {
     yaw: f32,
     interactive: impl Into<Binding<bool>>,
     background: impl Into<Binding<u32>>,
+    transparent_background: impl Into<Binding<bool>>,
     on_view_change: impl FnMut((f32, f32)) + 'static,
 });
 
@@ -1260,6 +1293,7 @@ impl Builder<'_, MinecraftPopHost> {
 
 control_properties!(MinecraftScrollView {
     scrollbar: crate::MinecraftScrollbarMode,
+    scrollbar_placement: crate::MinecraftScrollbarPlacement,
     items: Vec<Binding<String>>,
     font_size: f32,
     disabled: impl Into<Binding<bool>>,
@@ -1318,6 +1352,7 @@ control_properties!(MinecraftSettingItem {
 });
 content_slots!(MinecraftSettingItem { content, trailing });
 control_properties!(MinecraftLayout {
+    scrollbar_placement: crate::MinecraftScrollbarPlacement,
     start_width: f32,
     end_width: f32,
     top_height: f32,
@@ -1340,6 +1375,7 @@ impl Builder<'_, MinecraftLayout> {
 }
 
 control_properties!(MinecraftMain {
+    scrollbar_placement: crate::MinecraftScrollbarPlacement,
     offsets: MinecraftLayoutOffsets,
     gap: f32,
     scroll_height: f32,
@@ -1441,28 +1477,47 @@ impl Builder<'_, MinecraftListItem> {
     pub fn right_content(self, width: f32, compose: impl Fn(&mut Ui) + 'static) -> Self {
         self.configure(|item| item.right_content(width, compose))
     }
+
+    /// 自定义主内容，label 仍作为列表项的语义名称。
+    pub fn content(self, compose: impl Fn(&mut Ui) + 'static) -> Self {
+        self.configure(|item| item.content(compose))
+    }
+
+    /// 在主行下方放置通栏控件。
+    pub fn bottom_content(self, compose: impl Fn(&mut Ui) + 'static) -> Self {
+        self.configure(|item| item.bottom_content(compose))
+    }
 }
 
 /// 让传给 items 的行也能使用与独立列表项相同的 Ui 插槽。
 pub trait MinecraftListItemExt {
     fn left_content(self, width: f32, compose: impl Fn(&mut Ui) + 'static) -> Self;
     fn right_content(self, width: f32, compose: impl Fn(&mut Ui) + 'static) -> Self;
+    fn content(self, compose: impl Fn(&mut Ui) + 'static) -> Self;
+    fn bottom_content(self, compose: impl Fn(&mut Ui) + 'static) -> Self;
 }
 
 impl MinecraftListItemExt for MinecraftListItem {
     fn left_content(self, width: f32, compose: impl Fn(&mut Ui) + 'static) -> Self {
-        let children = named_content(compose);
-        self.left_slot(width, move || {
-            Node::column("content", Layout::default(), 0.0, children())
-        })
+        self.left_slot(width, list_content(compose))
     }
 
     fn right_content(self, width: f32, compose: impl Fn(&mut Ui) + 'static) -> Self {
-        let children = named_content(compose);
-        self.right_slot(width, move || {
-            Node::column("content", Layout::default(), 0.0, children())
-        })
+        self.right_slot(width, list_content(compose))
     }
+
+    fn content(self, compose: impl Fn(&mut Ui) + 'static) -> Self {
+        self.content_slot(list_content(compose))
+    }
+
+    fn bottom_content(self, compose: impl Fn(&mut Ui) + 'static) -> Self {
+        self.bottom_slot(list_content(compose))
+    }
+}
+
+fn list_content(compose: impl Fn(&mut Ui)) -> impl Fn() -> Node {
+    let children = named_content(compose);
+    move || Node::column("content", Layout::default(), 0.0, children())
 }
 
 control_properties!(MinecraftBreadcrumbs {
@@ -1653,6 +1708,7 @@ control_properties!(MinecraftOverlay {
 content_slots!(MinecraftOverlay { base, content });
 
 control_properties!(MinecraftDialog {
+    scroll_mode: crate::MinecraftDialogScrollMode,
     stack_actions: impl Into<Binding<bool>>,
     title: impl Into<Binding<String>>,
     text: impl Into<Binding<String>>,
@@ -1755,6 +1811,7 @@ control_properties!(MinecraftAvatar {
 
 control_properties!(MinecraftVirtualScroll {
     scrollbar: crate::MinecraftScrollbarMode,
+    scrollbar_placement: crate::MinecraftScrollbarPlacement,
     overscan: usize,
     item_key: impl Fn(usize) -> String + 'static,
     bind_offset: Signal<f32>,
