@@ -1,6 +1,6 @@
-//! 下拉、对话框、选项图标、只读和验证示例。
+/*! 下拉、对话框、选项图标、只读和验证示例。 */
 
-use minecraftui::{Binding, MinecraftSelectOption, MinecraftSelectPresentation, Signal, Ui};
+use minecraftui::{Binding, MinecraftSelectOption, MinecraftSelectPresentation, Ui};
 
 use crate::showcase::Preview;
 use crate::showcase::catalog::{ComponentPage, Group};
@@ -14,6 +14,11 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     supports_disabling: true,
     render: select,
     properties: &[
+        "height",
+        "bind_value",
+        "leading_icon",
+        "expand_icon",
+        "current_content",
         "options",
         "icon_size",
         "label",
@@ -23,26 +28,17 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
         "elevation",
         "readonly",
         "disabled",
+        "default_value",
+        "value",
     ],
     events: &["on_change(FnMut(ValueChange<Option<String>>))"],
-    dsl: r#"
-let difficulty = Signal::new(Some("easy".to_owned()));
-ui.minecraft_select("difficulty", difficulty)
-    .label("Difficulty")
-    .presentation(MinecraftSelectPresentation::Auto)
-    .icon_size(24.0)
-    .options(vec![
-        MinecraftSelectOption::new("easy", "Easy").icon("mc-home").icon_size(18.0),
-        MinecraftSelectOption::new("normal", "Normal").icon("mc-world"),
-        MinecraftSelectOption::new("hard", "Hard").icon("mc-warning"),
-    ]);
-"#,
+    example: sample!(forms::select),
 };
 
 fn select(ui: &mut Ui, preview: &Preview) {
     let options = difficulty_options(preview);
-    let difficulty = Signal::new(Some("option_normal".into()));
-    // 同一个选中值可交给两种展示方式，切换其中一项时同步另一项。
+    let difficulty = ui.state(Some("option_normal".into()));
+    /* 同一个选中值可交给两种展示方式，切换其中一项时同步另一项。 */
     for (id, label, presentation) in [
         (
             "anchored",
@@ -55,39 +51,48 @@ fn select(ui: &mut Ui, preview: &Preview) {
             MinecraftSelectPresentation::Dialog,
         ),
     ] {
-        ui.minecraft_text(label).text(preview.text(label));
-        ui.minecraft_select(id, difficulty.clone())
-            .options(options.clone())
-            .label(preview.text("dropdown"))
-            .placeholder(preview.text("dropdown"))
-            .empty_text(preview.text("empty"))
-            .presentation(presentation)
-            .disabled(preview.disabled());
+        ui.key(format!("text:{}", label), |ui| {
+            ui.text(preview.text(label));
+        });
+        ui.key(format!("select:{}", id), |ui| {
+            ui.select()
+                .bind_value(&difficulty)
+                .height(if presentation == MinecraftSelectPresentation::Dropdown {
+                    34.0
+                } else {
+                    48.0
+                })
+                .options(options.clone())
+                .label(preview.text("dropdown"))
+                .placeholder(preview.text("dropdown"))
+                .empty_text(preview.text("empty"))
+                .presentation(presentation)
+                .disabled(preview.disabled());
+        });
     }
-    ui.minecraft_text("shared")
-        .text(preview.text("select_shared"))
-        .font_size(13.0);
-    ui.minecraft_text("auto_label")
-        .text(preview.text("select_auto"));
-    ui.minecraft_select("auto", Signal::new(Some("option_normal".into())))
+    ui.text(preview.text("select_shared")).font_size(13.0);
+    ui.text(preview.text("select_auto"));
+    ui.select()
+        .default_value(Some("option_normal".into()))
         .options(options.clone())
         .label(preview.text("dropdown"))
         .presentation(MinecraftSelectPresentation::Auto)
         .disabled(preview.disabled());
     icon_examples(ui, preview);
 
-    ui.minecraft_text("readonly_label")
-        .text(preview.text("state_readonly"));
-    ui.minecraft_select("readonly", Signal::new(Some("option_easy".into())))
+    ui.text(preview.text("state_readonly"));
+    ui.select()
+        .default_value(Some("option_easy".into()))
         .options(options.clone())
         .readonly(true)
         .disabled(preview.disabled());
-    ui.minecraft_select("disabled", Signal::new(None))
+    ui.select()
         .options(options.clone())
         .placeholder(preview.text("state_disabled"))
         .disabled(true);
     validation_choice(ui, preview, options, |ui, state, options, selected| {
-        ui.minecraft_select("required_select", selected)
+        ui.select()
+            .bind_value(selected)
             .options(options)
             .placeholder(state.text("dropdown"))
             .disabled(state.disabled());
@@ -122,16 +127,21 @@ fn icon_examples(ui: &mut Ui, preview: &Preview) {
             MinecraftSelectPresentation::Dialog,
         ),
     ] {
-        ui.minecraft_text(label).text(preview.text(label));
-        ui.minecraft_select(id, Signal::new(Some("option_normal".into())))
-            .icon_size(if presentation == MinecraftSelectPresentation::Dialog {
-                28.0
-            } else {
-                20.0
-            })
-            .options(options.clone())
-            .label(preview.text("dropdown"))
-            .presentation(presentation)
-            .disabled(preview.disabled());
+        ui.key(format!("text:{}", label), |ui| {
+            ui.text(preview.text(label));
+        });
+        ui.key(format!("select:{}", id), |ui| {
+            ui.select()
+                .default_value(Some("option_normal".into()))
+                .icon_size(if presentation == MinecraftSelectPresentation::Dialog {
+                    28.0
+                } else {
+                    20.0
+                })
+                .options(options.clone())
+                .label(preview.text("dropdown"))
+                .presentation(presentation)
+                .disabled(preview.disabled());
+        });
     }
 }

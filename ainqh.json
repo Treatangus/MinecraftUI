@@ -1,0 +1,56 @@
+{
+  "adapter": "rust-cross",
+  "default_target": "windows",
+  "build_types": {
+    "debug": { "debuggable": true, "signing": "debug" },
+    "release": { "signing": "debug" }
+  },
+  "variants": {
+    "debug": { "build_type": "debug" },
+    "release": { "build_type": "release" },
+    "emulator": { "build_type": "release", "abis": ["x86_64"] },
+    "checks": { "build_type": "release", "abis": ["x86_64"], "application_id_suffix": ".checks" }
+  },
+  "modules": {
+    "app": {
+      "android": {
+        "namespace": "dev.minecraftui.gallery",
+        "min_sdk": 26,
+        "target_sdk": 35,
+        "compile_sdk": 37,
+        "version_name": "1.1",
+        "version_code": 6,
+        "abis": ["arm64-v8a"]
+      },
+      "path": ".",
+      "source_sets": {
+        "main": {
+          "sources": ["core/platform/android/kotlin", "apps/gallery/android/app/src/main/kotlin"],
+          "manifest": "apps/gallery/android/app/src/main/AndroidManifest.xml",
+          "res": "apps/gallery/android/app/src/main/res",
+          "assets": "assets/licenses"
+        },
+        "checks": {
+          "sources": ["apps/gallery/android/app/src/checks/kotlin"],
+          "manifest": "apps/gallery/android/app/src/checks/AndroidManifest.xml"
+        }
+      },
+      "rust": {
+        "locked": true,
+        "features": [],
+        "library": "minecraftui_gallery_android",
+        "package": "minecraftui-gallery-android"
+      },
+      "shrinker_rules": [
+        "core/platform/android/proguard-rust.pro"
+      ],
+      "type": "application"
+    }
+  },
+  "name": "minecraftUI",
+  "rust": {
+    "features": [],
+    "package": "minecraftui-gallery-desktop"
+  },
+  "version": 1
+}

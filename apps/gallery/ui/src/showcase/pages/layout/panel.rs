@@ -1,6 +1,6 @@
-//! 面板的固定区域、自定义插槽和相邻边框示例。
+/*! 面板的固定区域、自定义内容区域和相邻边框示例。 */
 
-use minecraftui::{MinecraftButtonStyle, Signal, Ui};
+use minecraftui::{MinecraftButtonVariant, Ui};
 
 use super::example_support::{DemoAction, action_result, demo_heading, demo_width};
 use crate::showcase::Preview;
@@ -25,38 +25,26 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
         "gap",
     ],
     events: &[],
-    dsl: r#"
-ui.column("summary").gap(0.0).content(|ui| {
-    ui.minecraft_panel("mode")
-        .content(|ui| { ui.minecraft_text("value").text("Survival"); });
-    ui.minecraft_panel("difficulty")
-        .content(|ui| { ui.minecraft_text("value").text("Normal"); });
-});
-
-// 面板贴合其他区域时也保留独立边框。
-ui.minecraft_panel("settings")
-    .border_collapse(BorderCollapse::Separate)
-    .title("World settings")
-    .subtitle("Local world")
-    .content(|ui| { ui.minecraft_text("seed").text("Seed: 42"); });
-"#,
+    example: sample!(layout::panel),
 };
 
 fn panel(ui: &mut Ui, preview: &Preview) {
     let width = demo_width(preview).min(560.0);
-    let action = Signal::new(None);
+    let action = ui.state(None);
     demo_heading(ui, preview, "panel_fixed_regions");
     world_settings_panel(ui, preview, width, &action);
     demo_heading(ui, preview, "panel_custom_regions");
     resource_workspace_panel(ui, preview, width, &action);
     action_result(ui, preview, action);
     demo_heading(ui, preview, "panel_shared_border");
-    // 紧贴的面板默认共用一条横边，间距由外层列控制。
-    ui.column("summary").width(width).gap(0.0).content(|ui| {
+    /* 紧贴的面板默认共用一条横边，间距由外层列控制。 */
+    ui.column().width(width).gap(0.0).content(|ui| {
         for key in ["panel_game_mode", "panel_difficulty"] {
             let label = preview.text(key);
-            ui.minecraft_panel(key).content(move |ui| {
-                ui.minecraft_text("value").text(label.clone()).wrap(true);
+            ui.key(format!("panel:{}", key), |ui| {
+                ui.panel().content(move |ui| {
+                    ui.text(label.clone()).wrap(true);
+                });
             });
         }
     });
@@ -65,18 +53,18 @@ fn panel(ui: &mut Ui, preview: &Preview) {
 fn world_settings_panel(ui: &mut Ui, preview: &Preview, width: f32, action: &DemoAction) {
     let content = preview.clone();
     let panel = ui
-        .minecraft_panel("world_settings")
+        .panel()
         .width(width)
         .actions_width(68.0)
         .actions(panel_actions(
             preview,
             action,
-            &[("panel_reload", MinecraftButtonStyle::Gray)],
+            &[("panel_reload", MinecraftButtonVariant::Secondary)],
         ))
         .body_height(super::example_support::demo_height(preview))
         .gap(8.0)
         .content(move |ui| {
-            // 正文的高度受限，滚动时标题和保存按钮留在视口外。
+            /* 正文的高度受限，滚动时标题和保存按钮留在视口外。 */
             for key in [
                 "panel_game_mode",
                 "panel_difficulty",
@@ -86,18 +74,20 @@ fn world_settings_panel(ui: &mut Ui, preview: &Preview, width: f32, action: &Dem
                 "panel_spawn_radius",
             ] {
                 let label = content.text(key);
-                ui.minecraft_app(key)
-                    .background(0xff48494a)
-                    .padding(7.0)
-                    .content(move |ui| {
-                        text_lines(ui, &label.get(), (width - 70.0).max(1.0), 14.0, false);
-                    });
+                ui.key(format!("app:{}", key), |ui| {
+                    ui.app()
+                        .background(0xff48494a)
+                        .padding(7.0)
+                        .content(move |ui| {
+                            text_lines(ui, &label.get(), (width - 70.0).max(1.0), 14.0, false);
+                        });
+                });
             }
         })
         .footer(panel_actions(
             preview,
             action,
-            &[("panel_save", MinecraftButtonStyle::Green)],
+            &[("panel_save", MinecraftButtonVariant::Primary)],
         ));
     if width >= 320.0 {
         panel
@@ -119,7 +109,7 @@ fn world_settings_panel(ui: &mut Ui, preview: &Preview, width: f32, action: &Dem
 
 fn resource_workspace_panel(ui: &mut Ui, preview: &Preview, width: f32, action: &DemoAction) {
     let (header, content) = (preview.clone(), preview.clone());
-    ui.minecraft_panel("resource_workspace")
+    ui.panel()
         .width(width)
         .header(move |ui| {
             panel_heading(
@@ -134,7 +124,7 @@ fn resource_workspace_panel(ui: &mut Ui, preview: &Preview, width: f32, action: 
         .actions(panel_actions(
             preview,
             action,
-            &[("panel_refresh", MinecraftButtonStyle::Gray)],
+            &[("panel_refresh", MinecraftButtonVariant::Secondary)],
         ))
         .content(move |ui| {
             text_lines(
@@ -149,8 +139,8 @@ fn resource_workspace_panel(ui: &mut Ui, preview: &Preview, width: f32, action: 
             preview,
             action,
             &[
-                ("cancel", MinecraftButtonStyle::Gray),
-                ("panel_apply", MinecraftButtonStyle::Green),
+                ("cancel", MinecraftButtonVariant::Secondary),
+                ("panel_apply", MinecraftButtonVariant::Primary),
             ],
         ));
 }
@@ -163,10 +153,10 @@ fn panel_heading(
     subtitle: &'static str,
 ) {
     let label_width = (width - 108.0).max(1.0);
-    ui.column("heading").gap(0.0).content(|ui| {
+    ui.column().gap(0.0).content(|ui| {
         text_lines(ui, &preview.text(title).get(), label_width, 18.0, false);
     });
-    ui.column("subtitle").gap(0.0).content(|ui| {
+    ui.column().gap(0.0).content(|ui| {
         text_lines(ui, &preview.text(subtitle).get(), label_width, 13.0, false);
     });
 }
@@ -174,23 +164,24 @@ fn panel_heading(
 fn panel_actions(
     preview: &Preview,
     action: &DemoAction,
-    buttons: &'static [(&'static str, MinecraftButtonStyle)],
+    buttons: &'static [(&'static str, MinecraftButtonVariant)],
 ) -> impl Fn(&mut Ui) + 'static {
     let preview = preview.clone();
     let action = action.clone();
     move |ui| {
         for &(key, style) in buttons {
             let action = action.clone();
-            ui.minecraft_button(key)
-                .text(preview.text(key))
-                .height(32.0)
-                .font_size(13.0)
-                .padding(minecraftui::Insets::new(4.0, 0.0, 4.0, 0.0))
-                .style(style)
-                .disabled(preview.disabled())
-                .on_activate(move |_| {
-                    action.set(Some(key));
-                });
+            ui.key(format!("button:{}", key), |ui| {
+                ui.button(preview.text(key))
+                    .height(32.0)
+                    .font_size(13.0)
+                    .padding(minecraftui::Insets::new(4.0, 0.0, 4.0, 0.0))
+                    .variant(style)
+                    .disabled(preview.disabled())
+                    .on_activate(move |_| {
+                        action.set(Some(key));
+                    });
+            });
         }
     }
 }

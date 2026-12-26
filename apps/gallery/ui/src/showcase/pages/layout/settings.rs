@@ -1,6 +1,6 @@
-//! 分区和设置项共用的音量、开关示例。
+/*! 分区和设置项共用的音量、开关示例。 */
 
-use minecraftui::{Binding, Signal, Ui};
+use minecraftui::{Signal, Ui};
 
 use crate::showcase::Preview;
 use crate::showcase::catalog::{ComponentPage, Group};
@@ -11,92 +11,73 @@ pub(in crate::showcase) const SECTION: ComponentPage = ComponentPage {
     icon: "blocks",
     supports_disabling: false,
     render: section,
-    properties: &["title", "description", "content", "gap"],
-    events: &[],
-    dsl: r#"
-ui.minecraft_section("audio")
-    .title("Audio")
-    .description("Music and sound levels")
-    .content(|ui| {
-        ui.minecraft_setting_item("music")
-            .title("Music")
-            .content(|ui| { ui.minecraft_slider("level").frame(false); });
-    });
-"#,
-};
-
-pub(in crate::showcase) const ITEM: ComponentPage = ComponentPage {
-    name: "MinecraftSettingItem",
-    group: Group::Layout,
-    icon: "settings",
-    supports_disabling: false,
-    render: setting_item,
     properties: &[
+        "leading_icon",
+        "density",
+        "divider",
+        "frame",
+        "header_content",
+        "header_padding",
+        "content_padding",
+        "actions",
         "title",
         "description",
-        "value",
         "content",
-        "trailing",
-        "divider",
+        "gap",
     ],
     events: &[],
-    dsl: r#"
-let volume = Signal::new(50_u8);
-let label = volume.clone();
-ui.minecraft_setting_item("volume")
-    .title("Music")
-    .value(Binding::derive(move || format!("{}%", label.get())))
-    .content(move |ui| {
-        ui.minecraft_slider("level").frame(false).bind_value(volume.clone());
-    });
-ui.minecraft_setting_item("background")
-    .title("Background music")
-    .trailing(|ui| { ui.minecraft_switch("enabled").width(76.0).frame(false); });
-"#,
+    example: sample!(layout::section),
+};
+
+/** 使用应用层组合函数展示设置，链接到真实源码。 */
+pub(in crate::showcase) const ITEM: ComponentPage = ComponentPage {
+    name: "SettingsExamples",
+    group: Group::Layout,
+    icon: "settings",
+    supports_disabling: true,
+    render: settings_examples,
+    properties: &[],
+    events: &[],
+    example: crate::examples::Example::file(include_str!("../../../settings/mod.rs")),
 };
 
 fn section(ui: &mut Ui, preview: &Preview) {
     let content = preview.clone();
-    ui.minecraft_section("playback")
+    ui.section()
         .title(preview.text("settings_audio"))
         .description(preview.text("settings_audio_description"))
         .content(move |ui| {
+            let master = ui.state(50);
+            let music = ui.state(30);
             volume_row(
                 ui,
                 &content,
                 "settings_master",
                 "settings_master_desc",
-                Signal::new(50),
+                master,
             );
-            volume_row(
-                ui,
-                &content,
-                "settings_music",
-                "settings_music_desc",
-                Signal::new(30),
-            );
+            volume_row(ui, &content, "settings_music", "settings_music_desc", music);
         });
 }
 
-fn setting_item(ui: &mut Ui, preview: &Preview) {
+fn settings_examples(ui: &mut Ui, preview: &Preview) {
+    let volume = ui.state(100);
+    let enabled = ui.state(true);
     volume_row(
         ui,
         preview,
         "settings_effects",
         "settings_effects_desc",
-        Signal::new(100),
+        volume,
     );
-    let enabled = Signal::new(true);
-    ui.minecraft_setting_item("playback")
-        .title(preview.text("settings_music"))
-        .description(preview.text("settings_music_desc"))
-        .divider(false)
-        .trailing(move |ui| {
-            ui.minecraft_switch("music")
-                .width(76.0)
-                .frame(false)
-                .bind_checked(enabled.clone());
-        });
+    crate::settings::switch_item(
+        ui,
+        preview.text("settings_music"),
+        Some(preview.text("settings_music_desc")),
+        &enabled,
+        preview.disabled(),
+        |_| {},
+    );
 }
 
 pub(in crate::showcase) fn volume_row(
@@ -106,16 +87,11 @@ pub(in crate::showcase) fn volume_row(
     description: &'static str,
     volume: Signal<u8>,
 ) {
-    let label = volume.clone();
-    let disabled = preview.disabled();
-    ui.minecraft_setting_item(title)
-        .title(preview.text(title))
-        .description(preview.text(description))
-        .value(Binding::derive(move || format!("{}%", label.get())))
-        .content(move |ui| {
-            ui.minecraft_slider("level")
-                .frame(false)
-                .bind_value(volume.clone())
-                .disabled(disabled.clone());
-        });
+    crate::settings::volume_item(
+        ui,
+        preview.text(title),
+        Some(preview.text(description)),
+        &volume,
+        preview.disabled(),
+    );
 }

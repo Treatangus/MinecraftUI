@@ -4,6 +4,10 @@ version.workspace = true
 edition = "2024"
 publish = false
 
+[features]
+inspector = ["minecraftui-skia/inspector"]
+
 [target.'cfg(target_os = "android")'.dependencies]
 minecraftui-core = { path = "../../runtime" }
 minecraftui-skia = { path = "../../render/skia" }
+minecraftui-audio = { path = "../../audio" }

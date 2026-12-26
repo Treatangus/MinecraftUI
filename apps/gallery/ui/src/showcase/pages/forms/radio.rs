@@ -1,6 +1,6 @@
-//! 单选项和单选组。
+/*! 单选项和单选组。 */
 
-use minecraftui::{MinecraftRadioGroupDirection, MinecraftRadioOption, Signal, Ui};
+use minecraftui::{MinecraftRadioGroupDirection, MinecraftRadioOption, Ui};
 
 use crate::showcase::Preview;
 use crate::showcase::catalog::{ComponentPage, Group};
@@ -17,24 +17,24 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
         "rotate",
         "color",
         "bind_selection",
+        "label_position",
+        "label_gap",
+        "label_content",
+        "indicator_size",
+        "frame",
         "readonly",
         "disabled",
         "font_size",
+        "default_selection",
+        "selection",
     ],
     events: &["on_change(FnMut(ValueChange<usize>))"],
-    dsl: r#"
-let mode = Signal::new(0_usize);
-ui.minecraft_radio("creative")
-    .text("Creative")
-    .rotate(true)
-    .option(1)
-    .bind_selection(mode);
-"#,
+    example: sample!(forms::radio),
 };
 
 fn radio(ui: &mut Ui, preview: &Preview) {
     if preview.example_width() >= 480.0 {
-        ui.row("shapes").gap(16.0).content(|ui| {
+        ui.row().gap(16.0).content(|ui| {
             radio_shape(ui, preview, "radio_square", false);
             radio_shape(ui, preview, "radio_diamond", true);
         });
@@ -42,11 +42,10 @@ fn radio(ui: &mut Ui, preview: &Preview) {
         radio_shape(ui, preview, "radio_square", false);
         radio_shape(ui, preview, "radio_diamond", true);
     }
-    ui.minecraft_text("radio_colors")
-        .text(preview.text("button_custom_colors"))
+    ui.text(preview.text("button_custom_colors"))
         .font_size(17.0);
-    let selection = Signal::new(0_usize);
-    ui.column("colored_radios").gap(6.0).content(|ui| {
+    let selection = ui.state(0_usize);
+    ui.column().gap(6.0).content(|ui| {
         for (index, (label, color)) in [
             ("button_color_orange", 0xffd85e30),
             ("button_color_purple", 0xff824bb0),
@@ -54,20 +53,22 @@ fn radio(ui: &mut Ui, preview: &Preview) {
         .into_iter()
         .enumerate()
         {
-            ui.minecraft_radio(label)
-                .text(preview.text(label))
-                .color(color)
-                .option(index)
-                .bind_selection(selection.clone())
-                .disabled(preview.disabled());
+            ui.key(format!("radio:{}", label), |ui| {
+                ui.radio()
+                    .text(preview.text(label))
+                    .color(color)
+                    .option(index)
+                    .bind_selection(&selection)
+                    .disabled(preview.disabled());
+            });
         }
     });
     let current = preview.clone();
-    ui.minecraft_form_field("validation")
+    ui.form_field()
         .required(true)
         .error(preview.text("selection_required"))
         .content(move |ui| {
-            ui.minecraft_radio("required_choice")
+            ui.radio()
                 .text(current.text("validation_example"))
                 .disabled(current.disabled());
         });
@@ -88,16 +89,11 @@ pub(in crate::showcase) const RADIO_GROUP_PAGE: ComponentPage = ComponentPage {
         "disabled",
         "font_size",
         "gap",
+        "default_selection",
+        "selection",
     ],
     events: &["on_change(FnMut(ValueChange<usize>))"],
-    dsl: r#"
-ui.minecraft_radio_group("modes")
-    .options(vec![
-        MinecraftRadioOption::new(0, "Survival"),
-        MinecraftRadioOption::new(1, "Creative"),
-    ])
-    .bind_selection(Signal::new(0_usize));
-"#,
+    example: sample!(forms::radio_group),
 };
 
 fn radio_group(ui: &mut Ui, preview: &Preview) {
@@ -108,45 +104,47 @@ fn radio_group(ui: &mut Ui, preview: &Preview) {
             MinecraftRadioOption::new(2, preview.text("state_disabled")).disabled(true),
         ]
     };
-    ui.minecraft_radio_group("vertical")
+    ui.radio_group()
         .label(preview.text("state_default"))
         .options(options())
         .direction(MinecraftRadioGroupDirection::Vertical)
-        .bind_selection(Signal::new(1))
+        .default_selection(1)
         .disabled(preview.disabled());
-    ui.minecraft_radio_group("inline")
+    ui.radio_group()
         .label(preview.text("state_readonly"))
         .options(options())
         .direction(MinecraftRadioGroupDirection::Horizontal)
-        .bind_selection(Signal::new(0))
+        .default_selection(0)
         .readonly(true)
         .disabled(preview.disabled());
 }
 
 fn radio_shape(ui: &mut Ui, preview: &Preview, shape: &'static str, rotate: bool) {
-    // 两种形状分别绑定选择值，便于对照同一状态下的绘制。
-    let selection = Signal::new(0);
-    ui.column(shape).gap(6.0).content(|ui| {
-        ui.minecraft_text("shape")
-            .text(preview.text(shape))
-            .font_size(17.0);
-        for (option, key) in ["radio_first", "radio_second"].into_iter().enumerate() {
-            ui.minecraft_radio(key)
-                .text(preview.text(key))
+    /* 两种形状分别绑定选择值，便于对照同一状态下的绘制。 */
+    let selection = ui.state(0);
+    ui.key(format!("column:{}", shape), |ui| {
+        ui.column().gap(6.0).content(|ui| {
+            ui.text(preview.text(shape)).font_size(17.0);
+            for (option, key) in ["radio_first", "radio_second"].into_iter().enumerate() {
+                ui.key(format!("radio:{}", key), |ui| {
+                    ui.radio()
+                        .text(preview.text(key))
+                        .rotate(rotate)
+                        .option(option)
+                        .bind_selection(&selection)
+                        .disabled(preview.disabled());
+                });
+            }
+            ui.radio()
+                .text(preview.text("state_readonly"))
                 .rotate(rotate)
-                .option(option)
-                .bind_selection(selection.clone())
+                .readonly(true)
+                .default_selection(0)
                 .disabled(preview.disabled());
-        }
-        ui.minecraft_radio("readonly")
-            .text(preview.text("state_readonly"))
-            .rotate(rotate)
-            .readonly(true)
-            .bind_selection(Signal::new(0))
-            .disabled(preview.disabled());
-        ui.minecraft_radio("disabled")
-            .text(preview.text("state_disabled"))
-            .rotate(rotate)
-            .disabled(true);
+            ui.radio()
+                .text(preview.text("state_disabled"))
+                .rotate(rotate)
+                .disabled(true);
+        });
     });
 }

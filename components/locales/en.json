@@ -4,5 +4,12 @@
   "oreui.picker.noOptions": "No options",
   "oreui.picker.search": "Search",
   "oreui.picker.noMatches": "No matches",
-  "oreui.picker.menu": "Menu"
+  "oreui.picker.menu": "Menu",
+  "oreui.file.choose": "Choose files",
+  "oreui.file.invalid": "Some files do not match the allowed types.",
+  "oreui.file.failure": "The file picker could not open.",
+  "oreui.file.required": "Select a file.",
+  "oreui.file.clear": "Clear selected files",
+  "oreui.input.clear": "Clear",
+  "oreui.input.password": "Toggle password visibility"
 }

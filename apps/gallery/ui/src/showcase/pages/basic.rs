@@ -1,3 +1,4 @@
+/*! 基础控件的 Gallery 页面声明。 */
 pub(in crate::showcase) mod button;
 pub(in crate::showcase) mod divider;
 pub(in crate::showcase) mod formatted_text;

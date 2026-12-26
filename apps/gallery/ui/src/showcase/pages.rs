@@ -1,4 +1,4 @@
-//! 按侧边栏的控件分类组织展示页。
+/*! 按侧边栏的控件分类组织展示页。 */
 
 pub(super) mod basic;
 pub(super) mod cards;

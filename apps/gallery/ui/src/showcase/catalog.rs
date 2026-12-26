@@ -1,4 +1,4 @@
-//! 组件目录为导航、总览和详情页提供同一份索引。
+/*! 组件目录为导航、总览和详情页提供同一份索引。 */
 
 use minecraftui::{Locale, Ui};
 
@@ -6,16 +6,26 @@ use crate::locales::messages;
 
 use super::{Preview, pages::*};
 
+/** 组件在导航目录中的功能分类。 */
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Group {
+    /** 基础展示与操作控件。 */
     Basic,
+    /** 卡片及其内容控件。 */
     Cards,
+    /** 输入、选择与表单校验控件。 */
     Forms,
+    /** 页面切换与导航控件。 */
     Navigation,
+    /** 内容排列、分区与自适应容器。 */
     Layout,
+    /** 表格和数据展示控件。 */
     Data,
+    /** 对话框、抽屉和其他覆盖层。 */
     Overlays,
+    /** 进度、提醒及加载反馈控件。 */
     Feedback,
+    /** 主题、语言和环境设置。 */
     Configuration,
 }
 
@@ -32,6 +42,7 @@ impl Group {
         Self::Configuration,
     ];
 
+    /** 返回该分类的本地化资源键。 */
     pub(super) const fn key(self) -> &'static str {
         match self {
             Self::Basic => "group_basic",
@@ -47,30 +58,43 @@ impl Group {
     }
 }
 
+/** 目录、示例渲染与文档站共同使用的页面登记项。 */
 pub(super) struct ComponentPage {
+    /** 框架类型名，同时用作稳定页面标识。 */
     pub name: &'static str,
+    /** 页面所在的导航分类。 */
     pub group: Group,
+    /** 目录使用的内置图标名。 */
     pub icon: &'static str,
+    /** 页面是否允许整体切换示例控件的可用状态。 */
     pub supports_disabling: bool,
+    /** 构建当前示例和交互状态的界面函数。 */
     pub render: fn(&mut Ui, &Preview),
+    /** 展示页列出的主要配置方法。 */
     pub properties: &'static [&'static str],
+    /** 展示页列出的回调及参数类型。 */
     pub events: &'static [&'static str],
-    pub dsl: &'static str,
+    /** 参与编译并向文档导出源码的最小示例。 */
+    pub example: crate::examples::Example,
 }
 
 impl ComponentPage {
-    pub fn label(&self, locale: Locale) -> &str {
+    /** 读取指定语言的组件名称。 */
+    pub(super) fn label(&self, locale: Locale) -> &str {
         messages().message(locale, self.name)
     }
 
-    pub fn description(&self, locale: Locale) -> String {
+    /** 读取当前组件的用途说明。 */
+    pub(super) fn description(&self, locale: Locale) -> String {
         self.message(locale, "description")
     }
 
-    pub fn usage(&self, locale: Locale) -> String {
+    /** 读取当前组件的用法提示。 */
+    pub(super) fn usage(&self, locale: Locale) -> String {
         self.message(locale, "usage")
     }
 
+    /** 按组件类型名与条目后缀查询本地化文案。 */
     fn message(&self, locale: Locale, suffix: &str) -> String {
         messages()
             .message(locale, &format!("{}.{suffix}", self.name))
@@ -86,9 +110,10 @@ pub(super) fn pages(group: Group) -> impl Iterator<Item = &'static ComponentPage
     PAGES.iter().filter(move |page| page.group == group)
 }
 
-// 保持各组的侧边栏顺序。每个组件只注册一次。
+/* 保持各组的侧边栏顺序。每个组件只注册一次。 */
 pub(super) const PAGES: &[ComponentPage] = &[
     basic::button::PAGE,
+    basic::button::ICON_BUTTON,
     basic::switch::PAGE,
     basic::slider::PAGE,
     basic::icon::PAGE,
@@ -106,7 +131,7 @@ pub(super) const PAGES: &[ComponentPage] = &[
     forms::form::PAGE,
     forms::form_field::PAGE,
     forms::text_field::PAGE,
-    forms::textarea::PAGE,
+    forms::text_area::PAGE,
     forms::select::PAGE,
     forms::autocomplete::PAGE,
     forms::checkbox::PAGE,
@@ -125,18 +150,18 @@ pub(super) const PAGES: &[ComponentPage] = &[
     navigation::expansion_panel::EXPANSION_PANELS_PAGE,
     navigation::stepper::PAGE,
     layout::app::PAGE,
-    layout::layout::PAGE,
+    layout::app_layout::PAGE,
     layout::settings::SECTION,
     layout::settings::ITEM,
     layout::main::PAGE,
     layout::container::PAGE,
-    layout::row::PAGE,
-    layout::column::PAGE,
+    layout::grid_row::PAGE,
+    layout::grid_column::PAGE,
     layout::spacer::PAGE,
     layout::panel::PAGE,
-    layout::appbar::PAGE,
-    layout::appbar::APPBAR_BUTTON_PAGE,
-    layout::appbar::APPBAR_ICON_PAGE,
+    layout::app_bar::PAGE,
+    layout::app_bar::APPBAR_BUTTON_PAGE,
+    layout::app_bar::APPBAR_ICON_PAGE,
     layout::header::PAGE,
     layout::drawer::PAGE,
     layout::scroll_view::PAGE,
@@ -144,6 +169,7 @@ pub(super) const PAGES: &[ComponentPage] = &[
     data::table::PAGE,
     data::data_table::PAGE,
     data::avatar::PAGE,
+    data::image::PAGE,
     data::badge::PAGE,
     data::chip::PAGE,
     data::skin_viewer::PAGE,
@@ -159,7 +185,44 @@ pub(super) const PAGES: &[ComponentPage] = &[
     feedback::skeleton::PAGE,
     feedback::loading_mask::PAGE,
     feedback::pop_host::PAGE,
-    configuration::defaults_provider::PAGE,
     configuration::locale_provider::PAGE,
     configuration::oreui_theme::PAGE,
 ];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    /** 检查每个短示例在独立 UI 中也能挂载、布局和绘制。 */
+    #[test]
+    fn all_examples_are_compiled_and_rendered_from_the_displayed_source() {
+        let mut total = 0;
+        for page in PAGES {
+            let source = page.example.source();
+            assert!(!source.trim().is_empty(), "{}", page.name);
+            if let Some(run) = page.example.run {
+                let mut ui = Ui::new();
+                run(&mut ui);
+                let mut app = minecraftui::Application::from_ui(ui);
+                app.layout(minecraftui::Bounds {
+                    x: 0.,
+                    y: 0.,
+                    width: 480.,
+                    height: 640.,
+                });
+                app.tick(16);
+                let _ = app.commands();
+                total += 1;
+            }
+        }
+        assert_eq!(total, PAGES.len() - 2);
+        let Some(output) = std::env::var_os("MINECRAFTUI_API_MANIFEST") else {
+            return;
+        };
+        let pages=PAGES.iter().map(|page|serde_json::json!({
+            "name":page.name,"group":page.group.key(),"properties":page.properties,"events":page.events,
+            "code":page.example.source(),"function":page.example.function,
+        })).collect::<Vec<_>>();
+        let catalog = serde_json::json!({"pages":pages,"views":super::super::combinations::documented_views()});
+        std::fs::write(output, serde_json::to_vec(&catalog).unwrap()).unwrap();
+    }
+}

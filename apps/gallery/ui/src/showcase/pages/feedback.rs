@@ -1,3 +1,4 @@
+/*! 状态与反馈的 Gallery 页面声明。 */
 pub(in crate::showcase) mod alert;
 mod animation_toggle;
 pub(in crate::showcase) mod loading_mask;

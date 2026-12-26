@@ -1,4 +1,4 @@
-//! 头像的尺寸、图片和样式示例。
+/*! 头像的尺寸、图片和样式示例。 */
 
 use minecraftui::{MinecraftAvatarSize, MinecraftAvatarVariant, Ui};
 
@@ -23,15 +23,8 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
         "rounded",
         "elevation",
     ],
-    events: &["on_click(FnMut())"],
-    dsl: r#"
-ui.minecraft_avatar("profile")
-    .text("MC")
-    .icon("players")
-    .icon_size(32.0)
-    .variant(MinecraftAvatarVariant::Outlined)
-    .size(MinecraftAvatarSize::Large);
-"#,
+    events: &["on_activate(FnMut(InputSource))"],
+    example: sample!(data::avatar),
 };
 
 fn avatar(ui: &mut Ui, preview: &Preview) {
@@ -51,20 +44,26 @@ fn avatar(ui: &mut Ui, preview: &Preview) {
         })
         .enumerate()
     {
-        ui.row(format!("size_row_{index}")).gap(6.0).content(|ui| {
-            for (key, preset, text) in sizes.iter().copied() {
-                ui.minecraft_avatar(key).text(text).size(preset);
-            }
+        ui.key(format!("size_row_{index}"), |ui| {
+            ui.row().gap(6.0).content(|ui| {
+                for (key, preset, text) in sizes.iter().copied() {
+                    ui.key(format!("avatar:{}", key), |ui| {
+                        ui.avatar().text(text).size(preset);
+                    });
+                }
+            });
         });
     }
     avatar_heading(ui, preview, "avatar_images");
-    ui.row("images").gap(8.0).content(|ui| {
+    ui.row().gap(8.0).content(|ui| {
         for (id, radius) in [("square", 0.0), ("round", 32.0)] {
-            ui.minecraft_avatar(id)
-                .size(MinecraftAvatarSize::Large)
-                .src(AVATAR)
-                .alt(preview.text("avatar_images"))
-                .rounded(radius);
+            ui.key(format!("avatar:{}", id), |ui| {
+                ui.avatar()
+                    .size(MinecraftAvatarSize::Large)
+                    .src(AVATAR)
+                    .alt(preview.text("avatar_images"))
+                    .rounded(radius);
+            });
         }
     });
     avatar_heading(ui, preview, "avatar_variants");
@@ -83,40 +82,44 @@ fn avatar(ui: &mut Ui, preview: &Preview) {
     .into_iter()
     .enumerate()
     {
-        ui.row(format!("variant_row_{index}"))
-            .gap(8.0)
-            .content(|ui| {
+        ui.key(format!("variant_row_{index}"), |ui| {
+            ui.row().gap(8.0).content(|ui| {
                 for (index, variant) in variants.into_iter().enumerate() {
-                    ui.minecraft_avatar(index.to_string())
-                        .text("A")
-                        .size(MinecraftAvatarSize::Small)
-                        .variant(variant);
+                    ui.key(format!("avatar:{}", index), |ui| {
+                        ui.avatar()
+                            .text("A")
+                            .size(MinecraftAvatarSize::Small)
+                            .variant(variant);
+                    });
                 }
             });
+        });
     }
     avatar_heading(ui, preview, "avatar_icons");
-    ui.row("icons").gap(8.0).content(|ui| {
+    ui.row().gap(8.0).content(|ui| {
         for ((key, preset, _), icon_size) in sizes.into_iter().zip([16.0, 24.0, 32.0]) {
-            ui.minecraft_avatar(key)
-                .icon("players")
-                .icon_size(icon_size)
-                .color(0xff3c8527)
-                .size(preset);
+            ui.key(format!("avatar:{}", key), |ui| {
+                ui.avatar()
+                    .icon("players")
+                    .icon_size(icon_size)
+                    .color(0xff3c8527)
+                    .size(preset);
+            });
         }
     });
     avatar_heading(ui, preview, "avatar_radius");
-    ui.row("shape_and_color").gap(8.0).content(|ui| {
-        ui.minecraft_avatar("square")
+    ui.row().gap(8.0).content(|ui| {
+        ui.avatar()
             .icon("world")
             .size((42.0, 42.0))
             .rounded(0.0)
             .color(0xff356c45);
-        ui.minecraft_avatar("subtle_radius")
+        ui.avatar()
             .text("UI")
             .size((52.0, 52.0))
             .rounded(8.0)
             .color(0xff7041a1);
-        ui.minecraft_avatar("circle")
+        ui.avatar()
             .text("MC")
             .size((62.0, 62.0))
             .rounded(31.0)
@@ -125,7 +128,7 @@ fn avatar(ui: &mut Ui, preview: &Preview) {
 }
 
 fn avatar_heading(ui: &mut Ui, preview: &Preview, key: &'static str) {
-    ui.minecraft_text(key)
-        .text(preview.text(key))
-        .font_size(17.0);
+    ui.key(format!("text:{}", key), |ui| {
+        ui.text(preview.text(key)).font_size(17.0);
+    });
 }

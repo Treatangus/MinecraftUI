@@ -1,9 +1,9 @@
-//! 普通滚动与虚拟列表。
+/*! 普通滚动与虚拟列表。 */
 
 use super::example_support::{demo_heading, demo_height};
 use minecraftui::{
-    Binding, Layout, Length, MinecraftIconSet, MinecraftListItem, MinecraftScrollbarMode,
-    MinecraftScrollbarPlacement, Node, Signal, Ui,
+    Binding, Length, MinecraftButtonVariant, MinecraftIconSet, MinecraftScrollbarMode,
+    MinecraftScrollbarPlacement, ScrollController, Signal, Ui,
 };
 
 use crate::showcase::Preview;
@@ -28,38 +28,25 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
         "disabled",
     ],
     events: &[],
-    dsl: r#"
-ui.minecraft_scroll_view("scroll")
-    .height(Length::Auto)
-    .max_height(320.0)
-    .scrollbar(MinecraftScrollbarMode::Auto)
-    .scrollbar_placement(MinecraftScrollbarPlacement::OverlayWithTrack)
-    .gap(6.0)
-    .content(|ui| {
-        ui.minecraft_text_field("name").placeholder("World name");
-        for index in 0..12 {
-            ui.minecraft_text(index.to_string()).text(format!("Row {index}"));
-        }
-    });
-"#,
+    example: sample!(layout::scroll_view),
 };
 
 fn scroll_view(ui: &mut Ui, preview: &Preview) {
-    let offset = Signal::new(0.0);
+    let offset = ui.state(0.0);
     let height = demo_height(preview);
-    let always = Signal::new(false);
-    let overlay = Signal::new(true);
-    ui.minecraft_switch("scroll_always")
+    let always = ui.state(false);
+    let overlay = ui.state(true);
+    ui.switch()
         .text(preview.text("scroll_always"))
-        .bind_checked(always.clone())
+        .bind_checked(&always)
         .disabled(preview.disabled());
-    ui.minecraft_switch("scroll_overlay")
+    ui.switch()
         .text(preview.text("scroll_overlay"))
-        .bind_checked(overlay.clone())
+        .bind_checked(&overlay)
         .disabled(preview.disabled());
     let list = preview.clone();
     let position = offset.clone();
-    ui.scope("scroll_mode", move |ui| {
+    ui.view(move |ui| {
         let mode = if always.get() {
             MinecraftScrollbarMode::Always
         } else {
@@ -70,7 +57,7 @@ fn scroll_view(ui: &mut Ui, preview: &Preview) {
         } else {
             MinecraftScrollbarPlacement::Reserved
         };
-        ui.minecraft_scroll_view("biomes")
+        ui.scroll_view()
             .height(Length::Auto)
             .max_height(height)
             .scrollbar(mode)
@@ -84,42 +71,46 @@ fn scroll_view(ui: &mut Ui, preview: &Preview) {
                     .map(|key| list.text(key))
                     .collect(),
             )
-            .bind_offset(position.clone())
+            .bind_offset(&position)
             .disabled(list.disabled());
     });
     scroll_reset(ui, preview, offset);
     let content = preview.clone();
-    ui.minecraft_panel("inputs")
+    ui.panel()
         .title(preview.text("scroll_form"))
         .content(move |ui| {
-            ui.minecraft_scroll_view("fields")
+            ui.scroll_view()
                 .height(height)
                 .scrollbar_placement(MinecraftScrollbarPlacement::Overlay)
                 .gap(10.0)
                 .disabled(content.disabled())
                 .content(|ui| {
                     for name in BIOMES {
-                        ui.minecraft_text_field(name)
-                            .placeholder(content.text(name))
-                            .disabled(content.disabled());
+                        ui.key(format!("text_field:{}", name), |ui| {
+                            ui.text_field()
+                                .placeholder(content.text(name))
+                                .disabled(content.disabled());
+                        });
                     }
                 });
         });
     demo_heading(ui, preview, "scroll_hidden");
-    ui.minecraft_scroll_view("hidden")
+    ui.scroll_view()
         .height(height)
         .scrollbar(MinecraftScrollbarMode::Hidden)
         .disabled(preview.disabled())
         .content(|ui| {
             for key in BIOMES {
-                ui.minecraft_list_item(key, key)
-                    .label(preview.text(key))
-                    .icon(MinecraftIconSet::Normal, "world")
-                    .subtitle(preview.text("table_caption"));
+                ui.key(format!("list_item:{}", key), |ui| {
+                    ui.list_item(key)
+                        .title(preview.text(key))
+                        .icon(MinecraftIconSet::Normal, "world")
+                        .description(preview.text("table_caption"));
+                });
             }
         });
     demo_heading(ui, preview, "scroll_framed");
-    ui.minecraft_scroll_view("framed")
+    ui.scroll_view()
         .height(height)
         .frame(true)
         .items(
@@ -146,27 +137,59 @@ pub(in crate::showcase) const VIRTUAL_SCROLL_PAGE: ComponentPage = ComponentPage
         "scrollbar",
         "scrollbar_placement",
         "item_key",
+        "controller",
+        "estimated_item_size",
+        "item_size_by",
+        "retain_state",
         "bind_offset",
         "disabled",
     ],
     events: &[],
-    dsl: r#"
-ui.minecraft_virtual_scroll("seed_rows", 1_000, 32.0, |index| {
-    Node::component(
-        index.to_string(), Layout::default(),
-        MinecraftText::new(format!("Seed {index}")),
-    )
-})
-.height(340.0)
-.scrollbar_placement(MinecraftScrollbarPlacement::Overlay)
-.overscan(4);
-"#,
+    example: sample!(layout::virtual_scroll),
 };
 
 fn virtual_scroll(ui: &mut Ui, preview: &Preview) {
-    let offset = Signal::new(0.0);
+    let controller = ui.saveable_scroll("gallery/biomes");
+    let target = controller.clone();
+    let disabled = preview.disabled();
+    let available = (preview.example_width() - 34.).max(80.);
+    let fit = (available / (90. * preview.font_scale.get().max(1.)))
+        .floor()
+        .clamp(1., 10.) as usize;
+    let group_width = available / fit as f32;
+    ui.view(move |ui| {
+        let groups = ui.remember(ScrollController::new);
+        let current = target.anchor().index / 100;
+        let reveal = groups.clone();
+        ui.effect((fit, current), move || {
+            reveal.scroll_to_index(current.saturating_sub(fit / 2));
+            || {}
+        });
+        let target = target.clone();
+        let locked = disabled.clone();
+        ui.lazy_row(10usize, move |ui, index| {
+            let target = target.clone();
+            let first = 100 * index;
+            ui.button(format!("{}–{}", first + 1, first + 100))
+                .height(40.)
+                .margin_horizontal(2.)
+                .font_size(14.)
+                .variant(if current == index {
+                    MinecraftButtonVariant::Primary
+                } else {
+                    MinecraftButtonVariant::Secondary
+                })
+                .test_tag(format!("jump-{first}"))
+                .disabled(locked.clone())
+                .on_activate(move |_| target.scroll_to_index(first));
+        })
+        .height(40.)
+        .controller(&groups)
+        .item_size(group_width)
+        .disabled(disabled.clone());
+    });
     let content = preview.clone();
-    ui.minecraft_virtual_scroll("virtual", 1_000, 52.0, move |index| {
+    ui.virtual_scroll(1_000, 52.0, move |ui, index| {
         let locale = content.locale.clone();
         let name = content.text(BIOMES[index % BIOMES.len()]);
         let label = Binding::derive(move || {
@@ -176,28 +199,27 @@ fn virtual_scroll(ui: &mut Ui, preview: &Preview) {
                 name.get()
             )
         });
-        Node::component(
-            index.to_string(),
-            Layout::default(),
-            MinecraftListItem::new(index.to_string(), label).icon(
+        ui.list_item(index.to_string())
+            .title(label)
+            .test_tag(format!("biome-{index}"))
+            .icon(
                 MinecraftIconSet::Normal,
                 if index % 2 == 0 { "world" } else { "star" },
-            ),
-        )
+            );
     })
+    .item_key(|index| format!("biome-{index}"))
     .height(demo_height(preview) + 40.0)
     .scrollbar_placement(MinecraftScrollbarPlacement::Overlay)
     .overscan(3)
-    .bind_offset(offset.clone())
+    .controller(&controller)
     .disabled(preview.disabled());
-    scroll_reset(ui, preview, offset);
+    scroll_reset(ui, preview, controller.offset_signal());
 }
 
 fn scroll_reset(ui: &mut Ui, preview: &Preview, offset: Signal<f32>) {
-    ui.minecraft_link("first")
-        .text(preview.text("back_to_first_row"))
+    ui.link(preview.text("back_to_first_row"))
         .disabled(preview.disabled())
-        .on_click(move || {
+        .on_activate(move |_| {
             offset.set(0.0);
         });
 }

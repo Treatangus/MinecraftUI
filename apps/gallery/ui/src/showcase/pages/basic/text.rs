@@ -1,6 +1,6 @@
-//! 文字的字号、颜色和禁用状态示例。
+/*! 文字的字号、颜色和禁用状态示例。 */
 
-use minecraftui::Ui;
+use minecraftui::{TextSpan, Typography, Ui};
 
 use crate::showcase::Preview;
 use crate::showcase::catalog::{ComponentPage, Group};
@@ -11,28 +11,44 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     icon: "edit",
     supports_disabling: true,
     render: text,
-    properties: &["text", "font_size", "color", "disabled", "wrap"],
+    properties: &[
+        "text",
+        "font_size",
+        "color",
+        "disabled",
+        "wrap",
+        "max_lines",
+        "overflow",
+        "text_align",
+        "font_weight",
+        "typography",
+        "font_family",
+    ],
     events: &[],
-    dsl: r#"
-ui.minecraft_text("title")
-    .text("World settings")
-    .font_size(22.0)
-    .color(0xffffffff);
-"#,
+    example: sample!(basic::text),
 };
 
 fn text(ui: &mut Ui, preview: &Preview) {
-    ui.minecraft_text("title")
-        .text(preview.text("preview_title"))
+    ui.text(preview.text("preview_title"))
+        .typography(Typography::Heading)
         .font_size(24.0)
         .disabled(preview.disabled());
-    ui.minecraft_text("caption")
-        .text(preview.text("banner"))
+    ui.text(preview.text("banner"))
         .wrap(true)
         .font_size(14.0)
         .color(0xffa5e78d)
         .disabled(preview.disabled());
-    ui.minecraft_text("disabled")
-        .text(preview.text("state_disabled"))
-        .disabled(true);
+    ui.text(preview.text("state_disabled")).disabled(true);
+    ui.rich_text([
+        TextSpan::new("Ore UI  ").bold(true).color(0xffa5e78d),
+        TextSpan::new("ABC  ").underline(true),
+        TextSpan::new("123").italic(true),
+    ])
+    .disabled(preview.disabled());
+    let filename = "Forest-Paths-Resource-Pack-High-Resolution-0.4.0.zip";
+    ui.text(filename)
+        .max_width(crate::dimensions::WIDTH_LARGE)
+        .max_lines(1)
+        .overflow(minecraftui::TextOverflow::MiddleEllipsis)
+        .tooltip(filename);
 }

@@ -1,6 +1,21 @@
 /.ainqh/
 /target/
-/docs/
+/docs/*
+!/docs/src/
+!/docs/src/**
+!/docs/*.md
+!/docs/PROJECT-TREE.txt
 /.vs/
-/ainqh.json
-/scripts/Invoke-Ainqh.ps1
+/.idea/
+*.xcuserstate
+xcuserdata/
+.DS_Store
+
+# Android 本机配置、签名材料与安装包
+local.properties
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.apk
+*.aab

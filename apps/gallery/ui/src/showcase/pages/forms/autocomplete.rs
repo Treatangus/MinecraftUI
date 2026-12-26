@@ -1,6 +1,6 @@
-//! 自动补全的筛选、禁用和验证示例。
+/*! 自动补全的筛选、禁用和验证示例。 */
 
-use minecraftui::{Binding, Signal, Ui};
+use minecraftui::{Binding, Ui};
 
 use crate::showcase::Preview;
 use crate::showcase::catalog::{ComponentPage, Group};
@@ -15,6 +15,10 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     render: autocomplete,
     properties: &[
         "options",
+        "clearable",
+        "bind_value",
+        "leading_content",
+        "trailing_content",
         "icon_size",
         "placeholder",
         "empty_text",
@@ -22,23 +26,25 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
         "elevation",
         "readonly",
         "disabled",
+        "default_value",
+        "value",
+        "leading_icon",
+        "trailing_icon",
     ],
     events: &[
         "on_search(FnMut(String))",
         "on_change(FnMut(ValueChange<Option<String>>))",
+        "on_clear(FnMut())",
     ],
-    dsl: r#"
-ui.minecraft_autocomplete("biome", Signal::new(None))
-    .placeholder("Search")
-    .icon_size(20.0)
-    .options(vec![MinecraftSelectOption::new("forest", "Forest").icon("mc-world")]);
-"#,
+    example: sample!(forms::autocomplete),
 };
 
 fn autocomplete(ui: &mut Ui, preview: &Preview) {
     let options = difficulty_options(preview);
     let suggestions = options.clone();
-    ui.minecraft_autocomplete("find", Signal::new(None))
+    ui.autocomplete()
+        .clearable(true)
+        .leading_icon("mc-magnifying-glass")
         .icon_size(20.0)
         .options(Binding::derive(move || {
             suggestions
@@ -51,23 +57,24 @@ fn autocomplete(ui: &mut Ui, preview: &Preview) {
         .placeholder(preview.text("search"))
         .empty_text(preview.text("empty"))
         .disabled(preview.disabled());
-    ui.minecraft_autocomplete("no_filter", Signal::new(None))
+    ui.autocomplete()
         .options(options.clone())
         .placeholder(preview.text("dropdown"))
         .no_filter(true)
         .disabled(preview.disabled());
-    ui.minecraft_text("readonly_label")
-        .text(preview.text("state_readonly"));
-    ui.minecraft_autocomplete("readonly", Signal::new(Some("option_normal".into())))
+    ui.text(preview.text("state_readonly"));
+    ui.autocomplete()
+        .default_value(Some("option_normal".into()))
         .options(options.clone())
         .readonly(true)
         .disabled(preview.disabled());
-    ui.minecraft_autocomplete("disabled", Signal::new(None))
+    ui.autocomplete()
         .options(options.clone())
         .placeholder(preview.text("state_disabled"))
         .disabled(true);
     validation_choice(ui, preview, options, |ui, state, options, selected| {
-        ui.minecraft_autocomplete("required_search", selected)
+        ui.autocomplete()
+            .bind_value(selected)
             .options(options)
             .placeholder(state.text("search"))
             .disabled(state.disabled());

@@ -1,185 +1,81 @@
-mod minecraft_alert;
-mod minecraft_app;
-mod minecraft_appbar;
-mod minecraft_appbar_button;
-mod minecraft_appbar_icon;
-mod minecraft_autocomplete;
-mod minecraft_avatar;
-mod minecraft_badge;
-mod minecraft_breadcrumbs;
-mod minecraft_button;
-mod minecraft_button_tabs;
-mod minecraft_card;
-mod minecraft_card_actions;
-mod minecraft_card_item;
-mod minecraft_card_subtitle;
-mod minecraft_card_text;
-mod minecraft_card_title;
-mod minecraft_checkbox;
-mod minecraft_chip;
-mod minecraft_col;
-mod minecraft_confirm;
-mod minecraft_container;
-mod minecraft_data_table;
-mod minecraft_defaults_provider;
-mod minecraft_dialog;
-mod minecraft_divider;
-mod minecraft_drawer;
-mod minecraft_expansion_panel;
-mod minecraft_expansion_panels;
-mod minecraft_file_input;
-mod minecraft_form;
-mod minecraft_form_field;
-mod minecraft_formatted_text;
-mod minecraft_header;
-mod minecraft_icon;
-mod minecraft_icon_frame;
-mod minecraft_layout;
-mod minecraft_link;
-mod minecraft_list;
-mod minecraft_list_item;
-mod minecraft_loading_mask;
-mod minecraft_locale_provider;
-mod minecraft_main;
-mod minecraft_menu;
-mod minecraft_number_input;
-mod minecraft_overlay;
-mod minecraft_pagination;
-mod minecraft_panel;
-mod minecraft_pop_host;
-mod minecraft_progress;
-mod minecraft_radio;
-mod minecraft_radio_group;
-mod minecraft_row;
-mod minecraft_scroll_view;
-mod minecraft_section;
-mod minecraft_select;
-mod minecraft_setting_item;
-mod minecraft_sidebar;
-mod minecraft_skeleton;
-mod minecraft_skin_viewer;
-mod minecraft_slider;
-mod minecraft_snackbar;
-mod minecraft_spacer;
-mod minecraft_spinner;
-mod minecraft_stepper;
-mod minecraft_switch;
-mod minecraft_table;
-mod minecraft_tabs;
-mod minecraft_text;
-mod minecraft_text_field;
-mod minecraft_textarea;
-mod minecraft_tooltip;
-mod minecraft_virtual_scroll;
-mod ore_ui;
-mod oreui_colors;
-mod oreui_theme;
+/*! Minecraft Ore UI 控件。分类模块和根导出指向同一套实现。 */
+#![deny(missing_docs)]
 
-pub use minecraft_alert::{MinecraftAlert, MinecraftAlertVariant};
-pub use minecraft_app::MinecraftApp;
-pub use minecraft_appbar::{MinecraftAppbar, MinecraftAppbarPosition};
-pub use minecraft_appbar_button::MinecraftAppbarButton;
-pub use minecraft_appbar_icon::MinecraftAppbarIcon;
-pub use minecraft_autocomplete::MinecraftAutocomplete;
-pub use minecraft_avatar::{MinecraftAvatar, MinecraftAvatarSize, MinecraftAvatarVariant};
-pub use minecraft_badge::MinecraftBadge;
-pub use minecraft_breadcrumbs::{MinecraftBreadcrumbItem, MinecraftBreadcrumbs};
-pub use minecraft_button::{MinecraftButton, MinecraftButtonDefaults, MinecraftButtonStyle};
-pub use minecraft_button_tabs::{MinecraftButtonTabs, MinecraftButtonTabsStyle};
-pub use minecraft_card::MinecraftCard;
-pub use minecraft_card_actions::MinecraftCardActions;
-pub use minecraft_card_item::MinecraftCardItem;
-pub use minecraft_card_subtitle::MinecraftCardSubtitle;
-pub use minecraft_card_text::MinecraftCardText;
-pub use minecraft_card_title::MinecraftCardTitle;
-pub use minecraft_checkbox::MinecraftCheckbox;
-pub use minecraft_chip::MinecraftChip;
-pub use minecraft_col::{MinecraftCol, MinecraftGridBreakpoint};
-pub use minecraft_confirm::MinecraftConfirm;
-pub use minecraft_container::MinecraftContainer;
-pub use minecraft_data_table::{
-    MinecraftDataColumn, MinecraftDataLoadingHeight, MinecraftDataRow, MinecraftDataSort,
-    MinecraftDataSortOrder, MinecraftDataTable, MinecraftDataTableMode, MinecraftDataTableOptions,
-    MinecraftDataValue,
+/** 常用控件。 */
+pub mod basic;
+pub use basic::*;
+/** 表格与数据。 */
+pub mod data;
+pub use data::*;
+/** 进度与反馈。 */
+pub mod feedback;
+pub use feedback::*;
+/** 表单与编辑。 */
+pub mod forms;
+pub use forms::*;
+/** 弹层和对话框。 */
+pub mod layers;
+pub use layers::*;
+/** 栅格与滚动。 */
+pub mod layout;
+pub use layout::*;
+/** 图像、图标与媒体。 */
+pub mod media;
+pub use media::*;
+/** 导航与选择。 */
+pub mod navigation;
+pub use navigation::*;
+/** 应用窗口与导航栏。 */
+pub mod shell;
+pub use shell::*;
+/** 卡片、分区与展开面板。 */
+pub mod surfaces;
+pub use surfaces::*;
+/** 文本与本地化。 */
+pub mod text;
+pub use text::*;
+/** 定义可复用的主题、密度、外框与颜色。 */
+pub mod design;
+pub use design::theme::{MinecraftTheme, MinecraftThemeColors, OreUiTheme};
+pub use design::{Color, Density, FrameMode, Motion, ThemeColor, Typography};
+use design::{
+    colors as oreui_colors, geometry as oreui_size, paint as ore_ui, theme as oreui_theme,
 };
-pub use minecraft_defaults_provider::{MinecraftDefaults, MinecraftDefaultsProvider};
-pub use minecraft_dialog::{MinecraftDialog, MinecraftDialogActions, MinecraftDialogScrollMode};
-pub use minecraft_divider::MinecraftDivider;
-pub use minecraft_drawer::{MinecraftDrawer, MinecraftDrawerMode};
-pub use minecraft_expansion_panel::{MinecraftExpansionPanel, MinecraftExpansionValue};
-pub use minecraft_expansion_panels::MinecraftExpansionPanels;
-pub use minecraft_file_input::{
-    MinecraftFileInput, MinecraftFileInputVariant, MinecraftFileLocation, MinecraftFilePicker,
-    MinecraftFilePickerRequest, MinecraftFilePickerResult, MinecraftSelectedFile,
-};
-pub use minecraft_form::{
-    MinecraftForm, MinecraftFormActions, MinecraftFormHandle, MinecraftFormResult,
-    MinecraftValidateOn,
-};
-pub use minecraft_form_field::MinecraftFormField;
-pub use minecraft_formatted_text::{MinecraftFormatEdition, MinecraftFormattedText};
-pub use minecraft_header::MinecraftHeader;
-pub use minecraft_icon::{MinecraftIcon, MinecraftIconSet};
-pub use minecraft_icon_frame::MinecraftIconFrame;
-pub use minecraft_layout::MinecraftLayout;
-pub use minecraft_link::MinecraftLink;
-pub use minecraft_list::{
-    MinecraftList, MinecraftListDivider, MinecraftListEvent, MinecraftListMode,
-    MinecraftListSelectionStyle, MinecraftListStyle,
-};
-pub use minecraft_list_item::MinecraftListItem;
-pub use minecraft_loading_mask::MinecraftLoadingMask;
-pub use minecraft_locale_provider::{MinecraftLocaleProvider, MinecraftLocaleSettings};
-pub use minecraft_main::{MinecraftLayoutOffsets, MinecraftMain};
-pub use minecraft_menu::{MinecraftMenu, MinecraftMenuItem};
-pub use minecraft_number_input::MinecraftNumberInput;
-pub use minecraft_overlay::{MinecraftOverlay, MinecraftOverlayLocation};
-pub use minecraft_pagination::MinecraftPagination;
-pub use minecraft_panel::MinecraftPanel;
-pub use minecraft_pop_host::{MinecraftPopHost, MinecraftPopQueue};
-pub use minecraft_progress::{MinecraftProgress, MinecraftProgressStyle, MinecraftProgressVariant};
-pub use minecraft_radio::MinecraftRadio;
-pub use minecraft_radio_group::{
-    MinecraftRadioGroup, MinecraftRadioGroupDirection, MinecraftRadioOption,
-};
-pub use minecraft_row::{MinecraftGridJustify, MinecraftRow};
-pub use minecraft_scroll_view::{
-    MinecraftScrollView, MinecraftScrollbarMode, MinecraftScrollbarPlacement,
-};
-pub use minecraft_section::MinecraftSection;
-pub use minecraft_select::{MinecraftSelect, MinecraftSelectOption, MinecraftSelectPresentation};
-pub use minecraft_setting_item::MinecraftSettingItem;
-pub use minecraft_sidebar::{MinecraftSidebar, MinecraftSidebarGroup};
-pub mod oreui_size;
-pub use minecraft_skeleton::MinecraftSkeleton;
-pub use minecraft_skin_viewer::{
-    MinecraftSkinError, MinecraftSkinPose, MinecraftSkinTexture, MinecraftSkinViewer,
-};
-pub use minecraft_slider::MinecraftSlider;
-pub use minecraft_snackbar::{
-    MinecraftSnackbar, MinecraftSnackbarLocation, MinecraftSnackbarVariant,
-};
-pub use minecraft_spacer::MinecraftSpacer;
-pub use minecraft_spinner::{MinecraftSpinner, MinecraftSpinnerColor};
-pub use minecraft_stepper::{
-    MinecraftStepper, MinecraftStepperActions, MinecraftStepperItem, MinecraftStepperValue,
-};
-pub use minecraft_switch::MinecraftSwitch;
-pub use minecraft_table::{
-    MinecraftTable, MinecraftTableAlign, MinecraftTableCell, MinecraftTableRow,
-};
-pub use minecraft_tabs::{
-    MinecraftTabActivation, MinecraftTabItem, MinecraftTabs, MinecraftTabsDirection,
-};
-pub use minecraft_text::MinecraftText;
-pub use minecraft_text_field::{MinecraftTextField, MinecraftTextFilter};
-pub use minecraft_textarea::MinecraftTextarea;
-pub use minecraft_tooltip::{MinecraftTooltip, MinecraftTooltipPlacement};
-pub use minecraft_virtual_scroll::MinecraftVirtualScroll;
-pub use oreui_size::OreUiSize;
-pub use oreui_theme::{MinecraftTheme, MinecraftThemeColors, OreUiTheme};
+#[cfg(feature = "inspector")]
+mod inspector;
+#[cfg(feature = "inspector")]
+pub use inspector::Inspector;
+mod dsl;
+pub use dsl::{Builder, Layer, LayerDismissReason, Modifier, Size, StackContent, Ui};
 
-/// 用同类型的新声明更新无局部状态的控件及其回调。
+/** 需要延迟构建的子节点。仅在框架内部使用，应用的组合函数直接接收 Ui。 */
+type NodeContent = std::rc::Rc<dyn Fn() -> Vec<minecraftui_core::Node>>;
+/** 保留调用方捕获的可变状态，闭包可由同一控件的不同输入路径共用。 */
+type EventHandler<Event, Result = ()> = std::rc::Rc<std::cell::RefCell<dyn FnMut(Event) -> Result>>;
+/** 变更事件携带旧值、新值与输入来源。 */
+type ChangeHandler<Value> = EventHandler<minecraftui_core::ValueChange<Value>>;
+/** 多个交互路径共用的激活回调，参数标记真实的输入来源。 */
+type ActivationHandler = EventHandler<minecraftui_core::InputSource>;
+/** 无参数的关闭、取消或清空通知。 */
+type NotificationHandler = std::rc::Rc<std::cell::RefCell<dyn FnMut()>>;
+
+/** 同一位置的重复声明按出现次序区分，其他位置条件前插时保留原有局部身份。
+仅用于应用栏、栅格列等短序列。可重排的业务集合由数据键标识。
+*/
+#[track_caller]
+fn append_child<T>(siblings: &mut Vec<(String, T)>, child: T) {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let mut hash = DefaultHasher::new();
+    std::panic::Location::caller().hash(&mut hash);
+    let prefix = format!("@{:x}.", hash.finish());
+    let order = siblings
+        .iter()
+        .filter(|(id, _)| id.starts_with(&prefix))
+        .count();
+    siblings.push((format!("{prefix}{order}"), child));
+}
+
+/** 用同类型的新声明更新无局部状态的控件及其回调。 */
 fn replace_props<T: minecraftui_core::Control>(
     current: &mut T,
     declaration: &mut dyn minecraftui_core::Control,
@@ -189,4 +85,19 @@ fn replace_props<T: minecraftui_core::Control>(
     };
     std::mem::swap(current, next);
     true
+}
+
+/** 只在测试时读取已核定的行为。构造器和文档的断言相互独立。 */
+#[cfg(test)]
+fn verify_default(key: &str, actual: bool) {
+    let metadata: serde_json::Value =
+        serde_json::from_str(include_str!("../../docs/src/defaults.json")).unwrap();
+    assert!(actual, "{key} 的约定默认值为 true");
+    assert_eq!(metadata[key]["value"].as_bool(), Some(actual), "{key}");
+    assert!(
+        metadata[key]["when"]
+            .as_str()
+            .is_some_and(|text| !text.is_empty()),
+        "{key}"
+    );
 }

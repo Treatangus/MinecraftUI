@@ -4,6 +4,11 @@ version.workspace = true
 edition = "2024"
 publish = false
 
+[features]
+inspector = ["minecraftui/inspector"]
+
 [dependencies]
 minecraftui = { path = "../../../include" }
-minecraftui-skia = { path = "../../../core/render/skia" }
+
+[dev-dependencies]
+serde_json = "1.0"

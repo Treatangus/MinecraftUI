@@ -4,6 +4,7 @@
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|fontScale|density|locale|layoutDirection|keyboard|keyboardHidden|navigation"
             android:enableOnBackInvokedCallback="true"
             android:windowSoftInputMode="adjustResize">
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts"/>
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>

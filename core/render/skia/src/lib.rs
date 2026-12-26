@@ -1,42 +1,61 @@
+/*! Skia 栅格和 Vulkan 命令执行器。 */
+mod cache;
+use cache::ImageCache;
+pub use cache::{RenderCacheBudget, RenderCacheStats};
+#[cfg(feature = "inspector")]
+mod diagnostics;
+#[cfg(feature = "inspector")]
+pub use diagnostics::RenderStage;
+mod execution;
+mod vulkan;
+use execution::{Execution, FrameTarget};
+pub use execution::{GpuError, RenderError, RenderMode, RenderPath, RenderReport};
+#[cfg(any(target_os = "android", test))]
+pub use vulkan::android::{AndroidSwapchain, PresentError};
 mod icons;
 mod images;
+mod raster_images;
 mod retained;
 mod text;
 mod texture;
 
 pub use images::decode_png_texture;
-pub use retained::{FrameUpdate, RetainedFrame};
+pub use retained::{DamageAreas, DamageRect, FrameUpdate, RetainedFrame};
 pub use text::text_metrics;
 
 use std::sync::Once;
 
-use icons::IconCache;
-use images::PngCache;
 use minecraftui_core::{Bounds, Command, FormattedTextRun, LabelAlign};
-use skia_safe::{
-    AlphaType, Canvas, Color, ColorSpace, ColorType, Font, ImageInfo, Matrix, Paint, PaintStyle,
-    RRect, Rect, Typeface, graphics, surfaces,
-};
+use skia_safe::{Canvas, Color, Font, Matrix, Paint, PaintStyle, RRect, Rect, Typeface, graphics};
 use text::{TextFace, with_engine};
-use texture::TextureCache;
 
+/** 单个 RGBA 帧缓冲允许申请的最大字节数。 */
 pub const MAX_FRAME_BYTES: usize = 256 * 1024 * 1024;
 
-pub const NOTO_LICENSE: &str = include_str!("../../../../assets/fonts/OFL.txt");
-pub const MCUI_ICON_LICENSE: &str = include_str!("../../../../assets/icons/LICENSE");
+/** 随应用分发的 Noto 字体许可原文。 */
+pub const NOTO_LICENSE: &str = include_str!("../../../../assets/licenses/OFL.txt");
+/** 随应用分发的图标资源许可原文。 */
+pub const MCUI_ICON_LICENSE: &str = include_str!("../../../../assets/licenses/mcui-icons-MIT.txt");
 
+/** Skia 全局字形缓存的默认字节上限。 */
 const MAX_GLYPH_CACHE_BYTES: usize = 16 * 1024 * 1024;
 static GLYPH_CACHE_BUDGET: Once = Once::new();
 
+/** 一次文本绘制采用的字体选择、倾斜和阴影配置。 */
 #[derive(Clone, Copy)]
 struct TextPaintStyle {
+    /** 选择固定界面字形或按字号匹配。 */
     face: TextFace,
+    /** 是否在绘制时倾斜字形。 */
     italic: bool,
+    /** 阴影相对原始基线的偏移量。 */
     shadow_offset: f32,
+    /** 是否为后续文本保留当前片段的推进量。 */
     measure_tail: bool,
 }
 
 impl TextPaintStyle {
+    /** 创建无倾斜和阴影的普通文字配置。 */
     fn plain(fixed_face: bool) -> Self {
         Self {
             face: if fixed_face {
@@ -50,6 +69,7 @@ impl TextPaintStyle {
         }
     }
 
+    /** 按目标字号和样式配置字体并应用粗体或斜体。 */
     fn font(self, face: Typeface, size: f32) -> Font {
         let mut font = Font::new(face, size);
         font.set_embolden(matches!(self.face, TextFace::BoldBody));
@@ -60,19 +80,26 @@ impl TextPaintStyle {
     }
 }
 
+/** 执行核心绘制命令的 Skia 渲染器。设备状态和图像预算由实例独立持有。 */
 pub struct Renderer {
-    icons: IconCache,
-    images: PngCache,
-    textures: TextureCache,
+    /** 当前窗口的执行策略、设备与最近一次结果。 */
+    execution: Execution,
+    /** 开发构建中可选的单帧计时。 */
+    #[cfg(feature = "inspector")]
+    trace: Option<diagnostics::Trace>,
+    /** 与当前渲染器同寿命的图像和路径缓存。 */
+    cache: ImageCache,
 }
 
 impl Default for Renderer {
+    /** 按默认策略构造独立渲染器。 */
     fn default() -> Self {
         Self::new()
     }
 }
 
 impl Renderer {
+    /** 创建图像缓存并配置全局字形预算，首次绘制时按需打开设备。 */
     pub fn new() -> Self {
         GLYPH_CACHE_BUDGET.call_once(|| {
             if graphics::font_cache_limit() > MAX_GLYPH_CACHE_BYTES {
@@ -80,21 +107,24 @@ impl Renderer {
             }
         });
         Self {
-            icons: IconCache::default(),
-            images: PngCache::default(),
-            textures: TextureCache::default(),
+            execution: Execution::default(),
+            #[cfg(feature = "inspector")]
+            trace: None,
+            cache: ImageCache::default(),
         }
     }
 
+    /** 在内存压力下回收可重新生成的绘制资源。 */
     pub fn trim(&mut self) {
+        if let Some(device) = self.execution.device.as_mut() {
+            device.trim();
+        }
         text::trim();
-        self.icons = IconCache::default();
-        self.images = PngCache::default();
-        self.textures = TextureCache::default();
+        self.cache.clear();
         graphics::purge_font_cache();
     }
 
-    /// 绘制到 sRGB 的 RGBA8 表面，输出底色全不透明。
+    /** 绘制到 sRGB 的 RGBA8 表面，输出底色全不透明。 */
     pub fn draw(
         &mut self,
         list: &[Command],
@@ -104,58 +134,20 @@ impl Renderer {
         row_bytes: usize,
         scale: f32,
     ) -> bool {
-        self.draw_frame(
-            list,
-            pixels,
-            width,
-            height,
-            row_bytes,
-            scale,
-            FrameUpdate::Full,
-        )
+        self.try_draw(list, pixels, width, height, row_bytes, scale)
+            .is_ok()
     }
 
-    fn draw_frame(
+    /** GPU 表面可跨帧保留，最外层保存点保护上一帧之外的坐标和裁剪状态。 */
+    fn paint_commands(
         &mut self,
         list: &[Command],
-        pixels: &mut [u8],
-        width: usize,
-        height: usize,
-        row_bytes: usize,
+        canvas: &Canvas,
         scale: f32,
         update: FrameUpdate,
-    ) -> bool {
-        // 在包装宿主缓冲区之前校验尺寸、步幅和内存预算。
-        let Some(minimum_row) = width.checked_mul(4) else {
-            return false;
-        };
-        let Some(required_bytes) = row_bytes.checked_mul(height) else {
-            return false;
-        };
-        let (Ok(width), Ok(height)) = (i32::try_from(width), i32::try_from(height)) else {
-            return false;
-        };
-        if width == 0
-            || height == 0
-            || row_bytes < minimum_row
-            || required_bytes > pixels.len()
-            || required_bytes > MAX_FRAME_BYTES
-            || !scale.is_finite()
-            || scale <= 0.0
-        {
-            return false;
-        }
-        let info = ImageInfo::new(
-            (width, height),
-            ColorType::RGBA8888,
-            AlphaType::Premul,
-            ColorSpace::new_srgb(),
-        );
-        let Some(mut surface) = surfaces::wrap_pixels(&info, pixels, row_bytes, None) else {
-            return false;
-        };
-        let canvas = surface.canvas();
-        // 在设备坐标下限定清屏与重绘范围，再应用窗口和应用自身的缩放。
+    ) {
+        let initial = canvas.save();
+        /* 在设备坐标下限定清屏与重绘范围，再应用窗口和应用自身的缩放。 */
         if let FrameUpdate::Region {
             left,
             top,
@@ -168,6 +160,23 @@ impl Renderer {
                 None,
                 false,
             );
+        }
+        if let FrameUpdate::Regions(areas) = update {
+            let rects: Vec<_> = areas
+                .as_slice()
+                .iter()
+                .map(|rect| {
+                    skia_safe::IRect::new(
+                        rect.left as i32,
+                        rect.top as i32,
+                        rect.right as i32,
+                        rect.bottom as i32,
+                    )
+                })
+                .collect();
+            let mut clip = skia_safe::Region::new();
+            clip.set_rects(&rects);
+            canvas.clip_region(&clip, None);
         }
         canvas.clear(Color::from_argb(255, 72, 73, 74));
         canvas.scale((scale, scale));
@@ -198,6 +207,15 @@ impl Renderer {
                     canvas.save();
                     canvas.rotate(*degrees, Some((*center).into()));
                     transform = canvas.local_to_device_as_3x3();
+                }
+                Command::PushMirrorX { center_x } => {
+                    canvas.save();
+                    let offset = center_x * 2.;
+                    if offset.is_finite() {
+                        canvas.translate((offset, 0.));
+                        canvas.scale((-1., 1.));
+                        transform = canvas.local_to_device_as_3x3();
+                    }
                 }
                 Command::PushTranslation { x, y } => {
                     canvas.save();
@@ -264,7 +282,7 @@ impl Renderer {
                 }
                 Command::RectMatrix { x, y, colors } => {
                     paint.set_anti_alias(false);
-                    // 相邻矩阵单元共用像素边界，避免非整数缩放时出现缝隙。
+                    /* 相邻矩阵单元共用像素边界，避免非整数缩放时出现缝隙。 */
                     let (x, y) = snap_edges(&transform, *x, *y);
                     for (row, colors) in colors.iter().enumerate() {
                         for (column, color) in colors.iter().enumerate() {
@@ -285,7 +303,7 @@ impl Renderer {
                     path,
                     color,
                 } => self
-                    .icons
+                    .cache
                     .draw_path(canvas, *bounds, *view_size, path, *color),
                 Command::IconPixels {
                     bounds,
@@ -294,20 +312,30 @@ impl Renderer {
                     pixel_size,
                     color,
                 } => self
-                    .icons
+                    .cache
                     .draw_pixels(canvas, *bounds, *view_box, path, *pixel_size, *color),
-                Command::IconPng { bounds, png } => self.icons.draw_png(canvas, *bounds, png),
+                Command::IconPng { bounds, png } => self.cache.draw_png(canvas, *bounds, png),
                 Command::PngImage {
                     bounds,
                     png,
                     fallback_commands,
                 } => {
-                    if self.images.draw(canvas, *bounds, png) && *fallback_commands > 0 {
+                    if self.cache.draw_cover(canvas, *bounds, png) && *fallback_commands > 0 {
                         let _ = commands.nth(*fallback_commands - 1);
                     }
                 }
+                Command::Image {
+                    bounds,
+                    source,
+                    image,
+                    linear,
+                    tint,
+                } => {
+                    self.cache
+                        .draw_image(canvas, *bounds, *source, image, *linear, *tint);
+                }
                 Command::TexturedQuads { texture, quads } => {
-                    self.textures.draw(canvas, texture, quads);
+                    self.cache.draw_texture(canvas, texture, quads);
                 }
                 Command::Text {
                     x,
@@ -326,7 +354,7 @@ impl Renderer {
                     paint.set_anti_alias(true);
                     paint.set_color(color_argb(*color));
                     let fixed_face = matches!(command, Command::StyledText { .. });
-                    self.draw_text(
+                    Self::draw_text(
                         canvas,
                         text,
                         (*x, *y),
@@ -363,14 +391,23 @@ impl Renderer {
                     size,
                     color,
                     align,
+                    weight,
                 } => {
                     paint.set_anti_alias(true);
                     paint.set_color(color_argb(*color));
                     with_engine(|engine| {
-                        engine
-                            .label(text, *size, bounds.width)
-                            .draw(canvas, *bounds, *size, *align, &paint);
+                        engine.label(text, *size, bounds.width).draw_weighted(
+                            canvas,
+                            *bounds,
+                            *size,
+                            *align,
+                            &paint,
+                            *weight == minecraftui_core::FontWeight::Bold,
+                        );
                     });
+                }
+                Command::Paragraph { bounds, block } => {
+                    text::draw_paragraph(canvas, *bounds, block)
                 }
                 Command::FormattedText {
                     x,
@@ -380,12 +417,11 @@ impl Renderer {
                     runs,
                     obfuscation_phase,
                 } if width.is_finite() && *width > 0.0 && size.is_finite() && *size > 0.0 => {
-                    self.draw_formatted_text(
+                    Self::draw_formatted_text(
                         canvas,
                         runs,
                         (*x, *baseline),
-                        *width,
-                        *size,
+                        (*width, *size),
                         *obfuscation_phase,
                         &mut paint,
                     );
@@ -393,12 +429,11 @@ impl Renderer {
                 _ => {}
             }
         }
-        canvas.restore_to_count(frame_save_count);
-        true
+        canvas.restore_to_count(initial);
     }
 
+    /** 在当前画布上绘制带字形回退和可选阴影的文字。 */
     fn draw_text(
-        &mut self,
         canvas: &Canvas,
         text: &str,
         (mut pen, baseline): (f32, f32),
@@ -427,13 +462,12 @@ impl Renderer {
         pen
     }
 
+    /** 在统一基线上排列已解析样式的片段并处理混淆效果。 */
     fn draw_formatted_text(
-        &mut self,
         canvas: &Canvas,
         runs: &[FormattedTextRun],
         (mut x, baseline): (f32, f32),
-        width: f32,
-        size: f32,
+        (width, size): (f32, f32),
         obfuscation_phase: Option<u8>,
         paint: &mut Paint,
     ) {
@@ -468,8 +502,8 @@ impl Renderer {
                 shadow_offset: if style.obfuscated { size * 0.08 } else { 0.0 },
                 measure_tail: true,
             };
-            // 用实际字体宽度连接不同颜色和格式的片段。
-            let end = self.draw_text(canvas, &run.text, (x, baseline), size, font, paint);
+            /* 用实际字体宽度连接不同颜色和格式的片段。 */
+            let end = Self::draw_text(canvas, &run.text, (x, baseline), size, font, paint);
             let run_width = end.min(right) - x;
             let thickness = (size / 16.0).max(1.0);
             if run_width > 0.0 {
@@ -491,6 +525,7 @@ impl Renderer {
     }
 }
 
+/** 按统一基线绘制一段已经选好字体的文字。 */
 fn paint_glyph_run(
     canvas: &Canvas,
     text: &str,
@@ -506,12 +541,13 @@ fn paint_glyph_run(
     canvas.draw_str(text, (x, y), font, paint);
 }
 
+/** 把命令中的 ARGB 整数转换为 Skia 颜色。 */
 fn color_argb(argb: u32) -> Color {
     let [alpha, red, green, blue] = argb.to_be_bytes();
     Color::from_argb(alpha, red, green, blue)
 }
 
-/// 普通线条和九宫矩阵共用设备像素边界，平移和嵌套缩放都计入取整。
+/** 普通线条和九宫矩阵共用设备像素边界，平移和嵌套缩放都计入取整。 */
 fn snap_edges<const N: usize>(
     transform: &Matrix,
     x: [f32; N],

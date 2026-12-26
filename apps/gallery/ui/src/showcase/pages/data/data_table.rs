@@ -1,8 +1,8 @@
-//! 数据表格的交互、加载状态和服务端分页示例。
+/*! 数据表格的交互、加载状态和服务端分页示例。 */
 
 use minecraftui::{
     Binding, MinecraftDataColumn, MinecraftDataLoadingHeight, MinecraftDataRow,
-    MinecraftDataSortOrder, MinecraftDataTableMode, MinecraftDataTableOptions, Signal, Ui,
+    MinecraftDataSortOrder, MinecraftDataTableMode, MinecraftDataTableOptions, Ui,
 };
 
 use crate::showcase::Preview;
@@ -38,27 +38,22 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
         "on_options_change(FnMut(ValueChange<MinecraftDataTableOptions>))",
         "on_selection_change(FnMut(ValueChange<Vec<String>>))",
     ],
-    dsl: r#"
-ui.minecraft_data_table("inventory")
-    .columns(vec![MinecraftDataColumn::new("name", "Item")])
-    .rows(vec![MinecraftDataRow::new("oak").cell("name", "Oak")])
-    .show_select(true);
-"#,
+    example: sample!(data::data_table),
 };
 
 fn data_table(ui: &mut Ui, preview: &Preview) {
-    let loading = Signal::new(false);
+    let loading = ui.state(false);
     let toggle = loading.clone();
-    let empty = Signal::new(false);
+    let empty = ui.state(false);
     let toggle_empty = empty.clone();
     let content = preview.clone();
-    let options = Signal::new(MinecraftDataTableOptions {
+    let options = ui.state(MinecraftDataTableOptions {
         items_per_page: 3,
         ..Default::default()
     });
-    ui.scope("data", move |ui| {
-        let rows: Vec<_> = (!empty.get())
-            .then(|| {
+    ui.view(move |ui| {
+        let rows: Vec<_> = if !empty.get() {
+            {
                 [
                     "scroll_one",
                     "scroll_two",
@@ -74,9 +69,11 @@ fn data_table(ui: &mut Ui, preview: &Preview) {
                         .cell("count", 16 * (index as i32 + 1))
                 })
                 .collect()
-            })
-            .unwrap_or_default();
-        ui.minecraft_data_table("rows")
+            }
+        } else {
+            Default::default()
+        };
+        ui.data_table()
             .columns(vec![
                 MinecraftDataColumn::new("biome", content.text("biome")),
                 MinecraftDataColumn::new("count", content.text("item_count")).width(105.0),
@@ -85,7 +82,7 @@ fn data_table(ui: &mut Ui, preview: &Preview) {
             .show_select(true)
             .multi_sort(true)
             .items_per_page_options(vec![3, 5])
-            .bind_options(options.clone())
+            .bind_options(&options)
             .disabled(content.disabled())
             .no_data_text(content.text("empty"))
             .loading_text(content.text("loading"))
@@ -95,24 +92,20 @@ fn data_table(ui: &mut Ui, preview: &Preview) {
                 move || loading.get()
             }));
     });
-    ui.row("states").gap(6.0).content(|ui| {
-        ui.minecraft_button("loading")
-            .text(preview.text("toggle_animation"))
+    ui.row().gap(6.0).content(|ui| {
+        ui.button(preview.text("toggle_animation"))
             .disabled(preview.disabled())
             .on_activate(move |_| {
                 toggle.set(!toggle.peek());
             });
-        ui.minecraft_button("empty")
-            .text(preview.text("toggle_empty"))
+        ui.button(preview.text("toggle_empty"))
             .disabled(preview.disabled())
             .on_activate(move |_| {
                 toggle_empty.set(!toggle_empty.peek());
             });
     });
-    ui.minecraft_text("empty_title")
-        .text(preview.text("table_empty"))
-        .font_size(17.0);
-    ui.minecraft_data_table("empty")
+    ui.text(preview.text("table_empty")).font_size(17.0);
+    ui.data_table()
         .columns(table_columns(preview))
         .no_data_text(preview.text("empty"))
         .disabled(preview.disabled());
@@ -130,38 +123,41 @@ const SERVER_ROWS: [(&str, i32); 8] = [
     ("scroll_eight", 8),
 ];
 
+/** 表格演示区显示数据或加载占位时的高度策略。 */
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum TableLoad {
+    /** 显示实际表格数据。 */
     Data,
+    /** 由表格根据可用空间选择加载高度。 */
     Automatic,
+    /** 为加载内容指定固定逻辑高度。 */
     Pixels,
+    /** 按可见数据行数计算占位高度。 */
     Rows,
 }
 
 fn server_table(ui: &mut Ui, preview: &Preview) {
-    ui.minecraft_text("server_title")
-        .text(preview.text("table_server_mode"))
-        .font_size(17.0);
-    let options = Signal::new(MinecraftDataTableOptions {
+    ui.text(preview.text("table_server_mode")).font_size(17.0);
+    let options = ui.state(MinecraftDataTableOptions {
         items_per_page: 3,
         ..Default::default()
     });
-    let loading = Signal::new(TableLoad::Data);
+    let loading = ui.state(TableLoad::Data);
     let content = preview.clone();
-    ui.scope("server_page", {
+    ui.view({
         let loading = loading.clone();
         move |ui| {
             let load = loading.get();
             let query = options.get();
             let rows = server_rows(&content, &query);
             let table = ui
-                .minecraft_data_table("page")
+                .data_table()
                 .columns(table_columns(&content))
                 .mode(MinecraftDataTableMode::Server)
                 .items_length(SERVER_ROWS.len())
                 .rows(rows)
                 .loading(load != TableLoad::Data)
-                .bind_options(options.clone())
+                .bind_options(&options)
                 .items_per_page_options(vec![3, 5])
                 .items_per_page_text(content.text("rows_per_page"))
                 .loading_text(content.text("loading"))
@@ -181,16 +177,17 @@ fn server_table(ui: &mut Ui, preview: &Preview) {
         ("table_loading_rows", TableLoad::Rows),
     ] {
         let loading = loading.clone();
-        ui.minecraft_button(key)
-            .text(preview.text(key))
-            .disabled(preview.disabled())
-            .on_activate(move |_| {
-                loading.set(if loading.peek() == mode {
-                    TableLoad::Data
-                } else {
-                    mode
+        ui.key(format!("button:{}", key), |ui| {
+            ui.button(preview.text(key))
+                .disabled(preview.disabled())
+                .on_activate(move |_| {
+                    loading.set(if loading.peek() == mode {
+                        TableLoad::Data
+                    } else {
+                        mode
+                    });
                 });
-            });
+        });
     }
 }
 
@@ -202,7 +199,7 @@ fn table_columns(preview: &Preview) -> Vec<MinecraftDataColumn> {
 }
 
 fn server_rows(preview: &Preview, query: &MinecraftDataTableOptions) -> Vec<MinecraftDataRow> {
-    // 用本地固定数据模拟服务端排序和分页，回调与真实数据源使用同一查询结构。
+    /* 用本地固定数据模拟服务端排序和分页，回调与真实数据源使用同一查询结构。 */
     let mut rows = SERVER_ROWS.map(|(key, count)| (key, preview.text(key).get(), count));
     if let Some(sort) = query.sort_by.first() {
         rows.sort_by(|left, right| {

@@ -1,0 +1,49 @@
+//! 迁移前的完整使用方。旧 ID 只用于可选测试标签。
+use minecraftui::{Bounds, MinecraftButton, MinecraftButtonStyle, ButtonVariant, MinecraftListItem, Signal, Ui};
+
+fn settings(ui:&mut Ui, enabled:Signal<bool>){
+    ui.column("panel").content(|ui|{
+        ui.text("heading").text("World settings");
+        ui.switch("notifications").text("Notifications").bind_checked(enabled);
+        ui.button("save").text("Save").style(MinecraftButtonStyle::Green).on_activate(move |_| {});
+        ui.button("cancel").text("Cancel").variant(ButtonVariant::Secondary);
+        ui.list("worlds").items(vec![MinecraftListItem::new("world-17","Forest")])
+            .bind_single(Signal::new("world-17".to_owned()));
+    });
+}
+
+fn layers(ui: &mut Ui, visible: Signal<bool>) {
+    ui.overlay("preview", visible.clone(), (300., 260.));
+    ui.drawer("side", visible.clone(), (300., 260.));
+    ui.loading_mask("busy", visible.clone(), (300., 260.));
+    ui.dialog("detail", visible.clone(), (300., 260.)).show_close(true);
+    ui.confirm("erase", visible.clone(), (300., 260.)).show_close(false);
+    ui.menu("actions", visible.clone());
+    ui.snackbar("saved", visible, "Saved");
+}
+
+fn main(){
+    let mut ui=Ui::new();
+    let enabled=Signal::new(false);
+    settings(&mut ui,enabled.clone());
+    let mut layer_ui = Ui::new();
+    let visible = Signal::new(false);
+    layers(&mut layer_ui, visible.clone());
+    let mut layer_scene = layer_ui.mount();
+    layer_scene.layout(Bounds{width:360.,height:440.,..Bounds::default()});
+    assert!(!visible.get());
+    assert!(!layer_scene.semantics().iter().any(|node|node.label=="Saved"));
+    let clicks=Signal::new(0);
+    let saved=clicks.clone();
+    ui.component("confirm",MinecraftButton::new("Confirm",move || { saved.set(saved.get()+1); }));
+    let mut scene=ui.mount();
+    scene.layout(Bounds{width:360.,height:440.,..Bounds::default()});
+    let nodes=scene.semantics();
+    let target=nodes.iter().find(|node|node.label=="Notifications").unwrap();
+    assert!(scene.activate_semantic(&target.path));
+    assert!(enabled.get());
+    let confirm=nodes.iter().find(|node|node.label=="Confirm").unwrap();
+    assert!(scene.activate_semantic(&confirm.path));
+    assert_eq!(clicks.get(),1);
+    assert!(nodes.iter().any(|node|node.label=="Forest"&&node.checked==Some(true)));
+}

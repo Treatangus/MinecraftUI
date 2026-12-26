@@ -1,6 +1,6 @@
-//! 水平和垂直选项卡。
+/*! 水平和垂直选项卡。 */
 
-use minecraftui::{MinecraftTabActivation, MinecraftTabItem, MinecraftTabsDirection, Ui};
+use minecraftui::{Binding, MinecraftTabActivation, MinecraftTabItem, MinecraftTabsDirection, Ui};
 
 use crate::showcase::Preview;
 use crate::showcase::catalog::{ComponentPage, Group};
@@ -14,6 +14,11 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     supports_disabling: true,
     render: tabs,
     properties: &[
+        "width_mode",
+        "scrollable",
+        "item_gap",
+        "item_padding",
+        "icon_position",
         "items",
         "icon_size",
         "direction",
@@ -24,32 +29,49 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
         "font_size",
         "disabled",
     ],
-    events: &["on_change(FnMut(ValueChange<String>))"],
-    dsl: r#"
-ui.minecraft_tabs("game_mode")
-    .icon_size(20.0)
-    .items(vec![
-        MinecraftTabItem::new("survival", "Survival").icon("mc-world"),
-        MinecraftTabItem::new("creative", "Creative").icon("mc-star"),
-    ])
-    .content(|id, ui| { ui.minecraft_text("selected").text(id); });
-"#,
+    events: &[
+        "on_change(FnMut(ValueChange<String>))",
+        "on_close_request(FnMut(String))",
+    ],
+    example: sample!(navigation::tabs),
 };
 
 fn tabs(ui: &mut Ui, preview: &Preview) {
     let content = preview.clone();
-    ui.minecraft_tabs("horizontal")
+    let visible = ui.state(true);
+    let read = visible.clone();
+    let close = visible.clone();
+    ui.tabs()
+        .item_padding(5.)
+        .scrollable(preview.example_width() >= 320.)
+        .on_close_request(move |_| {
+            close.set(false);
+        })
         .icon_size(20.0)
         .items(vec![
             MinecraftTabItem::new(MODES[0], preview.text(MODES[0])).icon("mc-world"),
             MinecraftTabItem::new(MODES[1], preview.text(MODES[1]))
                 .icon("mc-star")
-                .icon_size(22.0),
+                .icon_size(22.0)
+                .closable(true)
+                .visible(Binding::derive(move || read.get())),
         ])
         .disabled(preview.disabled())
         .content(move |key, ui| tab_label(key, ui, &content));
+    let reset = preview.clone();
+    ui.view(move |ui| {
+        if !visible.get() {
+            let restore = visible.clone();
+            ui.button(reset.text(MODES[1]))
+                .disabled(reset.disabled())
+                .on_activate(move |_| {
+                    restore.set(true);
+                });
+        }
+    });
     let content = preview.clone();
-    ui.minecraft_tabs("vertical")
+    ui.tabs()
+        .nav_width((preview.example_width() * 0.45).clamp(78., 160.))
         .items(tab_items(preview))
         .direction(MinecraftTabsDirection::Vertical)
         .activation(MinecraftTabActivation::Manual)
@@ -66,6 +88,6 @@ pub(super) fn tab_items(preview: &Preview) -> Vec<MinecraftTabItem> {
 
 pub(super) fn tab_label(key: &str, ui: &mut Ui, preview: &Preview) {
     if let Some(&known) = MODES.iter().find(|&&mode| mode == key) {
-        ui.minecraft_text("mode").text(preview.text(known));
+        ui.text(preview.text(known));
     }
 }

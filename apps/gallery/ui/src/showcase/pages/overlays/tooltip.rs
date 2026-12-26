@@ -1,6 +1,6 @@
-//! 提示浮层的位置、延迟和内容示例。
+/*! 提示浮层的位置、延迟和内容示例。 */
 
-use minecraftui::{MinecraftButtonStyle, MinecraftTooltipPlacement, Ui};
+use minecraftui::{MinecraftButtonVariant, MinecraftTooltipPlacement, Ui};
 
 use crate::showcase::Preview;
 use crate::showcase::catalog::{ComponentPage, Group};
@@ -12,6 +12,9 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     supports_disabling: true,
     render: tooltip,
     properties: &[
+        "show_on_hover",
+        "show_on_focus",
+        "long_press_delay",
         "trigger_content",
         "popup_content",
         "placement",
@@ -20,12 +23,7 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
         "disabled",
     ],
     events: &[],
-    dsl: r#"
-ui.minecraft_tooltip("seed_help", "Copy the world seed")
-    .placement(MinecraftTooltipPlacement::Top)
-    .delay(250)
-    .trigger_content(|ui| { ui.minecraft_button("copy").text("Copy"); });
-"#,
+    example: sample!(overlays::tooltip),
 };
 
 fn tooltip(ui: &mut Ui, preview: &Preview) {
@@ -36,34 +34,30 @@ fn tooltip(ui: &mut Ui, preview: &Preview) {
         ("tooltip_end", MinecraftTooltipPlacement::End, 0),
     ] {
         let content = preview.clone();
-        ui.minecraft_tooltip(key, preview.text("tooltip_hint"))
-            .width(174.0)
-            .placement(placement)
-            .delay(delay)
-            .disabled(preview.disabled())
-            .trigger_content(move |ui| {
-                ui.minecraft_button("target")
-                    .text(content.text(key))
-                    .disabled(content.disabled());
-            });
+        ui.key(format!("tooltip:{}", key), |ui| {
+            ui.tooltip(preview.text("tooltip_hint"))
+                .width(174.0)
+                .placement(placement)
+                .delay(delay)
+                .disabled(preview.disabled())
+                .trigger_content(move |ui| {
+                    ui.button(content.text(key)).disabled(content.disabled());
+                });
+        });
     }
     let (trigger, content) = (preview.clone(), preview.clone());
-    ui.minecraft_tooltip("custom", "")
+    ui.tooltip("")
         .width(174.0)
         .disabled(preview.disabled())
         .trigger_content(move |ui| {
-            ui.minecraft_button("target")
-                .text(trigger.text("tooltip_custom"))
-                .style(MinecraftButtonStyle::Green)
+            ui.button(trigger.text("tooltip_custom"))
+                .variant(MinecraftButtonVariant::Primary)
                 .disabled(trigger.disabled());
         })
         .popup_content(180.0, move |ui| {
-            ui.minecraft_text("title")
-                .text(content.text("tooltip_target"))
+            ui.text(content.text("tooltip_target"))
                 .font_size(17.0)
                 .color(0xff8cce79);
-            ui.minecraft_text("message")
-                .text(content.text("modal_title"))
-                .font_size(13.0);
+            ui.text(content.text("modal_title")).font_size(13.0);
         });
 }

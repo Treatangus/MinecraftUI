@@ -1,6 +1,6 @@
-//! 复选框的选中、混合与禁用状态。
+/*! 复选框的选中、混合与禁用状态。 */
 
-use minecraftui::{Signal, Ui};
+use minecraftui::Ui;
 
 use crate::showcase::Preview;
 use crate::showcase::catalog::{ComponentPage, Group};
@@ -14,48 +14,50 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     properties: &[
         "text",
         "bind_checked",
+        "label_position",
+        "label_gap",
+        "label_content",
+        "indicator_size",
+        "frame",
         "indeterminate",
         "readonly",
         "disabled",
         "font_size",
         "color",
+        "default_checked",
+        "checked",
     ],
     events: &["on_change(FnMut(ValueChange<bool>))"],
-    dsl: r#"
-let coordinates = Signal::new(false);
-ui.minecraft_checkbox("coordinates")
-    .text("Show coordinates")
-    .bind_checked(coordinates);
-"#,
+    example: sample!(forms::checkbox),
 };
 
 fn checkbox(ui: &mut Ui, preview: &Preview) {
-    ui.minecraft_checkbox("coordinates")
+    ui.checkbox()
         .text(preview.text("checkbox"))
-        .bind_checked(Signal::new(true))
+        .default_checked(true)
         .disabled(preview.disabled());
-    ui.minecraft_checkbox("unchecked")
+    ui.checkbox()
         .text(preview.text("state_unchecked"))
-        .bind_checked(Signal::new(false))
+        .default_checked(false)
         .disabled(preview.disabled());
-    ui.minecraft_checkbox("mixed")
+    ui.checkbox()
         .text(preview.text("state_mixed"))
         .indeterminate(true)
         .disabled(preview.disabled());
-    ui.minecraft_checkbox("readonly")
+    ui.checkbox()
         .text(preview.text("state_readonly"))
         .readonly(true)
-        .bind_checked(Signal::new(true))
+        .default_checked(true)
         .disabled(preview.disabled());
-    ui.minecraft_checkbox("disabled")
+    ui.checkbox()
         .text(preview.text("state_disabled"))
         .disabled(true);
     let current = preview.clone();
-    ui.minecraft_form_field("validation")
+    ui.form_field()
         .required(true)
         .error(preview.text("settings_required"))
         .content(move |ui| {
-            ui.minecraft_checkbox("required_checked")
+            ui.checkbox()
                 .text(current.text("validation_example"))
                 .disabled(current.disabled());
         });

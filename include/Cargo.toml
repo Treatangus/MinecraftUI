@@ -4,7 +4,13 @@ version.workspace = true
 edition = "2024"
 
 [features]
-default = ["skia"]
+inspector = [
+    "minecraftui-controls/inspector", "minecraftui-core/inspector",
+    "minecraftui-skia?/inspector", "minecraftui-winit?/inspector",
+    "minecraftui-backend-android?/inspector",
+]
+default = ["platform"]
+platform = ["skia", "dep:minecraftui-winit", "dep:windows-sys", "dep:minecraftui-backend-android", "dep:jni"]
 skia = ["dep:minecraftui-skia"]
 
 [dependencies]
@@ -12,3 +18,17 @@ minecraftui-skia = { path = "../core/render/skia", optional = true }
 minecraftui-core = { path = "../core/runtime" }
 minecraftui-controls = { path = "../components" }
 minecraftui-i18n = { path = "../core/i18n" }
+
+[target.'cfg(any(windows, target_os = "linux", target_os = "macos"))'.dependencies]
+minecraftui-winit = { path = "../core/window/winit", optional = true }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", optional = true, features = ["Win32_Globalization", "Win32_System_Registry", "Win32_UI_Controls_Dialogs"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni = { version = "0.22.4", optional = true }
+minecraftui-backend-android = { path = "../core/platform/android", optional = true }
+
+[[example]]
+name = "inspector"
+required-features = ["inspector"]

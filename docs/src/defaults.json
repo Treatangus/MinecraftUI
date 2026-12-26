@@ -1,0 +1,32 @@
+{
+  "MinecraftNumberInput.editable": {
+    "value": true,
+    "when": "关闭编辑后仍可通过可用的增减按钮调整。只读和禁用会进一步限制操作。",
+    "en": "Disabling direct edits still allows available step buttons. Read-only and disabled states further restrict actions."
+  },
+  "MinecraftDialog.show_close_button": {
+    "value": true,
+    "when": "控制标准标题栏的关闭按钮。使用 show 自定义整个内容时，应用负责布置关闭操作。",
+    "en": "The standard header owns the close button. A custom show layout provides its own actions."
+  },
+  "MinecraftTooltip.show_on_hover": {
+    "value": true,
+    "when": "须提供触发内容及有效提示。鼠标进入后等待当前交互设置中的延迟。",
+    "en": "Requires a trigger and nonempty content. Hover timing follows the active interaction settings."
+  },
+  "MinecraftTooltip.show_on_focus": {
+    "value": true,
+    "when": "键盘焦点触发提示。触摸长按单独设置。",
+    "en": "Uses keyboard focus. Touch-and-hold is configured independently."
+  },
+  "MinecraftProgress.animated": {
+    "value": true,
+    "when": "还受应用动效开关和速度比例限制。确定进度已到目标时不会持续请求下一帧。",
+    "en": "Also respects motion settings and speed. A determinate bar at its target stops requesting frames."
+  },
+  "MinecraftAppBar.divider": {
+    "value": true,
+    "when": "分隔线占用顶栏高度的一部分。关闭后内容获得相应的空间。",
+    "en": "The divider uses part of the app bar height. Turning it off frees that space for content."
+  }
+}

@@ -1,9 +1,8 @@
-//! 列表的选择模式与内容插槽。
+/*! 列表的选择模式、展开行和内容区域。 */
 
 use minecraftui::{
-    Binding, Component, ComponentContext, Element, Label, Layout, MinecraftIcon, MinecraftIconSet,
-    MinecraftListDivider, MinecraftListItem, MinecraftListItemExt, MinecraftListSelectionStyle,
-    MinecraftListStyle, Node, Signal, Ui,
+    Binding, MinecraftIconSet, MinecraftListDivider, MinecraftListItem,
+    MinecraftListSelectionStyle, MinecraftListStyle, Ui,
 };
 
 use crate::showcase::Preview;
@@ -27,6 +26,13 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     supports_disabling: true,
     render: list,
     properties: &[
+        "density",
+        "item_height",
+        "item_padding",
+        "item_gap",
+        "indicator_position",
+        "selection",
+        "default_selection",
         "items",
         "mode",
         "icon_size",
@@ -35,49 +41,59 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
         "disabled",
         "compact",
         "selection_style",
-        "show_radio",
-        "bind_single",
-        "bind_multiple",
+        "show_indicator",
+        "bind_selection",
     ],
-    events: &["on_change(FnMut(MinecraftListEvent))"],
-    dsl: r#"
-use minecraftui::MinecraftListItemExt;
-
-ui.minecraft_list("worlds")
-    .icon_size(20.0)
-    .style(MinecraftListStyle::Flat)
-    .divider(MinecraftListDivider::Full)
-    .items(vec![
-        MinecraftListItem::new("forest", "Forest").icon(MinecraftIconSet::Normal, "world"),
-        MinecraftListItem::new("desert", "Desert").icon(MinecraftIconSet::Normal, "star").icon_size(24.0),
-    ])
-    .bind_single(Signal::new("forest".to_owned()));
-
-let volume = Signal::new(65_u8);
-ui.minecraft_list("audio")
-    .items(vec![MinecraftListItem::new("music", "Music")
-        .bottom_content(move |ui| {
-            ui.minecraft_slider("volume").frame(false).bind_value(volume.clone());
-        })]);
-"#,
+    events: &[
+        "on_activate(FnMut(MinecraftListEvent))",
+        "on_change(FnMut(MinecraftListEvent))",
+    ],
+    example: sample!(navigation::list),
 };
 
 fn list(ui: &mut Ui, preview: &Preview) {
     list_heading(ui, preview, "list_settings");
-    let enabled = Signal::new(true);
+    let enabled = ui.state(true);
     let locked = preview.disabled();
-    ui.minecraft_list("preferences")
+    let biome = ui.state(BIOMES[0].to_owned());
+    let value = biome.clone();
+    let names = BIOMES[..3]
+        .iter()
+        .map(|&key| (key, preview.text(key)))
+        .collect::<Vec<_>>();
+    let choices = names.clone();
+    ui.list()
         .divider(MinecraftListDivider::Full)
         .disabled(preview.disabled())
         .items(vec![
             MinecraftListItem::new("music", preview.text("settings_music"))
                 .icon(MinecraftIconSet::Color, "sound-block")
-                .subtitle(preview.text("settings_music_desc"))
-                .right_content(76.0, move |ui| {
-                    ui.minecraft_switch("toggle")
+                .description(preview.text("settings_music_desc"))
+                .trailing_content(76.0, move |ui| {
+                    ui.switch()
                         .frame(false)
-                        .bind_checked(enabled.clone())
+                        .bind_checked(&enabled)
                         .disabled(locked.clone());
+                }),
+            MinecraftListItem::new("biome", preview.text("list_biome"))
+                .icon(MinecraftIconSet::Color, "server")
+                .description(Binding::derive(move || {
+                    let key = value.get();
+                    names
+                        .iter()
+                        .find(|(id, _)| *id == key)
+                        .map_or_else(String::new, |(_, name)| name.get())
+                }))
+                .default_expanded(true)
+                .expanded_content(move |ui| {
+                    ui.list()
+                        .items(
+                            choices
+                                .iter()
+                                .map(|(key, name)| MinecraftListItem::new(*key, name.clone()))
+                                .collect(),
+                        )
+                        .bind_selection(&biome);
                 }),
             MinecraftListItem::new("storage", preview.text("settings_storage"))
                 .icon(MinecraftIconSet::Color, "storage")
@@ -90,7 +106,7 @@ fn list(ui: &mut Ui, preview: &Preview) {
         ("settings_resources", "resource-packs"),
         ("sidebar_servers", "server"),
     ];
-    ui.minecraft_list("resources")
+    ui.list()
         .icon_size(28.0)
         .divider(MinecraftListDivider::Full)
         .disabled(preview.disabled())
@@ -100,7 +116,7 @@ fn list(ui: &mut Ui, preview: &Preview) {
                 .map(|(name, icon)| {
                     MinecraftListItem::new(name, preview.text(name))
                         .icon(MinecraftIconSet::Color, icon)
-                        .subtitle(preview.text("state_success"))
+                        .description(preview.text("state_success"))
                         .icon_right(MinecraftIconSet::Normal, "chevron-right")
                 })
                 .collect(),
@@ -112,8 +128,8 @@ fn list(ui: &mut Ui, preview: &Preview) {
             .collect()
     };
     list_heading(ui, preview, "list_action");
-    let last_action = Signal::new("list_no_action");
-    ui.minecraft_list("actions")
+    let last_action = ui.state("list_no_action");
+    ui.list()
         .style(MinecraftListStyle::Raised)
         .items(vec![
             MinecraftListItem::new("list_open", preview.text("list_open"))
@@ -124,7 +140,7 @@ fn list(ui: &mut Ui, preview: &Preview) {
                 .icon(MinecraftIconSet::Normal, "download"),
         ])
         .disabled(preview.disabled())
-        .on_change({
+        .on_activate({
             let last_action = last_action.clone();
             move |event| {
                 if let Some(key) = ["list_open", "list_create", "list_import"]
@@ -136,28 +152,27 @@ fn list(ui: &mut Ui, preview: &Preview) {
             }
         });
     let state = preview.clone();
-    ui.scope("last_action", move |ui| {
-        ui.minecraft_text("name")
-            .text(state.text(last_action.get()))
-            .font_size(13.0);
+    ui.view(move |ui| {
+        ui.text(state.text(last_action.get())).font_size(13.0);
     });
     list_heading(ui, preview, "list_single");
-    ui.minecraft_list("single")
+    ui.list()
         .items(items())
         .selection_style(MinecraftListSelectionStyle::LeadingAccent)
         .divider(MinecraftListDivider::Full)
-        .bind_single(Signal::new(BIOMES[0].into()))
-        .show_radio(true)
+        .default_selection(Some(BIOMES[0].to_owned()))
+        .show_indicator(true)
         .disabled(preview.disabled());
     list_heading(ui, preview, "list_multiple");
-    ui.minecraft_list("multiple")
+    let selected_biomes = ui.state(vec![BIOMES[1].to_owned()]);
+    ui.list()
         .items(items())
         .selection_style(MinecraftListSelectionStyle::Fill)
         .divider(MinecraftListDivider::Full)
-        .bind_multiple(Signal::new(vec![BIOMES[1].into()]))
+        .bind_selection(selected_biomes)
         .disabled(preview.disabled());
     list_heading(ui, preview, "list_inset_dividers");
-    ui.minecraft_list("inset")
+    ui.list()
         .items(
             BIOMES[..3]
                 .iter()
@@ -169,34 +184,31 @@ fn list(ui: &mut Ui, preview: &Preview) {
         )
         .divider(MinecraftListDivider::Inset)
         .selection_style(MinecraftListSelectionStyle::LeadingAccent)
-        .bind_single(Signal::new(BIOMES[0].into()))
-        .show_radio(false)
+        .default_selection(Some(BIOMES[0].to_owned()))
+        .show_indicator(false)
         .disabled(preview.disabled());
-    list_heading(ui, preview, "list_slots");
+    list_heading(ui, preview, "list_custom_content");
     let badge = preview.text("state_success");
-    ui.minecraft_list("slots")
+    ui.list()
         .items(vec![
             MinecraftListItem::new(BIOMES[0], preview.text(BIOMES[0]))
-                .subtitle(preview.text("table_caption"))
-                .left_slot(24.0, || {
-                    Node::component(
-                        "compass",
-                        Layout::default(),
-                        MinecraftIcon::named("mc-world")
-                            .size(20.0)
-                            .color(0xff83c76c),
-                    )
+                .description(preview.text("table_caption"))
+                .leading_content(24.0, |ui| {
+                    ui.icon("mc-world").icon_size(20.0).color(0xff83c76c);
                 })
-                .right_slot(76.0, move || {
-                    Node::component("status", Layout::default(), ListStatus(badge.clone()))
+                .trailing_content(76.0, move |ui| {
+                    ui.text(badge.clone())
+                        .font_size(14.)
+                        .color(0xff95cf83)
+                        .wrap(true);
                 }),
         ])
         .disabled(preview.disabled());
     list_heading(ui, preview, "list_dynamic");
-    let extra = Signal::new(false);
-    let selected = Signal::new(BIOMES[0].into());
+    let extra = ui.state(false);
+    let selected = ui.state(BIOMES[0].to_owned());
     let content = preview.clone();
-    ui.scope("dynamic_rows", {
+    ui.view({
         let extra = extra.clone();
         move |ui| {
             let items = BIOMES[..if extra.get() { 4 } else { 3 }]
@@ -205,17 +217,16 @@ fn list(ui: &mut Ui, preview: &Preview) {
                     MinecraftListItem::new(key, content.text(key)).interactive(key != BIOMES[1])
                 })
                 .collect();
-            ui.minecraft_list("rows")
+            ui.list()
                 .items(items)
                 .divider(MinecraftListDivider::Full)
                 .selection_style(MinecraftListSelectionStyle::Outline)
-                .bind_single(selected.clone())
-                .show_radio(false)
+                .bind_selection(&selected)
+                .show_indicator(false)
                 .disabled(content.disabled());
         }
     });
-    ui.minecraft_button("toggle_rows")
-        .text(preview.text("list_toggle_row"))
+    ui.button(preview.text("list_toggle_row"))
         .disabled(preview.disabled())
         .on_activate(move |_| {
             extra.set(!extra.peek());
@@ -227,7 +238,7 @@ fn slider_rows(ui: &mut Ui, preview: &Preview) {
     let rows = [("settings_music", 65_u8, 0), ("settings_effects", 50, 4)]
         .into_iter()
         .map(|(key, initial, segments)| {
-            let volume = Signal::new(initial);
+            let volume = ui.state(initial);
             let value = volume.clone();
             let label = preview.text(key);
             let title = label.clone();
@@ -240,39 +251,27 @@ fn slider_rows(ui: &mut Ui, preview: &Preview) {
             MinecraftListItem::new(key, label)
                 .icon(MinecraftIconSet::Color, "sound-block")
                 .content(move |ui| {
-                    ui.minecraft_text("caption")
-                        .text(caption.clone())
+                    ui.text(caption.clone())
                         .wrap(true)
                         .disabled(caption_disabled.clone());
                 })
-                .bottom_content(move |ui| {
-                    ui.minecraft_slider("volume")
+                .footer_content(move |ui| {
+                    ui.slider()
                         .frame(false)
                         .segments(segments)
-                        .bind_value(volume.clone())
+                        .bind_value(&volume)
                         .disabled(disabled.clone());
                 })
         })
         .collect();
-    ui.minecraft_list("sliders")
+    ui.list()
         .divider(MinecraftListDivider::Full)
         .disabled(preview.disabled())
         .items(rows);
 }
 
-struct ListStatus(Binding<String>);
-
-impl Component for ListStatus {
-    fn render(&self, cx: &mut ComponentContext<'_>) -> Element {
-        Label::new(self.0.clone(), cx.font_size(14.0), 0xff95cf83_u32)
-            .centered()
-            .wrap(true)
-            .into()
-    }
-}
-
 pub(super) fn list_heading(ui: &mut Ui, preview: &Preview, label: &'static str) {
-    ui.minecraft_text(label)
-        .text(preview.text(label))
-        .font_size(17.0);
+    ui.key(format!("text:{}", label), |ui| {
+        ui.text(preview.text(label)).font_size(17.0);
+    });
 }

@@ -1,0 +1,4 @@
+<resources>
+    <string name="swapchain">Vulkan Swapchain</string>
+    <string name="buffer">Standard</string>
+</resources>

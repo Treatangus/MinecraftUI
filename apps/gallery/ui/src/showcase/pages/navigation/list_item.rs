@@ -1,8 +1,6 @@
-//! 交互、静态与禁用列表项。
+/*! 交互、静态与禁用列表项。 */
 
-use minecraftui::{
-    Binding, MinecraftIconSet, MinecraftListStyle, MinecraftProgressStyle, Signal, Ui,
-};
+use minecraftui::{Binding, MinecraftIconSet, MinecraftListStyle, MinecraftProgressStyle, Ui};
 
 use crate::showcase::Preview;
 use crate::showcase::catalog::{ComponentPage, Group};
@@ -14,72 +12,61 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     supports_disabling: true,
     render: list_item,
     properties: &[
-        "label",
+        "density",
+        "title",
         "style",
         "font_size",
         "compact",
-        "subtitle",
-        "icon",
+        "description",
+        "leading_icon",
         "icon_size",
-        "icon_right",
-        "left_content",
+        "trailing_icon",
+        "leading_content",
         "content",
-        "right_content",
-        "bottom_content",
+        "trailing_content",
+        "footer_content",
+        "expanded_content",
+        "default_expanded",
+        "bind_expanded",
         "interactive",
         "disabled",
+        "icon",
+        "icon_right",
     ],
-    events: &["on_click(FnMut(InputSource))"],
-    dsl: r#"
-ui.minecraft_list_item("forest", "world_forest")
-    .label("Forest")
-    .subtitle("Survival")
-    .icon(MinecraftIconSet::Normal, "world")
-    .icon_size(28.0)
-    .on_click(|_| { /* Open world */ });
-
-ui.minecraft_list_item("usage", "storage")
-    .label("Storage")
-    .icon(MinecraftIconSet::Color, "storage")
-    .content(|ui| {
-        ui.minecraft_text("space").text("Storage  64 / 100 MB").wrap(true);
-    })
-    .bottom_content(|ui| {
-        ui.minecraft_progress("used").value(64.0).show_value(false);
-    });
-"#,
+    events: &["on_activate(FnMut(InputSource))"],
+    example: sample!(navigation::list_item),
 };
 
 fn list_item(ui: &mut Ui, preview: &Preview) {
-    let active = Signal::new(false);
-    let enabled = Signal::new(true);
+    let active = ui.state(false);
+    let enabled = ui.state(true);
     let disabled = preview.disabled();
-    ui.minecraft_list_item("setting", "music")
-        .label(preview.text("settings_music"))
-        .subtitle(preview.text("settings_music_desc"))
+    ui.list_item("music")
+        .title(preview.text("settings_music"))
+        .description(preview.text("settings_music_desc"))
         .icon(MinecraftIconSet::Color, "sound-block")
         .disabled(disabled.clone())
-        .right_content(76.0, move |ui| {
-            ui.minecraft_switch("switch")
+        .trailing_content(76.0, move |ui| {
+            ui.switch()
                 .frame(false)
-                .bind_checked(enabled.clone())
+                .bind_checked(&enabled)
                 .disabled(disabled.clone());
         });
     let selected = active.clone();
-    ui.minecraft_list_item("interactive", "plains")
-        .label(preview.text("scroll_one"))
-        .subtitle(preview.text("table_caption"))
+    ui.list_item("plains")
+        .title(preview.text("scroll_one"))
+        .description(preview.text("table_caption"))
         .style(MinecraftListStyle::Raised)
-        .icon(MinecraftIconSet::Normal, "world")
-        .icon_right(MinecraftIconSet::Normal, "chevron-right")
+        .leading_icon("world")
+        .trailing_icon("chevron-right")
         .icon_size(28.0)
         .disabled(preview.disabled())
-        .on_click(move |_| {
+        .on_activate(move |_| {
             selected.set(!selected.peek());
         });
     let (first, second) = (preview.text("scroll_two"), preview.text("scroll_three"));
-    ui.minecraft_list_item("static", "terrain")
-        .label(Binding::derive(move || {
+    ui.list_item("terrain")
+        .title(Binding::derive(move || {
             if active.get() {
                 first.get()
             } else {
@@ -93,25 +80,22 @@ fn list_item(ui: &mut Ui, preview: &Preview) {
         move || format!("{}  64 / 100 MB", storage.get())
     });
     let disabled = preview.disabled();
-    ui.minecraft_list_item("usage", "storage")
-        .label(storage)
+    ui.list_item("storage")
+        .title(storage)
         .icon(MinecraftIconSet::Color, "storage")
         .disabled(preview.disabled())
         .content(move |ui| {
-            ui.minecraft_text("space")
-                .text(usage.clone())
-                .wrap(true)
-                .disabled(disabled.clone());
+            ui.text(usage.clone()).wrap(true).disabled(disabled.clone());
         })
-        .bottom_content(|ui| {
-            ui.minecraft_progress("used")
+        .footer_content(|ui| {
+            ui.progress()
                 .style(MinecraftProgressStyle::Minimal)
                 .value(64.0)
                 .show_value(false);
         })
         .interactive(false);
-    ui.minecraft_list_item("disabled", "locked")
-        .label(preview.text("state_disabled"))
-        .icon(MinecraftIconSet::Normal, "locked")
+    ui.list_item("locked")
+        .title(preview.text("state_disabled"))
+        .leading_icon("locked")
         .disabled(true);
 }

@@ -1,68 +1,56 @@
-//! MinecraftUI 的公开 Rust 控件、声明式构建器和响应式数据接口。
+/*! MinecraftUI 的公开 Rust 控件、声明式构建器和响应式数据接口。 */
 
-mod dsl;
-
-pub use dsl::{Builder, MinecraftListItemExt, Size, StackContent, Ui};
-pub use minecraftui_controls::{
-    MinecraftAlert, MinecraftAlertVariant, MinecraftBadge, MinecraftButton, MinecraftButtonStyle,
-    MinecraftCard, MinecraftCardActions, MinecraftCardItem, MinecraftCardSubtitle,
-    MinecraftCardText, MinecraftCardTitle, MinecraftCheckbox, MinecraftChip, MinecraftCol,
-    MinecraftContainer, MinecraftDivider, MinecraftFormatEdition, MinecraftFormattedText,
-    MinecraftGridBreakpoint, MinecraftGridJustify, MinecraftIcon, MinecraftIconFrame,
-    MinecraftIconSet, MinecraftLink, MinecraftPanel, MinecraftProgress, MinecraftProgressStyle,
-    MinecraftProgressVariant, MinecraftRadio, MinecraftRadioGroup, MinecraftRadioGroupDirection,
-    MinecraftRadioOption, MinecraftRow, MinecraftScrollView, MinecraftScrollbarMode,
-    MinecraftScrollbarPlacement, MinecraftSkeleton, MinecraftSlider, MinecraftSpacer,
-    MinecraftSpinner, MinecraftSpinnerColor, MinecraftSwitch, MinecraftText, MinecraftTextField,
-};
-pub use minecraftui_controls::{
-    MinecraftApp, MinecraftAppbar, MinecraftAppbarButton, MinecraftAppbarIcon,
-    MinecraftAppbarPosition, MinecraftAvatar, MinecraftAvatarSize, MinecraftAvatarVariant,
-    MinecraftBreadcrumbItem, MinecraftBreadcrumbs, MinecraftDrawer, MinecraftDrawerMode,
-    MinecraftExpansionPanel, MinecraftExpansionPanels, MinecraftExpansionValue, MinecraftHeader,
-    MinecraftLayout, MinecraftLayoutOffsets, MinecraftList, MinecraftListDivider,
-    MinecraftListEvent, MinecraftListItem, MinecraftListMode, MinecraftListSelectionStyle,
-    MinecraftListStyle, MinecraftMain, MinecraftOverlay, MinecraftOverlayLocation,
-    MinecraftPagination, MinecraftSidebar, MinecraftSidebarGroup, MinecraftStepper,
-    MinecraftStepperActions, MinecraftStepperItem, MinecraftStepperValue, MinecraftVirtualScroll,
-};
-pub use minecraftui_controls::{
-    MinecraftAutocomplete, MinecraftMenu, MinecraftMenuItem, MinecraftPopHost, MinecraftPopQueue,
-    MinecraftSelect, MinecraftSelectOption, MinecraftSelectPresentation, MinecraftSnackbar,
-    MinecraftSnackbarLocation, MinecraftSnackbarVariant, MinecraftTooltip,
-    MinecraftTooltipPlacement,
-};
-pub use minecraftui_controls::{
-    MinecraftButtonDefaults, MinecraftDefaults, MinecraftDefaultsProvider, MinecraftForm,
-    MinecraftFormActions, MinecraftFormField, MinecraftFormHandle, MinecraftFormResult,
-    MinecraftLocaleProvider, MinecraftLocaleSettings, MinecraftNumberInput, MinecraftTheme,
-    MinecraftThemeColors, MinecraftValidateOn, OreUiTheme,
-};
-pub use minecraftui_controls::{
-    MinecraftButtonTabs, MinecraftButtonTabsStyle, MinecraftConfirm, MinecraftDialog,
-    MinecraftDialogActions, MinecraftDialogScrollMode, MinecraftLoadingMask,
-    MinecraftTabActivation, MinecraftTabItem, MinecraftTabs, MinecraftTabsDirection,
-};
-pub use minecraftui_controls::{
-    MinecraftDataColumn, MinecraftDataLoadingHeight, MinecraftDataRow, MinecraftDataSort,
-    MinecraftDataSortOrder, MinecraftDataTable, MinecraftDataTableMode, MinecraftDataTableOptions,
-    MinecraftDataValue, MinecraftFileInput, MinecraftFileInputVariant, MinecraftFileLocation,
-    MinecraftFilePicker, MinecraftFilePickerRequest, MinecraftFilePickerResult,
-    MinecraftSelectedFile, MinecraftTable, MinecraftTableAlign, MinecraftTableCell,
-    MinecraftTableRow,
-};
-pub use minecraftui_controls::{MinecraftSection, MinecraftSettingItem};
-pub use minecraftui_controls::{
-    MinecraftSkinError, MinecraftSkinPose, MinecraftSkinTexture, MinecraftSkinViewer, OreUiSize,
-    oreui_size,
-};
-pub use minecraftui_controls::{MinecraftTextFilter, MinecraftTextarea};
+mod application;
+#[cfg(all(
+    feature = "platform",
+    any(windows, target_os = "linux", target_os = "macos")
+))]
+mod desktop;
+#[cfg(all(
+    feature = "platform",
+    any(windows, target_os = "linux", target_os = "macos")
+))]
+pub use desktop::system_language;
+#[cfg(all(feature = "platform", target_os = "android"))]
+pub mod android;
+pub use application::Application;
+#[cfg(all(feature = "platform", target_os = "android"))]
+pub use minecraftui_backend_android::{AndroidHost, key_from_code, pointer_from_action};
+pub use minecraftui_controls::*;
 pub use minecraftui_core::{
-    Activation, Binding, BorderCollapse, BorderEdges, BorderFrame, Bounds, Column, Command,
-    Component, ComponentContext, Control, CrossAxisAlignment, Element, ElementExt, Floating,
-    FloatingAlign, FloatingPosition, FloatingSide, FrameObserver, InputSource, Insets, Key, Label,
-    LabelAlign, Layout, Length, MainAxisAlignment, Node, Pointer, RangeInput, Rect, RectFrame,
-    Scene, ScrollInput, SemanticNode, SemanticRole, Signal, Sound, TextInput, TextMeasurement,
-    TextMetrics, ValueChange, VisualState,
+    Activation, ActivationEvent, ActivationKind, Binding, BorderCollapse, BorderEdges, BorderFrame,
+    Bounds, Clipboard, ClipboardAction, ClusterBox, Column, Command, Component, ComponentContext,
+    Control, CrossAxisAlignment, Dispatcher, Easing, EditBuffer, EditCommand, EditingText, Element,
+    ElementExt, Floating, FloatingAlign, FloatingPosition, FloatingSide, FocusRequester,
+    FontFamily, FontWeight, FrameObserver, FrameReport, FrameSchedule, FrameStatus, HitTest,
+    InputSource, Insets, InteractionSettings, Key, KeyboardType, Label, LabelAlign,
+    LayerController, Layout, LayoutDirection, LayoutStats, LazyColumn, LazyRow, Length, LineBox,
+    MainAxisAlignment, Memo, MotionSpec, Navigator, Node, PaintStats, ParagraphMetrics, Pointer,
+    RangeInput, Rect, RectFrame, Reply, Requests, Saveable, Scene, ScrollAnchor, ScrollController,
+    ScrollInput, SemanticNode, SemanticRole, Signal, Sound, TextBlock, TextInput, TextInputState,
+    TextMeasurement, TextMetrics, TextOverflow, TextSpan, TextUnit, UiSnapshot, UiState,
+    ValueChange, Visibility, VisualState, WindowWake,
 };
-pub use minecraftui_i18n::{Catalog, Locale, Plural};
+#[cfg(feature = "inspector")]
+pub use minecraftui_core::{InspectNode, Inspection, UpdateReason};
+#[cfg(feature = "skia")]
+pub use minecraftui_skia::{
+    FrameUpdate, GpuError, MAX_FRAME_BYTES, MCUI_ICON_LICENSE, NOTO_LICENSE, RenderCacheBudget,
+    RenderCacheStats, RenderError, RenderMode, RenderPath, RenderReport, Renderer, RetainedFrame,
+    text_metrics,
+};
+
+/** 普通应用和自定义视图的常用导入。底层能力可通过 minecraftui 或独立的核心包使用。 */
+pub mod prelude {
+    pub use crate::{
+        Application, AssetRegistry, Binding, Bounds, Component, ComponentContext,
+        CrossAxisAlignment, Density, Element, FocusRequester, FontFamily, FrameMode, HitTest,
+        InputSource, Insets, IntField, LayerController, Layout, LayoutDirection, Length,
+        MainAxisAlignment, Memo, Message, MessageKey, MinecraftIcons, Modifier, Motion, Navigator,
+        Node, Requests, Scene, ScrollAnchor, ScrollController, SemanticRole, Signal, TextSpan,
+        Typography, Ui, UiSnapshot, UiState, ValueChange, Visibility, tr,
+    };
+    #[cfg(feature = "inspector")]
+    pub use crate::{InspectNode, Inspection, Inspector, UpdateReason};
+}
+pub use minecraftui_i18n::{Catalog, LanguageTag, Locale, Plural};

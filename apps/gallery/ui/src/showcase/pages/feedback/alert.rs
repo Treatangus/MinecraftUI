@@ -1,4 +1,4 @@
-//! 状态提示的颜色和手动关闭示例。
+/*! 状态提示的颜色和手动关闭示例。 */
 
 use minecraftui::{Binding, MinecraftAlertVariant, Signal, Ui};
 
@@ -12,6 +12,9 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     supports_disabling: false,
     render: alert,
     properties: &[
+        "leading_icon",
+        "actions",
+        "density",
         "title",
         "text",
         "variant",
@@ -22,13 +25,7 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
         "font_size",
     ],
     events: &["on_close(FnMut())"],
-    dsl: r#"
-ui.minecraft_alert("backup")
-    .title("Backup required")
-    .text("Save a copy before changing the world.")
-    .variant(MinecraftAlertVariant::Warning)
-    .closable(true);
-"#,
+    example: sample!(feedback::alert),
 };
 
 fn alert(ui: &mut Ui, preview: &Preview) {
@@ -48,9 +45,9 @@ fn alert(ui: &mut Ui, preview: &Preview) {
         "alert_success_body",
         None,
     );
-    let warning_visible = Signal::new(true);
+    let warning_visible = ui.state(true);
     let content = preview.clone();
-    ui.scope("warning_example", move |ui| {
+    ui.view(move |ui| {
         if warning_visible.get() {
             alert_example(
                 ui,
@@ -62,8 +59,7 @@ fn alert(ui: &mut Ui, preview: &Preview) {
             );
         } else {
             let visible = warning_visible.clone();
-            ui.minecraft_button("restore_warning")
-                .text(content.text("alert_restore_warning"))
+            ui.button(content.text("alert_restore_warning"))
                 .on_activate(move |_| {
                     visible.set(true);
                 });
@@ -93,12 +89,14 @@ fn alert_example(
     let width = (display_width - padding).max(size);
     let title = alert_lines(preview.text(caption), width, size);
     let body = alert_lines(preview.text(body), width, size);
-    let alert = ui
-        .minecraft_alert(caption)
-        .font_size(size)
-        .title(title)
-        .text(body)
-        .variant(variant);
+    let alert = ui.alert(body).font_size(size).title(title).variant(variant);
+    let alert = if variant == MinecraftAlertVariant::Warning {
+        alert
+            .leading_icon("warning")
+            .density(minecraftui::Density::Compact)
+    } else {
+        alert
+    };
     if let Some(visible) = closable {
         alert.closable(true).on_close(move || {
             visible.set(false);

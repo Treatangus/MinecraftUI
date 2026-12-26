@@ -1,6 +1,6 @@
-//! 标签的选中、移除与禁用示例。
+/*! 标签的选中、移除与禁用示例。 */
 
-use minecraftui::{Binding, Signal, Ui};
+use minecraftui::{Binding, Ui};
 
 use crate::showcase::Preview;
 use crate::showcase::catalog::{ComponentPage, Group};
@@ -12,6 +12,8 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     supports_disabling: true,
     render: chip,
     properties: &[
+        "compact",
+        "display_only",
         "text",
         "selected",
         "closable",
@@ -19,28 +21,23 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
         "disabled",
         "font_size",
     ],
-    events: &["on_click(FnMut())", "on_close(FnMut())"],
-    dsl: r#"
-ui.minecraft_chip("biome")
-    .text("Forest")
-    .selected(true)
-    .closable(true);
-"#,
+    events: &["on_activate(FnMut(InputSource))", "on_close(FnMut())"],
+    example: sample!(data::chip),
 };
 
 fn chip(ui: &mut Ui, preview: &Preview) {
-    let selected = Signal::new(false);
-    let visible = Signal::new(true);
+    ui.chip("68.0.1").compact(true).display_only(true);
+    let selected = ui.state(false);
+    let visible = ui.state(true);
     let content = preview.clone();
-    ui.scope("dismissible", move |ui| {
+    ui.view(move |ui| {
         if visible.get() {
             let (selected, select, close) = (selected.clone(), selected.clone(), visible.clone());
-            ui.minecraft_chip("tag")
-                .text(content.text("tag"))
+            ui.chip(content.text("tag"))
                 .closable(true)
                 .selected(Binding::derive(move || selected.get()))
                 .disabled(content.disabled())
-                .on_click(move || {
+                .on_activate(move |_| {
                     select.set(!select.peek());
                 })
                 .on_close(move || {
@@ -48,19 +45,15 @@ fn chip(ui: &mut Ui, preview: &Preview) {
                 });
         } else {
             let show = visible.clone();
-            ui.minecraft_button("restore")
-                .text(content.text("reset_preview"))
+            ui.button(content.text("reset_preview"))
                 .disabled(content.disabled())
                 .on_activate(move |_| {
                     show.set(true);
                 });
         }
     });
-    ui.minecraft_chip("selected")
-        .text(preview.text("radio_second"))
+    ui.chip(preview.text("radio_second"))
         .selected(true)
         .disabled(preview.disabled());
-    ui.minecraft_chip("disabled")
-        .text(preview.text("state_disabled"))
-        .disabled(true);
+    ui.chip(preview.text("state_disabled")).disabled(true);
 }

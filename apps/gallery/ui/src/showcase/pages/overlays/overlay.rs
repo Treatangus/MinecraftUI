@@ -1,4 +1,4 @@
-//! 挂载全屏覆盖层的演示入口。
+/*! 挂载全屏覆盖层的演示入口。 */
 
 use minecraftui::Ui;
 
@@ -13,6 +13,8 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     supports_disabling: false,
     render: overlay_demo,
     properties: &[
+        "bind_open",
+        "viewport",
         "location",
         "scrim",
         "modal",
@@ -23,13 +25,7 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
         "close_on_escape",
     ],
     events: &["on_close(FnMut())"],
-    dsl: r#"
-let open = Signal::new(false);
-ui.minecraft_overlay("preview", open, (700.0, 500.0))
-    .surface_size(320.0, 180.0)
-    .modal(true)
-    .content(|ui| { ui.minecraft_text("message").text("World preview"); });
-"#,
+    example: sample!(overlays::overlay),
 };
 
 fn overlay_demo(ui: &mut Ui, preview: &Preview) {

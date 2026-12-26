@@ -1,6 +1,6 @@
-//! 弹出菜单的内容与关闭行为示例。
+/*! 弹出菜单的内容与关闭行为示例。 */
 
-use minecraftui::{MinecraftButtonStyle, MinecraftMenuItem, MinecraftSnackbarVariant, Signal, Ui};
+use minecraftui::{MinecraftButtonVariant, MinecraftMenuItem, MinecraftSnackbarVariant, Ui};
 
 use crate::showcase::Preview;
 use crate::showcase::catalog::{ComponentPage, Group};
@@ -12,6 +12,10 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     supports_disabling: true,
     render: menu,
     properties: &[
+        "bind_open",
+        "MinecraftMenuItem.shortcut",
+        "MinecraftMenuItem.danger",
+        "MinecraftMenuItem.close_on_select",
         "label",
         "items",
         "icon_size",
@@ -24,13 +28,7 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
         "item",
     ],
     events: &[],
-    dsl: r#"
-ui.minecraft_menu("world_actions", Signal::new(false))
-    .label("More actions")
-    .icon_size(20.0)
-    .items(vec![MinecraftMenuItem::new("Open world").icon("mc-world")])
-    .close_on_content_click(true);
-"#,
+    example: sample!(overlays::menu),
 };
 
 fn menu(ui: &mut Ui, preview: &Preview) {
@@ -48,32 +46,44 @@ fn menu(ui: &mut Ui, preview: &Preview) {
             MinecraftMenuItem::new(message.clone())
                 .icon(icon)
                 .disabled(id == "list_import")
-                .on_click(move |_| {
+                .on_activate(move |_| {
                     pop.show(message.get(), 2200, MinecraftSnackbarVariant::Info);
                 })
         })
         .collect()
     };
-    ui.minecraft_menu("open", Signal::new(false))
+    ui.menu()
         .icon_size(20.0)
         .items(items())
         .disabled(preview.disabled())
         .trigger_content(move |ui, open| {
-            let menu = open.clone();
-            ui.minecraft_button("action")
-                .text(gallery.text("show_menu"))
-                .style(MinecraftButtonStyle::Green)
+            ui.button(gallery.text("show_menu"))
+                .variant(MinecraftButtonVariant::Primary)
                 .disabled(gallery.disabled())
                 .on_activate(move |_| {
-                    menu.set(!menu.peek());
+                    open.set(!open.peek());
                 });
         });
-    ui.minecraft_menu("keep_open", Signal::new(false))
+    ui.menu()
         .label(preview.text("menu_keep_open"))
         .items(items())
         .close_on_content_click(false)
         .disabled(preview.disabled());
-    ui.minecraft_menu("disabled", Signal::new(false))
+    let selected = ui.state("first".to_owned());
+    let music = ui.state(true);
+    ui.menu()
+        .menu_width(245.)
+        .label(preview.text("settings_title"))
+        .disabled(preview.disabled())
+        .items(vec![
+            MinecraftMenuItem::header(preview.text("settings_audio")),
+            MinecraftMenuItem::checkbox(preview.text("settings_music"), music)
+                .close_on_select(false),
+            MinecraftMenuItem::divider(),
+            MinecraftMenuItem::radio(preview.text("radio_first"), "first", selected.clone()),
+            MinecraftMenuItem::radio(preview.text("radio_second"), "second", selected),
+        ]);
+    ui.menu()
         .label(preview.text("state_disabled"))
         .disabled(true);
 }

@@ -1,6 +1,6 @@
-//! 不同分页按钮组合。
+/*! 不同分页按钮组合。 */
 
-use minecraftui::{Signal, Ui};
+use minecraftui::Ui;
 
 use crate::showcase::Preview;
 use crate::showcase::catalog::{ComponentPage, Group};
@@ -21,27 +21,21 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
         "available_width",
     ],
     events: &["on_change(FnMut(ValueChange<usize>))"],
-    dsl: r#"
-ui.minecraft_pagination("pages")
-    .length(12)
-    .total_visible(5)
-    .show_first_last(true)
-    .bind_page(Signal::new(1_usize));
-"#,
+    example: sample!(navigation::pagination),
 };
 
 fn pagination(ui: &mut Ui, preview: &Preview) {
     let width = (preview.example_width() - 30.0).max(0.0);
-    ui.minecraft_pagination("pages")
+    ui.pagination()
         .length(12)
         .total_visible(3)
-        .bind_page(Signal::new(1))
         .show_first_last(true)
         .available_width(width)
         .disabled(preview.disabled());
-    ui.minecraft_pagination("disabled")
+    let last_page = ui.state(5);
+    ui.pagination()
         .length(5)
-        .bind_page(Signal::new(5))
+        .bind_page(last_page)
         .available_width(width)
         .disabled(true);
 }

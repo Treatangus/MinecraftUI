@@ -1,4 +1,4 @@
-//! 全局浮动消息队列示例。
+/*! 全局浮动消息队列示例。 */
 
 use minecraftui::{MinecraftSnackbarVariant, Ui};
 
@@ -11,14 +11,16 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     icon: "party-invite-white",
     supports_disabling: false,
     render: pop_host,
-    properties: &["surface_width", "elevation", "queue.show", "queue.dismiss"],
+    properties: &[
+        "max_visible",
+        "duplicate_policy",
+        "surface_width",
+        "elevation",
+        "MinecraftPopQueue.show",
+        "MinecraftPopQueue.dismiss",
+    ],
     events: &[],
-    dsl: r#"
-let queue = MinecraftPopQueue::default();
-ui.minecraft_pop_host("messages", queue.clone())
-    .surface_width(300.0);
-queue.show("World saved", 2200, MinecraftSnackbarVariant::Success);
-"#,
+    example: sample!(feedback::pop_host),
 };
 
 fn pop_host(ui: &mut Ui, preview: &Preview) {
@@ -30,11 +32,12 @@ fn pop_host(ui: &mut Ui, preview: &Preview) {
     ] {
         let pop = preview.pop.clone();
         let text = preview.text(key);
-        ui.minecraft_button(key)
-            .text(text.clone())
-            .disabled(preview.disabled())
-            .on_activate(move |_| {
-                pop.show(text.get(), 3000, variant);
-            });
+        ui.key(format!("button:{}", key), |ui| {
+            ui.button(text.clone())
+                .disabled(preview.disabled())
+                .on_activate(move |_| {
+                    pop.show(text.get(), 3000, variant);
+                });
+        });
     }
 }

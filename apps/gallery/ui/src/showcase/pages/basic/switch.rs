@@ -1,6 +1,6 @@
-//! 开关的可用、只读与禁用状态。
+/*! 开关的可用、只读与禁用状态。 */
 
-use minecraftui::{Signal, Ui};
+use minecraftui::Ui;
 
 use crate::showcase::Preview;
 use crate::showcase::catalog::{ComponentPage, Group};
@@ -12,46 +12,52 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     supports_disabling: true,
     render: switch,
     properties: &[
+        "indicator",
         "text",
         "bind_checked",
         "readonly",
         "disabled",
         "font_size",
         "frame",
+        "checked_icon",
+        "unchecked_icon",
+        "label_gap",
+        "label_position",
+        "label_content",
+        "default_checked",
+        "checked",
+        "color",
     ],
     events: &["on_change(FnMut(ValueChange<bool>))"],
-    dsl: r#"
-let sounds = Signal::new(true);
-ui.minecraft_switch("sound")
-    .text("Sound effects")
-    .bind_checked(sounds);
-"#,
+    example: sample!(basic::switch),
 };
 
 fn switch(ui: &mut Ui, preview: &Preview) {
-    ui.minecraft_switch("audio")
+    ui.switch()
+        .checked_icon("mc-check-white")
+        .unchecked_icon("mc-cross-white")
         .text(preview.text("audio"))
-        .bind_checked(preview.enabled.clone())
+        .bind_checked(&preview.enabled)
         .disabled(preview.disabled());
-    ui.minecraft_switch("readonly")
+    ui.switch()
         .text(preview.text("state_readonly"))
-        .bind_checked(Signal::new(true))
+        .default_checked(true)
         .readonly(true)
         .disabled(preview.disabled());
-    ui.minecraft_switch("disabled_off")
+    ui.switch()
         .text(preview.text("state_disabled_off"))
         .disabled(true)
-        .bind_checked(Signal::new(false));
-    ui.minecraft_switch("disabled_on")
+        .default_checked(false);
+    ui.switch()
         .text(preview.text("state_disabled_on"))
         .disabled(true)
-        .bind_checked(Signal::new(true));
+        .default_checked(true);
     let current = preview.clone();
-    ui.minecraft_form_field("validation")
+    ui.form_field()
         .required(true)
         .error(preview.text("settings_required"))
         .content(move |ui| {
-            ui.minecraft_switch("required_on")
+            ui.switch()
                 .text(current.text("validation_example"))
                 .disabled(current.disabled());
         });

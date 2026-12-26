@@ -1,13 +1,20 @@
-//! 界面文字共享的字形回退、度量与单行排版缓存。
+/*! 界面文字共享的字形回退、度量与单行排版缓存。 */
 
 use std::{cell::RefCell, collections::HashMap, ops::Range, rc::Rc, sync::OnceLock};
 
-use minecraftui_core::{Bounds, LabelAlign, TextMeasurement, TextMetrics};
+use minecraftui_core::{Bounds, LabelAlign, TextMeasurement, TextMetrics, UnicodeSegmentation};
 use skia_safe::{Canvas, Font, FontMgr, FontStyle, Paint, Rect, Typeface};
 
+mod paragraph;
+pub(crate) use paragraph::draw_paragraph;
+
+/** 适合小字号的内置像素字体数据。 */
 const FONT_FIVE: &[u8] = include_bytes!("../../../../assets/fonts/Minecraft-Five.otf");
+/** 基础界面使用的内置像素字体数据。 */
 const FONT_SEVEN: &[u8] = include_bytes!("../../../../assets/fonts/Minecraft-Seven.otf");
+/** 适合标题的内置像素字体数据。 */
 const FONT_TEN: &[u8] = include_bytes!("../../../../assets/fonts/Minecraft-Ten.otf");
+/** 内置的补充字形和段落字体数据。 */
 const FONT_NOTO: &[u8] = include_bytes!("../../../../assets/fonts/NotoSans.ttf");
 
 static FIVE_FACE: OnceLock<Option<Typeface>> = OnceLock::new();
@@ -15,26 +22,37 @@ static SEVEN_FACE: OnceLock<Option<Typeface>> = OnceLock::new();
 static TEN_FACE: OnceLock<Option<Typeface>> = OnceLock::new();
 static NOTO_FACE: OnceLock<Option<Typeface>> = OnceLock::new();
 
+/** 系统缺字回退可缓存的字符数量。 */
 const FALLBACK_CAPACITY: usize = 128;
+/** 单行文字排版缓存的条目上限。 */
 const LABEL_CAPACITY: usize = 256;
+/** 较长的单行文本不进入缓存，限制长期占用。 */
 const MAX_CACHED_TEXT_BYTES: usize = 256;
 
 thread_local! {
-    // 同一 UI 线程上的布局服务和 Skia 绘制复用已排版的文字。
+    /* 同一 UI 线程上的布局服务和 Skia 绘制复用已排版的文字。 */
     static ENGINE: RefCell<TextEngine> = RefCell::new(TextEngine::default());
+    static METRICS: Rc<TextMetrics> = Rc::new(
+        TextMetrics::new(|text, size, width| {
+            with_engine(|engine| engine.label(text, size, width).measurement)
+        })
+        .with_paragraphs(paragraph::measure),
+    );
 }
 
+/** 为框架提供与 Skia 实际绘制一致的单行和段落度量服务。 */
 pub fn text_metrics() -> Rc<TextMetrics> {
-    Rc::new(TextMetrics::new(|text, size, width| {
-        with_engine(|engine| engine.label(text, size, width).measurement)
-    }))
+    METRICS.with(Rc::clone)
 }
 
+/** 在当前界面线程内借用对应的文字排版引擎。 */
 pub(crate) fn with_engine<R>(use_engine: impl FnOnce(&mut TextEngine) -> R) -> R {
     ENGINE.with_borrow_mut(use_engine)
 }
 
+/** 释放当前界面线程中可重建的文字排版缓存。 */
 pub(crate) fn trim() {
+    paragraph::trim();
     with_engine(|engine| {
         engine.fallback = HashMap::new();
         engine.labels = HashMap::new();
@@ -42,22 +60,32 @@ pub(crate) fn trim() {
     });
 }
 
+/** 单行绘制选择字形的策略。 */
 #[derive(Clone, Copy)]
 pub(crate) enum TextFace {
+    /** 按字号选择内置像素字体。 */
     BySize,
+    /** 使用统一的界面字体。 */
     Ui,
+    /** 按加粗的正文字形绘制。 */
     BoldBody,
 }
 
+/** 线程内复用的字体查找、缺字回退与单行排版缓存。 */
 #[derive(Default)]
 pub(crate) struct TextEngine {
+    /** 查找系统字体的 Skia 字体管理器。 */
     fonts: FontMgr,
+    /** 按字符缓存的替代字体或缺失记录。 */
     fallback: HashMap<char, Option<Typeface>>,
+    /** 按字号、可用宽度和文字内容索引的排版结果。 */
     labels: HashMap<(u32, u32), HashMap<Box<str>, Rc<TextLine>>>,
+    /** 已经缓存的有效标签数量。 */
     label_count: usize,
 }
 
 impl TextEngine {
+    /** 按字号和宽度获取合适的单行排版并限制缓存量。 */
     pub(crate) fn label(&mut self, text: &str, size: f32, width: f32) -> Rc<TextLine> {
         if text.is_empty() || !size.is_finite() || size <= 0.0 || width.is_nan() || width <= 0.0 {
             return Rc::new(TextLine::default());
@@ -82,6 +110,7 @@ impl TextEngine {
         line
     }
 
+    /** 在不拆分完整字素的前提下将文字限制到可用宽度。 */
     fn fit(&mut self, text: &str, size: f32, width: f32) -> TextLine {
         let full = self.measure(text, size);
         if full.measurement.width() <= width {
@@ -91,29 +120,29 @@ impl TextEngine {
         if fitted.measurement.width() > width {
             return TextLine::default();
         }
-        // 在 UTF-8 字符边界间查找，避免对长文本逐个重测前缀。
+        /* 省略号永远位于扩展字素边界，不能留下半个表情或孤立的附加符。 */
+        let boundaries: Vec<_> = text
+            .grapheme_indices(true)
+            .map(|(index, _)| index)
+            .chain([text.len()])
+            .collect();
         let mut fits = 0;
-        let mut overflows = text.len();
+        let mut overflows = boundaries.len() - 1;
         while fits + 1 < overflows {
             let middle = fits + (overflows - fits) / 2;
-            let mut end = text.floor_char_boundary(middle);
-            if end == fits {
-                end = text.ceil_char_boundary(fits + 1);
-            }
-            if end >= overflows {
-                break;
-            }
+            let end = boundaries[middle];
             let candidate = self.measure(&format!("{}…", &text[..end]), size);
             if candidate.measurement.width() <= width {
-                fits = end;
+                fits = middle;
                 fitted = candidate;
             } else {
-                overflows = end;
+                overflows = middle;
             }
         }
         fitted
     }
 
+    /** 汇总各字体片段的推进量及字形外接边界。 */
     fn measure(&mut self, text: &str, size: f32) -> TextLine {
         let mut ink = Rect::default();
         let mut advance = 0.0;
@@ -145,6 +174,7 @@ impl TextEngine {
         }
     }
 
+    /** 按实际字体切分文字并依次访问字形片段。 */
     pub(crate) fn visit_runs(
         &mut self,
         text: &str,
@@ -189,6 +219,7 @@ impl TextEngine {
         }
     }
 
+    /** 为指定字形策略匹配项目内置字体。 */
     fn bundled(
         &self,
         cache: &'static OnceLock<Option<Typeface>>,
@@ -199,6 +230,7 @@ impl TextEngine {
             .as_ref()
     }
 
+    /** 必要时从系统查找可显示缺失字符的字体。 */
     fn system_fallback(&mut self, character: char) -> Option<Typeface> {
         if let Some(face) = self.fallback.get(&character) {
             return face.clone();
@@ -217,20 +249,29 @@ impl TextEngine {
     }
 }
 
+/** 使用同一实际字体绘制的一段连续文字。 */
 struct TextRun {
+    /** 原始文字中由此字体覆盖的字节区间。 */
     range: Range<usize>,
+    /** 实际采用的字形与字号。 */
     font: Font,
+    /** 该片段相对于单行起点的水平偏移。 */
     x: f32,
 }
 
+/** 已经完成宽度处理和字体回退的单行文本。 */
 #[derive(Default)]
 pub(crate) struct TextLine {
+    /** 宽度处理后的实际展示文字。 */
     text: Box<str>,
+    /** 按绘制顺序排列的字体片段。 */
     runs: Vec<TextRun>,
+    /** 涵盖前进距离与字形外伸的单行度量。 */
     measurement: TextMeasurement,
 }
 
 impl TextLine {
+    /** 用常规字重绘制已经排版的单行文字。 */
     pub(crate) fn draw(
         &self,
         canvas: &Canvas,
@@ -239,10 +280,27 @@ impl TextLine {
         align: LabelAlign,
         paint: &Paint,
     ) {
+        self.draw_weighted(canvas, bounds, size, align, paint, false);
+    }
+
+    /** 按指定字重和对齐位置复用各字体片段。 */
+    pub(crate) fn draw_weighted(
+        &self,
+        canvas: &Canvas,
+        bounds: Bounds,
+        size: f32,
+        align: LabelAlign,
+        paint: &Paint,
+        bold: bool,
+    ) {
         let ink = self.measurement.ink;
         let left = bounds.x - self.measurement.left();
         let (x, baseline) = match align {
             LabelAlign::Start => (left, bounds.y + (bounds.height + size * 0.65) * 0.5),
+            LabelAlign::End => (
+                left + (bounds.width - self.measurement.width()).max(0.0),
+                bounds.y + (bounds.height + size * 0.65) * 0.5,
+            ),
             LabelAlign::TopStart => (left, bounds.y - ink.y),
             LabelAlign::Center => (
                 bounds.x + (bounds.width - ink.width) * 0.5 - ink.x,
@@ -250,10 +308,18 @@ impl TextLine {
             ),
         };
         for run in &self.runs {
+            let mut heavy;
+            let font = if bold {
+                heavy = run.font.clone();
+                heavy.set_embolden(true);
+                &heavy
+            } else {
+                &run.font
+            };
             canvas.draw_str(
                 &self.text[run.range.clone()],
                 (x + run.x, baseline),
-                &run.font,
+                font,
                 paint,
             );
         }

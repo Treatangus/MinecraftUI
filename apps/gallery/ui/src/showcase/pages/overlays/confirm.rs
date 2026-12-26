@@ -1,4 +1,4 @@
-//! 确认框和确认反馈示例。
+/*! 确认框和确认反馈示例。 */
 
 use minecraftui::{Binding, Ui};
 
@@ -13,28 +13,25 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     render: confirm_demo,
     properties: &[
         "title",
+        "bind_open",
         "confirm_text",
         "cancel_text",
         "danger",
         "stack_actions",
         "elevation",
-        "show_close",
+        "show_close_button",
         "base",
         "content",
         "surface_size",
     ],
     events: &[
+        "on_close_request(FnMut(MinecraftDialogCloseReason) -> bool)",
+        "on_closed(FnMut(MinecraftDialogCloseReason))",
         "on_confirm(FnMut())",
         "on_cancel(FnMut())",
         "on_close(FnMut())",
     ],
-    dsl: r#"
-ui.minecraft_confirm("delete", Signal::new(false), (700.0, 500.0))
-    .title("Delete world?")
-    .confirm_text("Delete")
-    .danger(true)
-    .on_confirm(|| { /* Delete world */ });
-"#,
+    example: sample!(overlays::confirm),
 };
 
 fn confirm_demo(ui: &mut Ui, preview: &Preview) {
@@ -42,18 +39,19 @@ fn confirm_demo(ui: &mut Ui, preview: &Preview) {
         let open = preview.feedback.confirm.clone();
         let reset = preview.feedback.confirmed.clone();
         let mode = preview.feedback.confirm_adaptive.clone();
-        ui.minecraft_button(label)
-            .text(preview.text(label))
-            .disabled(preview.disabled())
-            .on_activate(move |_| {
-                reset.set(false);
-                mode.set(adaptive);
-                open.set(true);
-            });
+        ui.key(format!("button:{}", label), |ui| {
+            ui.button(preview.text(label))
+                .disabled(preview.disabled())
+                .on_activate(move |_| {
+                    reset.set(false);
+                    mode.set(adaptive);
+                    open.set(true);
+                });
+        });
     }
     let confirmed = preview.feedback.confirmed.clone();
     let message = preview.text("state_success");
-    ui.minecraft_text("result").text(Binding::derive(move || {
+    ui.text(Binding::derive(move || {
         if confirmed.get() {
             message.get()
         } else {

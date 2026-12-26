@@ -1,224 +1,224 @@
-// 在仓库根目录先运行 cargo doc --no-deps -p minecraftui，再用 Node 生成 README 的 API 区块。
-import { readFileSync, writeFileSync } from "node:fs";
+// 文档只消费已经编译的 Rust 案例和 rustdoc 展开后的签名。不回写源码或翻译文件。
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
-const read = path => readFileSync(path, "utf8").replaceAll("\r\n", "\n");
+process.chdir(resolve(dirname(fileURLToPath(import.meta.url)), ".."));
+const target = resolve(process.env.CARGO_TARGET_DIR || "target");
+const output = join(target, "minecraftui-docs");
+const manifest = join(target, "gallery-manifest.json");
 const gallery = "apps/gallery/ui";
-const showcase = `${gallery}/src/showcase`;
-const labels = JSON.parse(read(`${gallery}/locales/zh-Hans.json`));
-const messages = JSON.parse(read(`${gallery}/locales/components.zh-Hans.json`));
-const english = JSON.parse(read(`${gallery}/locales/components.en.json`));
-const apiStart = "<!-- minecraftui-api:start -->";
-const apiEnd = "<!-- minecraftui-api:end -->";
+const read = file => readFileSync(file, "utf8").replaceAll("\r\n", "\n");
+const json = file => JSON.parse(read(file));
+const save = (file, text) => writeFileSync(join(output, file), text.trimEnd() + "\n");
+const version = json("ainqh.json").modules.app.android.version_name;
+const cargoVersion = read("Cargo.toml").match(/\[workspace.package\]\s+version\s*=\s*"([^"]+)"/)[1];
+assert.equal(cargoVersion, /^\d+\.\d+$/.test(version) ? version + ".0" : version, "应用和 Cargo 版本不一致");
+mkdirSync(output, { recursive: true });
 
-// 读取 rustdoc 展开的实际方法，宏产生的属性和手写方法使用相同规则。
-function signatures(type) {
-    const html = read(`target/doc/minecraftui/struct.${type}.html`);
-    const headers = html.matchAll(/<h([34]) class="code-header">([\s\S]*?)<\/h[34]>/g);
-    const result = [];
+if (!process.argv.includes("--reuse")) {
+    const flags = ["--locked"];
+    if (process.argv.includes("--offline")) flags.push("--offline");
+    const cargo = (...args) => execFileSync("cargo", [...args, ...flags], {
+        stdio: "inherit",
+        env: {
+            ...process.env,
+            MINECRAFTUI_API_MANIFEST: manifest,
+            RUSTDOCFLAGS: [process.env.RUSTDOCFLAGS, "-D warnings -D missing_docs"].filter(Boolean).join(" "),
+        },
+    });
+    cargo("test", "-p", "minecraftui-controls", "-p", "minecraftui-gallery", "--lib");
+    cargo("doc", "--workspace", "--no-deps", "--all-features");
+}
+
+const { pages, views } = json(manifest);
+const defaults = json("docs/src/defaults.json");
+const locales = ["zh-Hans", "en"].map(lang => ({
+    text: json(`${gallery}/locales/components.${lang}.json`),
+    group: json(`${gallery}/locales/${lang}.json`),
+}));
+const byName = new Map(pages.map(page => [page.name, page]));
+assert.equal(byName.size, pages.length, "Gallery 页面重名");
+
+function plain(html) {
+    return html.replace(/<[^>]+>/g, "").replaceAll("&lt;", "<").replaceAll("&gt;", ">")
+        .replaceAll("&#39;", "'").replaceAll("&quot;", '"').replaceAll("&amp;", "&")
+        .replace(/\s+/g, " ").replaceAll("( ", "(").replaceAll(", )", ")").trim();
+}
+
+// 只读取固有实现，不将派生 trait 或 blanket impl 里的方法误报为可链式设置的属性。
+function signatures(type, prefix = "", crate = "minecraftui_controls") {
+    const html = read(join(target, "doc", crate, prefix, `struct.${type}.html`));
+    const methods = [];
     let owner;
-    for (const [, level, source] of headers) {
-        const text = source.replace(/<[^>]+>/g, "")
-            .replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&amp;", "&")
-            .replaceAll("&#39;", "'").replace(/\s+/g, " ").replaceAll("( ", "(").replaceAll(", )", ")");
+    for (const heading of html.matchAll(/<h([34]) class="code-header">([\s\S]*?)<\/h\1>/g)) {
+        const [, level, raw] = heading;
+        const signature = plain(raw);
         if (level === "3") {
-            owner = text.match(/^impl Builder<'_, (\w+)>$/)?.[1];
+            owner = type === "Builder"
+                ? signature.match(/^impl(?:<[^>]+>)? Builder<'_, (.+)>$/)?.[1]
+                : new RegExp("^impl(?:<.*>)? " + type + "(?:<[^>]+>)?$").test(signature) ? type : undefined;
             continue;
         }
-        const method = text.match(/^pub fn (\w+)(.*?)\((?:&mut )?self(?:, )?(.*)\) -> (.*)$/);
-        if (!method) continue;
-        const [, name, generics, args, output] = method;
-        const control = type === "Ui" ? output.match(/^Builder<'_, (\w+)>$/)?.[1] : owner;
-        if (control) result.push({ control, name, generics, args });
-    }
-    return result;
-}
-
-const constructors = signatures("Ui");
-const methods = signatures("Builder");
-
-// 列出控件特有的缺省值。颜色、语言和尺寸由应用配置覆盖时以实际继承值为准。
-const defaults = {
-    Button: { style: "Gray", font_size: 17 },
-    Switch: { font_size: 17, frame: true },
-    Slider: { range: "0..=100", segments: "连续", bind_value: "范围下限", frame: true },
-    Icon: { icon_size: 24, view_box: "0, 0, 24, 24", pixel_size: 24 },
-    Divider: { decorative: true },
-    Text: { font_size: 17 },
-    FormattedText: { edition: "Java", font_size: 17 },
-    Link: { font_size: 16 },
-    CardTitle: { font_size: 18 },
-    CardSubtitle: { font_size: 13 },
-    CardText: { font_size: 15 },
-    Form: { validate_on: "Input" },
-    TextField: { filter: "Text", font_size: 17 },
-    Textarea: { rows: 3, max_length: "不限" },
-    Select: { presentation: "Auto" },
-    Checkbox: { font_size: 17 },
-    Radio: { font_size: 17, option: 0 },
-    RadioGroup: { direction: "Horizontal", font_size: 17, gap: 10 },
-    FileInput: { variant: "Dropzone" },
-    NumberInput: { min: "−∞", max: "+∞", step: 1 },
-    Tabs: { direction: "Horizontal", activation: "Automatic", nav_width: 160, font_size: 16 },
-    ButtonTabs: { activation: "Automatic", style: "Default", font_size: 16 },
-    Sidebar: { style: "Flat", selection_style: "Fill", viewport_height: "由布局分配" },
-    List: { mode: "None", show_radio: true, style: "Flat", divider: "None", selection_style: "Outline" },
-    ListItem: { style: "继承列表，独立时为 Flat", interactive: true, font_size: 16 },
-    Breadcrumbs: { font_size: 16, gap: 8 },
-    Pagination: { length: 0, total_visible: 7 },
-    ExpansionPanels: { gap: 4 },
-    Stepper: { optional_label: "Optional", previous_label: "Previous", next_label: "Next" },
-    Layout: { start_width: "220，支持侧栏自动测量", end_width: "220，支持侧栏自动测量", top_height: "按内容测量", bottom_height: "按内容测量", scrollbar_placement: "Reserved" },
-    SettingItem: { divider: true },
-    Main: { offsets: "四边为 0", scroll_height: "跟随布局", scrollbar_placement: "Reserved" },
-    Row: { justify: "Start" },
-    Col: { cols: "均分", offset: 0, order: 0 },
-    Appbar: { position: "Top", fixed: true, order: 0 },
-    Drawer: { mode: "Temporary", location: "Start", drawer_size: 320, collapse_below: 760, close_label: "×" },
-    ScrollView: { font_size: 15, scrollbar: "Auto", scrollbar_placement: "Reserved" },
-    VirtualScroll: { overscan: 4, scrollbar: "Auto", scrollbar_placement: "Reserved", item_key: "行索引" },
-    Table: { row_height: 40 },
-    DataTable: { mode: "Client", items_length: 0, items_per_page_options: "10 / 25 / 50 / 100",
-        loading_auto_height: true, no_data_text: "No data", loading_text: "Loading…", items_per_page_text: "Items per page" },
-    Avatar: { variant: "Elevated", rounded: 0, color: "0xff242425" },
-    Badge: { font_size: 11 },
-    Chip: { font_size: 14 },
-    SkinViewer: { skin: "构造时指定", scale: 6, pose: "Idle", show_second_layer: true,
-        interactive: true, auto_rotate: true, pitch: -12, yaw: -20, background: "透明",
-        transparent_background: false },
-    Overlay: { location: "Center", modal: true, surface_size: "480 × 360", scrim: "0x99000000" },
-    Dialog: { show_close: true, surface_size: "520 × 320", body_padding: 16, body_gap: 6, scroll_mode: "Auto",
-        action_height: 72, action_padding: 16 },
-    Menu: { menu_width: 180, location: "底部起点，间隔 6", close_on_content_click: true },
-    Tooltip: { placement: "Top", delay: 0 },
-    Alert: { variant: "Info", font_size: 16 },
-    Snackbar: { location: "Bottom", timeout: "4000 ms", variant: "Default" },
-    Progress: { max: 100, value: 0, variant: "Normal", style: "Matrix", show_value: true },
-    Spinner: { diameter: 48, color: "White", animated: true },
-    Skeleton: { animated: true },
-    LoadingMask: { animated: true, text: "Loading…" },
-    PopHost: { surface_width: 360 },
-};
-
-function defaultValue({ control, name, args }) {
-    if (name === "icon_size") return "24";
-    if (name === "stack_actions") return "按可用宽度自动排列";
-    const value = defaults[control.replace(/^Minecraft/, "")]?.[name];
-    if (value !== undefined) return String(value);
-    if (name.startsWith("on_")) return "无回调";
-    if (name.startsWith("bind_") || name === "bind") return "内部状态";
-    if (name === "close_on_overlay" || name === "close_on_escape") return "true";
-    if (name === "elevation" || name === "gap") return "0";
-    if (name === "color" || name === "background") return "随样式";
-    if (args.includes("Fn(") || args.includes("FnOnce(")) return "未设置";
-    if (args.endsWith(": bool") || args.endsWith("Binding<bool>>")) return "false";
-    if (args.includes("Vec<")) return "空";
-    return "未指定";
-}
-
-const missingMethods = [];
-const updatedPages = new Map();
-
-function pageInfo(group, file, constant) {
-    const path = `${showcase}/pages/${group}/${file}.rs`;
-    const source = updatedPages.get(path) ?? read(path);
-    const block = source.split(`const ${constant}: ComponentPage = ComponentPage {`)[1]?.split('\n"#,')[0];
-    const name = block?.match(/name: "(\w+)"/)?.[1];
-    const code = block?.split('dsl: r#"')[1]?.trim();
-    const entries = constructors.filter(entry => entry.control === name);
-    const api = methods.filter(method => method.control === name);
-    if (!code || !entries.length || !api.length) throw new Error(`无法匹配公开 API ${path} ${constant}`);
-    for (const language of [messages, english]) {
-        for (const key of [name, `${name}.description`, `${name}.usage`]) {
-            if (!language[key]) throw new Error(`缺少控件翻译 ${key}`);
+        const name = signature.match(/^pub (?:const )?fn (\w+)/)?.[1];
+        if (!name || !owner) continue;
+        if (type === "Builder" || type === "Ui" || type === "Modifier") {
+            // 文档必须实际出现在展开后的固有方法旁，不能借用下一条声明的说明。
+            const start = heading.index + heading[0].length;
+            const end = html.indexOf("</details>", start);
+            const entry = html.slice(start, Math.min(end < 0 ? html.length : end, start + 4096));
+            const summary = entry.split('<h4 class="code-header">')[0].match(/class="docblock">([\s\S]*?)<\/div>/)?.[1];
+            assert(summary && /[一-龥]/.test(plain(summary)), owner + "." + name + " 缺少展开后的中文说明");
         }
+        methods.push({ owner, name, signature });
     }
-    const listed = block.split("properties:")[1].split("dsl:")[0];
-    const missing = api.filter(method => !listed.includes(`"${method.name}"`) && !listed.includes(`"${method.name}(`));
-    if (missing.length) {
-        if (!process.argv.includes("--sync-gallery") || missing.some(method => method.name.startsWith("on_"))) {
-            missingMethods.push(`${name} 展示页缺少 ${missing.map(m => m.name).join(", ")}`);
+    assert(methods.length, "无法解析 rustdoc，请检查构建产物及标题格式 " + type);
+    return methods;
+}
+
+const ui = signatures("Ui");
+const builder = signatures("Builder");
+const shared = builder.filter(m => m.owner === "T");
+const known = new Map([
+    ["MinecraftMenuItem", signatures("MinecraftMenuItem", "layers")],
+    ["MinecraftPopQueue", signatures("MinecraftPopQueue", "feedback")],
+]);
+const owned = owner => builder.filter(m => m.owner === owner);
+const constructors = owner => ui.filter(m => m.signature.endsWith(`-> Builder<'_, ${owner}>`));
+const methods = list => list.map(m => m.signature);
+const excerpt = (file, title) => ({ title, code: read(file).trimEnd() });
+const controlNames = new Set(pages.map(p => p.name));
+const entries = [];
+function add(id, group, name, description, note, samples = [], api = [], links = [], verified = []) {
+    assert(!entries.some(entry => entry.id === id), "重复标识 " + id);
+    const bilingual = value => typeof value === "string" ? [value, value] : value;
+    const entry = { id, group: bilingual(group), name: bilingual(name), description: bilingual(description),
+        note: bilingual(note), samples, api, links, verified };
+    for (const key of ["name", "description", "note", "group"]) {
+        assert(entry[key].every(text => text?.trim()), `${id} 缺少 ${key} 翻译`);
+    }
+    entries.push(entry);
+}
+
+const guides = ["开发入口", "Getting started"];
+add("Quickstart", guides, ["从一个设置行开始", "Your first setting row"],
+    ["用一个 Rust 函数组合图标、文本和原生开关。", "Compose an icon, a label and a switch in one Rust function."],
+    ["父级保存开关值。整行只注册一次激活，子开关显示当前状态。示例还演示了如何挂载、捕获事件并恢复轻量状态。",
+     "The caller owns the value. The entire row is one action. The example mounts the view, delivers an event and restores state."],
+    [excerpt(`${gallery}/examples/quickstart.rs`, "examples/quickstart.rs")], [],
+    ["view-notifications", "view-audio", "MinecraftDialog", "Ui", "Modifier", "Application"]);
+add("Ui", guides, "Ui", ["声明、状态与局部环境", "Composition, state and local context"],
+    ["用 view 声明响应式子树。列表用 items_by_key，局部分组用 key，测试定位用 test_tag。",
+     "Use view for reactive content, items_by_key for lists, key for local identity and test_tag for tests."], [],
+    methods(ui.filter(m => !m.signature.includes("-> Builder") || ["view", "view_with", "component", "navigation", "navigation_with"].includes(m.name))));
+add("Navigator", guides, "Navigator", ["栈式页面导航与独立状态", "Navigation and per-entry state"],
+    ["从 ui.navigation 开始。自持栈时用 navigation_with。页面退出时卸载控件，返回时恢复 saveable 登记的值。跨进程恢复由应用显式编码路由。",
+     "Start with ui.navigation or pass your own stack to navigation_with. Only the current page is mounted. Save small values with saveable and opt in to route serialization for process restoration."],
+    [excerpt("include/examples/navigation.rs", "navigation.rs")],
+    [...methods(ui.filter(m => m.name.startsWith("navigation"))), ...methods(signatures("Navigator", "", "minecraftui_core"))],
+    ["Ui", "Application", "view-notifications"]);
+add("Inspector", guides, "Inspector", ["开发构建的只读控件检查器", "Read-only UI inspection for development builds"],
+    ["启用 inspector 特性后通过 Application::with_inspector 安装。点选模式会同时显示装饰节点和实际事件目标。按返回键或 Esc 退出。标准构建不包含此入口。",
+     "Enable the inspector feature and call Application::with_inspector. Pick a node to compare its geometry and input owner. Back or Esc closes the inspector. The feature is off by default."],
+    [excerpt("include/examples/inspector.rs", "inspector.rs")], methods(signatures("Inspector")), ["Application", "Containers"]);
+add("Projection", guides, ["局部更新", "Selective updates"], ["按字段订阅与等价输入复用", "Select fields and reuse equivalent inputs"],
+    ["Signal::with 借用读取。select 和 Binding::distinct 对输出去重。ui.view_with 接收完整可比较参数及无捕获函数，普通闭包继续使用 ui.view。",
+     "Read by reference using Signal::with. select and Binding::distinct notify only on changed results. Use view_with with comparable inputs and a function pointer, or view for captured closures."],
+    [], [...methods(ui.filter(m => m.name === "view_with")), ...["Signal", "Binding"].flatMap(name => methods(signatures(name, "", "minecraftui_core")).map(s => name + " · " + s))], ["Ui", "Navigator"]);
+add("Application", guides, "Application", ["接入应用和自定义宿主", "Application and host lifecycle"],
+    ["每个逻辑窗口独立挂载。宿主负责传入尺寸、转交输入并呈现绘制结果。",
+     "Mount one application per logical window. Forward bounds and input, then present the rendered frame."],
+    [], methods(signatures("Application", "", "minecraftui")), ["Quickstart", "Ui", "Navigator", "Inspector", "Projection"]);
+add("Modifier", guides, "Modifier", ["尺寸、装饰、输入和命中", "Sizing, decoration and hit testing"],
+    ["可复用的 Modifier 与 Builder 上的公共方法都作用于当前节点。用装饰标记移除子控件的独立操作。",
+     "Apply reusable modifiers or common builder methods on a node. A decorative child does not create its own action."],
+    [], [...methods(signatures("Modifier")).map(s => "Modifier · " + s), ...methods(shared).map(s => "Builder · " + s)]);
+add("Containers", guides, "Row · Column · Stack", ["普通容器也可以响应交互", "Interactive layout containers"],
+    ["整行切换使用 bind_toggle，独立动作保留自己的处理函数。临时面板通过 on_back 在页面之前处理返回。", "Use bind_toggle for a row and keep separate handlers for independent actions. A temporary panel can handle Back with on_back before the page is popped."],
+    [], methods([...constructors("StackContent"), ...owned("StackContent")]), ["view-notifications", "Modifier"]);
+add("Layers", guides, "Popup · Cover", ["锚点弹层与范围覆盖", "Anchored popups and covers"],
+    ["用 layer 创建控制器。popup_anchor 可将弹层定位到已有控件。", "Use layer to create a controller. Attach popup_anchor to an existing target."],
+    [], methods([...constructors("Layer"), ...owned("Layer")]), ["MinecraftDialog", "MinecraftMenu"]);
+add("Lazy", guides, "LazyColumn · LazyRow", ["只挂载可见窗口及预加载条目", "Bounded lazy lists"],
+    ["列表变化时用 item_key 保持滚动锚点。离屏状态保留需要显式设置上限。", "Use stable item keys to preserve scroll anchors. Offscreen state retention is opt-in and bounded."],
+    [], methods([...constructors("LazyColumn"), ...constructors("LazyRow"), ...owned("LazyList<H>")]), ["MinecraftVirtualScroll", "MinecraftList"]);
+
+for (const v of views) {
+    for (const type of v.controls) assert(controlNames.has(type), `${v.id} 引用了未知页面 ${type}`);
+    const [usage, source] = [v.usage, v.source].map(s => s.replaceAll("\r\n", "\n").trimEnd());
+    assert.equal(source, read(`${gallery}/src/${v.path}`).trimEnd(), "View 构建产物已过期 " + v.id);
+    const file = `showcase/combinations/${v.id}.rs`;
+    assert.equal(usage, read(`${gallery}/src/${file}`).trimEnd(), "用法构建产物已过期 " + v.id);
+    const samples = [{ title: file, code: usage }, { title: v.path, code: source }];
+    if (v.id === "audio") samples.push(excerpt(`${gallery}/src/views/audio.rs`, "views/audio.rs"));
+    add("view-" + v.id, ["组合控件", "Custom views"], v.names.toReversed(), v.instructions.toReversed(),
+        v.concepts.toReversed(), samples, [], v.controls);
+}
+
+let eventCount = 0;
+for (const page of pages) {
+    const { name, properties, events, code } = page;
+    const start = constructors(name);
+    const specific = owned(name);
+    const settings = name === "SettingsExamples";
+    if (!settings) assert(start.length, "没有 Ui 入口 " + name);
+
+    const helpers = [];
+    for (const property of properties) {
+        const [type, method] = property.split(".");
+        if (method) {
+            const actual = known.get(type)?.find(m => m.name === method);
+            assert(actual, `${name} 无法解析 ${property}`);
+            helpers.push(type + " · " + actual.signature);
         } else {
-            // 保留展示页已有的属性顺序及辅助类型，只补入新发现的公开属性。
-            const updated = block.replace(/properties: &\[([\s\S]*?)\],/, (_, list) => {
-                const names = Array.from(list.matchAll(/"([^"]+)"/g), item => item[1]);
-                names.push(...missing.map(method => method.name));
-                return `properties: &[\n${names.map(key => `        "${key}",`).join("\n")}\n    ],`;
-            });
-            updatedPages.set(path, source.replace(block, () => updated));
+            assert([...specific, ...shared].some(m => m.name === property), `${name} 没有 ${property}`);
         }
     }
-    return { name, path, code, entries, api };
+    const callbacks = specific.filter(m => m.name.startsWith("on_")).map(m =>
+        m.signature.replace(/^pub fn (\w+)\(self, \w+: impl (.*?) \+ 'static\) -> Self$/, "$1($2)"));
+    assert.deepEqual(events.toSorted(), callbacks.toSorted(), "事件签名不一致 " + name);
+    eventCount += callbacks.length;
+    const verified = [];
+    for (const [key, item] of Object.entries(defaults)) {
+        const [type, method] = key.split(".");
+        if (type !== name) continue;
+        assert(specific.some(m => m.name === method) && properties.includes(method), "缺失文档属性 " + key);
+        verified.push({ method, value: String(item.value), note: [item.when, item.en] });
+    }
+    const text = suffix => locales.map(locale => locale.text[name + suffix]);
+    const context = page.function ? "Rust · " + page.function.slice(7, -1)
+        : settings ? "settings/mod.rs" : "dialogs/audio.rs";
+    add(name, settings ? ["应用示例", "App examples"] : locales.map(locale => locale.group[page.group]),
+        text(""), text(".description"), text(".usage"), [{ title: context, code: code.replaceAll("\r\n", "\n").trimEnd() }],
+        [...methods(start), ...methods(specific), ...helpers],
+        views.filter(v => v.controls.includes(name)).map(v => "view-" + v.id)
+            .concat(settings ? ["Containers", "MinecraftSwitch"] : ["Modifier"]), verified);
 }
 
-function methodRow(method) {
-    const { name, args, generics } = method;
-    const kind = name.startsWith("on_") ? "事件" : name.startsWith("bind_") || name === "bind" ? "绑定"
-        : args.includes("&mut Ui") ? "插槽" : "属性";
-    const parameters = args.replace(/^value: /, "");
-    return `| \`${name}${generics}\` | ${kind} | \`${parameters}\` | ${defaultValue(method)} |`;
+for (const entry of entries) {
+    for (const id of entry.links) assert(entries.some(other => other.id === id), `${entry.id} 链接失效 ${id}`);
 }
+assert.equal(entries.flatMap(entry => entry.verified).length, Object.keys(defaults).length);
+assert(!builder.some(method => method.name === "id"), "不要给常规控件重新增加 id 属性");
+assert(!ui.some(method => method.name === "setting_item"), "设置行应留在 Gallery 中");
 
-function pageMarkdown({ name, path, code, entries, api }) {
-    const calls = entries.map(entry => `- \`ui.${entry.name}(${entry.args})\``).join("\n");
-    return `<a id="api-${name}"></a>
-<details>
-<summary><strong>${messages[name]} · ${name}</strong></summary>
+const data = { version, entries };
+const encoded = JSON.stringify(data).replaceAll("<", "\\u003c");
+const template = read("docs/src/api.html");
+assert(template.includes("<!--catalog-->"));
+save("index.html", template.replace("<!--catalog-->", () => encoded));
 
-${messages[`${name}.description`]} ${messages[`${name}.usage`]} [查看展示源码](${path})
-
-${calls}
-
-| 方法 | 用途 | 参数 | 缺省行为或值 |
-| --- | --- | --- | --- |
-${api.map(methodRow).join("\n")}
-
-\`\`\`rust
-${code}
-\`\`\`
-
-</details>`;
+const md = ["# MinecraftUI " + version + " 开发参考", "",
+    "控件签名来自本次构建的 rustdoc。代码与 Gallery 一同编译。完整业务示例保留所在模块的依赖。",
+    "", ...entries.map(e => `- [${e.name[0]} · ${e.id}](#${e.id})`)];
+for (const entry of entries) {
+    md.push("", `<a id="${entry.id}"></a>`, "", "## " + entry.name[0] + " · " + entry.id,
+        "", entry.description[0], "", entry.note[0]);
+    for (const sample of entry.samples) md.push("", "### " + sample.title, "", "```rust", sample.code, "```");
+    for (const item of entry.verified) md.push("", "`" + item.method + " = " + item.value + "` " + item.note[0]);
+    if (entry.api.length) md.push("", "### 公开签名", "", "```rust", ...entry.api, "```");
 }
-
-const catalog = read(`${showcase}/catalog.rs`).split("const PAGES:")[1];
-const groups = new Map();
-const seen = new Set();
-for (const [, group, file, constant] of catalog.matchAll(/^\s+(\w+)::(\w+)::(\w+),/gm)) {
-    const page = pageInfo(group, file, constant);
-    if (seen.has(page.name)) throw new Error(`重复注册 ${page.name}`);
-    seen.add(page.name);
-    if (!groups.has(group)) groups.set(group, []);
-    groups.get(group).push(page);
-}
-const undocumented = constructors.filter(entry => entry.name !== "component" && entry.control !== "StackContent" && !seen.has(entry.control));
-if (missingMethods.length) throw new Error(missingMethods.join("\n"));
-if (undocumented.length || !groups.size) throw new Error(`目录未覆盖 ${undocumented.map(entry => entry.name).join(", ")}`);
-
-const sections = [];
-const index = [];
-for (const [group, pages] of groups) {
-    const title = labels[`group_${group}`];
-    if (!title) throw new Error(`缺少分类 ${group}`);
-    index.push(`| [${title}](#group-${group}) | ${pages.map(page => `[${messages[page.name]}](#api-${page.name})`).join(" · ")} |`);
-    sections.push(`<a id="group-${group}"></a>\n\n### ${title}\n\n${pages.map(pageMarkdown).join("\n\n")}`);
-}
-
-const readme = read("README.md");
-const start = readme.indexOf(apiStart);
-const end = readme.indexOf(apiEnd);
-if (start < 0 || end <= start) throw new Error("找不到 README 控件接口区块");
-const result = `${readme.slice(0, start)}${apiStart}
-
-| 分类 | ${seen.size} 个控件与配置入口 |
-| --- | --- |
-${index.join("\n")}
-
-${sections.join("\n\n")}
-
-${readme.slice(end)}`;
-if (process.argv.includes("--check")) {
-    if (result !== readme) throw new Error("README 的 API 区块需要重新生成");
-} else {
-    for (const [path, source] of updatedPages) writeFileSync(path, source);
-    writeFileSync("README.md", result);
-}
-console.log(`${groups.size} 组，${seen.size} 个页面，${methods.length} 个类型专属方法`);
+save("API.md", md.join("\n"));
+console.log(`已验证 ${pages.length} 个 Gallery 页面、${views.length} 个组合示例、${eventCount} 个事件签名。${output}`);

@@ -1,6 +1,6 @@
-//! 显示用户提供的静态 PNG，并限制解码和缓存占用。
+/*! 显示用户提供的静态 PNG，并限制解码和缓存占用。 */
 
-use std::collections::HashMap;
+use crate::cache::{ImageCache, ImageKey, Source};
 
 use minecraftui_core::{Bounds, PixelTexture};
 use skia_safe::canvas::SrcRectConstraint;
@@ -9,20 +9,20 @@ use skia_safe::{
     images,
 };
 
+/** 解析尺寸前校验的 PNG 文件头及首个数据块标识。 */
 const PNG_MAGIC: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR";
+/** 此解码路径允许的图片单边像素上限。 */
 const MAX_DIMENSION: i32 = 1024;
+/** 交给内置图片解码器的最大压缩数据量。 */
 const MAX_ENCODED_BYTES: usize = 2 * 1024 * 1024;
-const CACHE_BYTES: usize = 8 * 1024 * 1024;
-const CACHE_CAPACITY: usize = 32;
-
-#[derive(Default)]
-pub(crate) struct PngCache {
-    entries: HashMap<(usize, usize), Option<Image>>,
-    bytes: usize,
-}
-
-impl PngCache {
-    pub(crate) fn draw(&mut self, canvas: &Canvas, bounds: Bounds, bytes: &'static [u8]) -> bool {
+impl ImageCache {
+    /** 在可用矩形中按比例居中裁切图片，失败时允许执行备用命令。 */
+    pub(crate) fn draw_cover(
+        &mut self,
+        canvas: &Canvas,
+        bounds: Bounds,
+        bytes: &'static [u8],
+    ) -> bool {
         if !(bounds.width > 0.0
             && bounds.height > 0.0
             && bounds.width.is_finite()
@@ -30,20 +30,8 @@ impl PngCache {
         {
             return false;
         }
-        let key = (bytes.as_ptr().addr(), bytes.len());
-        if !self.entries.contains_key(&key) {
-            let image = decode_png(bytes);
-            let bytes = image.as_ref().map_or(0, |image| {
-                image.width() as usize * image.height() as usize * 4
-            });
-            if self.entries.len() >= CACHE_CAPACITY || self.bytes + bytes > CACHE_BYTES {
-                self.entries.clear();
-                self.bytes = 0;
-            }
-            self.bytes += bytes;
-            self.entries.insert(key, image);
-        }
-        let Some(image) = self.entries[&key].as_ref() else {
+        let key = ImageKey::Cover(bytes.as_ptr().addr(), bytes.len());
+        let Some(image) = self.resolve(key, Source::Static, 0, || decode_png(bytes)) else {
             return false;
         };
 
@@ -59,7 +47,7 @@ impl PngCache {
             source_h,
         );
         canvas.draw_image_rect_with_sampling_options(
-            image,
+            &image,
             Some((&source, SrcRectConstraint::Strict)),
             Rect::from_xywh(bounds.x, bounds.y, bounds.width, bounds.height),
             FilterMode::Nearest,
@@ -69,6 +57,7 @@ impl PngCache {
     }
 }
 
+/** 校验 PNG 格式与尺寸后请求解码图像。 */
 fn decode_png(bytes: &[u8]) -> Option<Image> {
     let (info, pixels) = png_rgba(bytes, AlphaType::Premul, |width, height| {
         (1..=MAX_DIMENSION).contains(&width) && (1..=MAX_DIMENSION).contains(&height)
@@ -76,7 +65,7 @@ fn decode_png(bytes: &[u8]) -> Option<Image> {
     images::raster_from_data(&info, Data::new_copy(&pixels), info.width() as usize * 4)
 }
 
-/// 以非预乘 RGBA8 解码调用方允许的 PNG 尺寸。
+/** 以非预乘 RGBA8 解码调用方允许的 PNG 尺寸。 */
 pub fn decode_png_texture(
     bytes: &[u8],
     accepts_size: impl FnOnce(i32, i32) -> bool,
@@ -85,6 +74,7 @@ pub fn decode_png_texture(
     PixelTexture::from_rgba(info.width() as u32, info.height() as u32, pixels)
 }
 
+/** 将满足尺寸约束的 PNG 转换为连续的四通道像素。 */
 fn png_rgba(
     bytes: &[u8],
     alpha: AlphaType,

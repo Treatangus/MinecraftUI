@@ -8,7 +8,6 @@ publish = false
 crate-type = ["staticlib"]
 
 [dependencies]
-minecraftui-core = { path = "../../../../core/runtime" }
+minecraftui = { path = "../../../../include" }
+minecraftui-audio = { path = "../../../../core/audio" }
 minecraftui-gallery = { path = "../../ui" }
-minecraftui-skia = { path = "../../../../core/render/skia" }
-lewton = "0.10.2"

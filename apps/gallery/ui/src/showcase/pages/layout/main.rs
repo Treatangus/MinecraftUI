@@ -1,4 +1,4 @@
-//! 主内容区的边距和滚动示例。
+/*! 主内容区的边距和滚动示例。 */
 
 use minecraftui::{MinecraftLayoutOffsets, MinecraftScrollbarPlacement, Ui};
 
@@ -21,18 +21,12 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
         "content",
     ],
     events: &[],
-    dsl: r#"
-ui.minecraft_main("viewport")
-    .height(320.0)
-    .scrollbar_placement(MinecraftScrollbarPlacement::Overlay)
-    .gap(8.0)
-    .content(|ui| { ui.minecraft_text("seed").text("World seed"); });
-"#,
+    example: sample!(layout::main),
 };
 
 fn main_content(ui: &mut Ui, preview: &Preview) {
     let content = preview.clone();
-    ui.minecraft_main("main")
+    ui.main()
         .height(demo_height(preview))
         .scrollbar_placement(MinecraftScrollbarPlacement::Overlay)
         .offsets(MinecraftLayoutOffsets {
@@ -52,9 +46,13 @@ fn main_content(ui: &mut Ui, preview: &Preview) {
                 "scroll_seven",
                 "scroll_eight",
             ] {
-                ui.minecraft_setting_item(key)
-                    .title(content.text(key))
-                    .description(content.text("layout_region_details"));
+                ui.key(key, |ui| {
+                    crate::settings::information(
+                        ui,
+                        content.text(key),
+                        content.text("layout_region_details"),
+                    );
+                });
             }
         });
 }

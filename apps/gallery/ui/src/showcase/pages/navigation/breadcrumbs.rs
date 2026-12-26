@@ -1,6 +1,6 @@
-//! 面包屑路径与点击回调。
+/*! 面包屑路径与点击回调。 */
 
-use minecraftui::{MinecraftBreadcrumbItem, Signal, Ui};
+use minecraftui::{MinecraftBreadcrumbItem, Ui};
 
 use super::list::BIOMES;
 use crate::showcase::Preview;
@@ -14,21 +14,14 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     render: breadcrumbs,
     properties: &["items", "divider", "font_size", "gap", "disabled"],
     events: &[],
-    dsl: r#"
-ui.minecraft_breadcrumbs("path")
-    .items(vec![
-        MinecraftBreadcrumbItem::new("home", "Home"),
-        MinecraftBreadcrumbItem::new("worlds", "Worlds"),
-    ])
-    .divider("/");
-"#,
+    example: sample!(navigation::breadcrumbs),
 };
 
 fn breadcrumbs(ui: &mut Ui, preview: &Preview) {
-    let current = Signal::new(BIOMES[0]);
-    ui.minecraft_breadcrumbs("path")
+    let current = ui.state(BIOMES[0]);
+    ui.breadcrumbs()
         .items(vec![
-            MinecraftBreadcrumbItem::new("home", preview.text("home")).on_click({
+            MinecraftBreadcrumbItem::new("home", preview.text("home")).on_activate({
                 let current = current.clone();
                 move |_| {
                     current.set(BIOMES[1]);
@@ -38,16 +31,14 @@ fn breadcrumbs(ui: &mut Ui, preview: &Preview) {
             MinecraftBreadcrumbItem::new("biome", preview.text("biome")),
         ])
         .disabled(preview.disabled());
-    ui.minecraft_breadcrumbs("arrow_path")
-        .divider("→")
-        .items(vec![
-            MinecraftBreadcrumbItem::new("home", preview.text("home")).disabled(true),
-            MinecraftBreadcrumbItem::new("world", preview.text("modal_title")),
-        ]);
-    ui.scope("latest", {
+    ui.breadcrumbs().divider("→").items(vec![
+        MinecraftBreadcrumbItem::new("home", preview.text("home")).disabled(true),
+        MinecraftBreadcrumbItem::new("world", preview.text("modal_title")),
+    ]);
+    ui.view({
         let preview = preview.clone();
         move |ui| {
-            ui.minecraft_text("name").text(preview.text(current.get()));
+            ui.text(preview.text(current.get()));
         }
     });
 }

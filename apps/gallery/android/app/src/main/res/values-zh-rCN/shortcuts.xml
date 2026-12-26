@@ -1,0 +1,4 @@
+<resources>
+    <string name="swapchain">Vulkan 直呈</string>
+    <string name="buffer">标准呈现</string>
+</resources>

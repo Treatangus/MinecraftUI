@@ -1,4 +1,4 @@
-//! 布局、面板和卡片示例共用的标题、换行和动作反馈。
+/*! 布局、面板和卡片示例共用的标题、换行和动作反馈。 */
 
 use minecraftui::{Binding, Signal, Ui};
 
@@ -6,21 +6,22 @@ use crate::locales::messages;
 use crate::showcase::Preview;
 use crate::showcase::page::next_line;
 
+/** 当前示例最后一次触发的业务动作名。 */
 pub(in crate::showcase::pages) type DemoAction = Signal<Option<&'static str>>;
 
 pub(in crate::showcase::pages) fn demo_width(preview: &Preview) -> f32 {
     (preview.example_width() - 30.0).max(1.0)
 }
 
-/// 示例保留可见的上下文，横屏时仍能放下完整的操作行。
+/** 示例保留可见的上下文，横屏时仍能放下完整的操作行。 */
 pub(in crate::showcase::pages) fn demo_height(preview: &Preview) -> f32 {
     (preview.viewport_size.get().1 * 0.52).clamp(280.0, 380.0)
 }
 
 pub(in crate::showcase::pages) fn demo_heading(ui: &mut Ui, preview: &Preview, key: &'static str) {
-    ui.minecraft_text(key)
-        .text(preview.text(key))
-        .font_size(17.0);
+    ui.key(format!("text:{}", key), |ui| {
+        ui.text(preview.text(key)).font_size(17.0);
+    });
 }
 
 pub(in crate::showcase::pages) fn action_result(
@@ -29,7 +30,7 @@ pub(in crate::showcase::pages) fn action_result(
     action: DemoAction,
 ) {
     let locale = preview.locale.clone();
-    ui.minecraft_text("result").text(Binding::derive(move || {
+    ui.text(Binding::derive(move || {
         let locale = locale.get();
         action.get().map_or_else(String::new, |key| {
             let label = messages().message(locale, key);

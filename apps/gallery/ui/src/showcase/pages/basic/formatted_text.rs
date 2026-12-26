@@ -1,4 +1,4 @@
-//! 基岩版和 Java 版格式化文本示例。
+/*! 基岩版和 Java 版格式化文本示例。 */
 
 use minecraftui::{MinecraftFormatEdition, Ui};
 
@@ -13,24 +13,15 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     render: formatted_text,
     properties: &["text", "edition", "font_size", "color", "reduced_motion"],
     events: &[],
-    dsl: r#"
-ui.minecraft_formatted_text("mode")
-    .text("§aSurvival §lEnabled")
-    .edition(MinecraftFormatEdition::Bedrock)
-    .reduced_motion(true);
-"#,
+    example: sample!(basic::formatted_text),
 };
 
 fn formatted_text(ui: &mut Ui, _: &Preview) {
-    ui.minecraft_formatted_text("bedrock")
-        .edition(MinecraftFormatEdition::Bedrock)
-        .text("§lBedrock§r\n§aSwitch §bButton §eSlider");
-    ui.minecraft_formatted_text("java")
-        .edition(MinecraftFormatEdition::Java)
-        .text("§lJava§r\n§lBold §r§oItalic §r§nUnderline");
-    ui.minecraft_formatted_text("inline_code")
-        .text("§aSignal§r::new(0)");
-    ui.minecraft_formatted_text("dsl_code")
-        .font_size(15.0)
-        .text("§aui§r.minecraft_button(§e\"example\"§r)\n    .text(§e\"MinecraftUI\"§r);");
+    ui.formatted_text("§lBedrock§r\n§aSwitch §bButton §eSlider")
+        .edition(MinecraftFormatEdition::Bedrock);
+    ui.formatted_text("§lJava§r\n§lBold §r§oItalic §r§nUnderline")
+        .edition(MinecraftFormatEdition::Java);
+    ui.formatted_text("§aSignal§r::new(0)");
+    ui.formatted_text("§aui§r.button(§e\"example\"§r)\n    .text(§e\"MinecraftUI\"§r);")
+        .font_size(15.0);
 }

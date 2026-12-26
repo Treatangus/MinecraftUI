@@ -6,7 +6,7 @@
 	objects = {
 		A10000000000000000000001 = {isa = PBXProject; attributes = {LastSwiftUpdateCheck = 1600; LastUpgradeCheck = 1600; }; buildConfigurationList = A10000000000000000000012; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en, Base); mainGroup = A10000000000000000000003; productRefGroup = A10000000000000000000005; projectDirPath = ""; projectRoot = ""; targets = (A10000000000000000000002); };
 		A10000000000000000000002 = {isa = PBXNativeTarget; buildConfigurationList = A10000000000000000000013; buildPhases = (A10000000000000000000009, A1000000000000000000000A, A1000000000000000000000B, A10000000000000000000010); buildRules = (); dependencies = (); name = minecraftUI; productName = minecraftUI; productReference = A10000000000000000000008; productType = "com.apple.product-type.application"; };
-		A10000000000000000000003 = {isa = PBXGroup; children = (A10000000000000000000004, A1000000000000000000000D, A10000000000000000000005); sourceTree = "<group>"; };
+		A10000000000000000000003 = {isa = PBXGroup; children = (A10000000000000000000004, A1000000000000000000000D, A10000000000000000000018, A10000000000000000000005); sourceTree = "<group>"; };
 		A10000000000000000000004 = {isa = PBXGroup; children = (A10000000000000000000006, A10000000000000000000007, A1000000000000000000000C); path = MinecraftUI; sourceTree = "<group>"; };
 		A10000000000000000000005 = {isa = PBXGroup; children = (A10000000000000000000008); name = Products; sourceTree = "<group>"; };
 		A10000000000000000000006 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App.swift; sourceTree = "<group>"; };
@@ -27,10 +27,12 @@
 		A1000000000000000000000A = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A1000000000000000000000E); runOnlyForDeploymentPostprocessing = 0; };
 		A1000000000000000000000B = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 		A1000000000000000000000C = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
-		A1000000000000000000000D = {isa = PBXFileReference; lastKnownFileType = text; name = "Noto Sans OFL.txt"; path = ../../../assets/fonts/OFL.txt; sourceTree = "<group>"; };
+		A1000000000000000000000D = {isa = PBXFileReference; lastKnownFileType = text; name = "Noto Sans OFL.txt"; path = ../../../assets/licenses/OFL.txt; sourceTree = "<group>"; };
+		A10000000000000000000018 = {isa = PBXFileReference; lastKnownFileType = text; path = ../../../assets/licenses/mcui-icons-MIT.txt; sourceTree = "<group>"; };
+		A10000000000000000000019 = {isa = PBXBuildFile; fileRef = A10000000000000000000018; };
 		A1000000000000000000000E = {isa = PBXBuildFile; fileRef = A10000000000000000000006; };
 		A1000000000000000000000F = {isa = PBXBuildFile; fileRef = A1000000000000000000000D; };
-		A10000000000000000000010 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (A1000000000000000000000F); runOnlyForDeploymentPostprocessing = 0; };
+		A10000000000000000000010 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (A1000000000000000000000F, A10000000000000000000019); runOnlyForDeploymentPostprocessing = 0; };
 		A10000000000000000000012 = {isa = XCConfigurationList; buildConfigurations = (A10000000000000000000014, A10000000000000000000015); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
 		A10000000000000000000013 = {isa = XCConfigurationList; buildConfigurations = (A10000000000000000000016, A10000000000000000000017); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
 		A10000000000000000000014 = {

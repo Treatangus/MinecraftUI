@@ -1,4 +1,4 @@
-//! 展示应用的主侧栏设置，由导航区与设置页共享。
+/*! 展示应用的主侧栏设置，由导航区与设置页共享。 */
 
 use minecraftui::{
     Binding, MinecraftListDivider, MinecraftListItem, MinecraftListSelectionStyle,
@@ -15,16 +15,23 @@ const STYLES: [(&str, MinecraftListSelectionStyle); 3] = [
 ];
 const DEFAULT_ICON_SIZE: u8 = 24;
 
+/** 独立于页面内容的侧栏交互与视觉选项。 */
 #[derive(Clone)]
 pub(super) struct SidebarAppearance {
+    /** 当前选中项的视觉预设名称。 */
     selection: Signal<String>,
+    /** 是否启用凸起样式。 */
     raised: Signal<bool>,
+    /** 紧凑布局中是否显示文字标签。 */
     pub labels: Signal<bool>,
+    /** 是否显示尾部提示。 */
     pub trail: Signal<bool>,
+    /** 侧栏图标的逻辑边长。 */
     pub icon_size: Signal<u8>,
 }
 
 impl Default for SidebarAppearance {
+    /** 建立首次显示的导航样式。 */
     fn default() -> Self {
         Self {
             selection: Signal::new(STYLES[0].0.to_owned()),
@@ -37,7 +44,8 @@ impl Default for SidebarAppearance {
 }
 
 impl SidebarAppearance {
-    pub fn style(&self) -> MinecraftListStyle {
+    /** 根据外观偏好选择列表容器样式。 */
+    pub(super) fn style(&self) -> MinecraftListStyle {
         if self.raised.get() {
             MinecraftListStyle::Raised
         } else {
@@ -45,7 +53,8 @@ impl SidebarAppearance {
         }
     }
 
-    pub fn selection_style(&self) -> MinecraftListSelectionStyle {
+    /** 将保存的选中方式转换为原生列表的选择样式。 */
+    pub(super) fn selection_style(&self) -> MinecraftListSelectionStyle {
         let key = self.selection.get();
         STYLES
             .iter()
@@ -53,6 +62,7 @@ impl SidebarAppearance {
             .map_or(STYLES[0].1, |entry| entry.1)
     }
 
+    /** 恢复侧栏默认值，不切换当前页面。 */
     fn reset(&self) {
         self.selection.set(STYLES[0].0.to_owned());
         self.raised.set(false);
@@ -61,7 +71,8 @@ impl SidebarAppearance {
         self.icon_size.set(DEFAULT_ICON_SIZE);
     }
 
-    pub fn snapshot(&self) -> String {
+    /** 把可持久恢复的侧栏偏好编码为字符串。 */
+    pub(super) fn snapshot(&self) -> String {
         format!(
             "{},{},{},{},{}",
             self.selection.peek(),
@@ -72,8 +83,9 @@ impl SidebarAppearance {
         )
     }
 
-    pub fn restore(&self, saved: &str) {
-        // 旧快照没有外观字段，损坏的字段也不应让导航图标消失。
+    /** 校验保存的选项并恢复有效值。 */
+    pub(super) fn restore(&self, saved: &str) {
+        /* 旧快照没有外观字段，损坏的字段也不应让导航图标消失。 */
         let fields: Vec<_> = saved.splitn(6, ',').collect();
         let [selection, raised, labels, trail, size] = fields.as_slice() else {
             return;
@@ -95,17 +107,17 @@ pub(super) fn content(ui: &mut Ui, preview: &Preview) {
     let appearance = &preview.sidebar_appearance;
     let selection = appearance.selection.clone();
     let items = STYLES.map(|(key, _)| MinecraftListItem::new(key, preview.text(key)));
-    ui.minecraft_panel("selection")
+    ui.panel()
         .title(preview.text("sidebar_selected_style"))
         .content(move |ui| {
-            ui.minecraft_list("styles")
+            ui.list()
                 .items(items.to_vec())
                 .divider(MinecraftListDivider::Full)
-                .bind_single(selection.clone());
+                .bind_selection(&selection);
         });
 
     let state = preview.clone();
-    ui.minecraft_panel("appearance")
+    ui.panel()
         .title(preview.text("sidebar_appearance"))
         .gap(0.0)
         .content(move |ui| {
@@ -115,31 +127,26 @@ pub(super) fn content(ui: &mut Ui, preview: &Preview) {
                 ("sidebar_compact_labels", &appearance.labels),
                 ("sidebar_icon_trail", &appearance.trail),
             ] {
-                let value = signal.clone();
-                ui.minecraft_setting_item(key)
-                    .title(state.text(key))
-                    .trailing(move |ui| {
-                        ui.minecraft_switch("enabled")
-                            .frame(false)
-                            .bind_checked(value.clone());
-                    });
+                ui.key(key, |ui| {
+                    crate::settings::switch_item(ui, state.text(key), None, signal, false, |_| {});
+                });
             }
             let value = appearance.icon_size.clone();
             let size = value.clone();
-            ui.minecraft_setting_item("icon_size")
-                .title(state.text("sidebar_icon_size"))
-                .value(Binding::derive(move || value.get().to_string()))
-                .divider(false)
-                .content(move |ui| {
-                    ui.minecraft_slider("size")
-                        .frame(false)
-                        .range(20..=28)
-                        .segments(2)
-                        .bind_value(size.clone());
+            ui.column().gap(4.).padding((12., 6.)).content(|ui| {
+                ui.row().wrap(true).content(|ui| {
+                    crate::settings::caption(ui, state.text("sidebar_icon_size"), None);
+                    ui.text(Binding::derive(move || value.get().to_string()))
+                        .width(minecraftui::Length::Auto);
                 });
+                ui.slider()
+                    .frame(false)
+                    .range(20..=28)
+                    .segments(2)
+                    .bind_value(size);
+            });
             let preferences = appearance.clone();
-            ui.minecraft_button("reset")
-                .text(state.text("sidebar_reset"))
+            ui.button(state.text("sidebar_reset"))
                 .margin(minecraftui::Insets::new(0.0, 12.0, 0.0, 0.0))
                 .on_activate(move |_| preferences.reset());
         });

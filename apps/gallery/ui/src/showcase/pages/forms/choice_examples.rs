@@ -1,4 +1,4 @@
-//! 选择器和自动补全共用的选项及验证示例。
+/*! 选择器和自动补全共用的选项及验证示例。 */
 
 use minecraftui::{Binding, MinecraftSelectOption, Signal, Ui};
 
@@ -25,9 +25,9 @@ pub(super) fn validation_choice(
     + 'static,
 ) {
     let state = preview.clone();
-    let selected = Signal::new(None);
+    let selected = ui.state(None);
     let error = preview.text("selection_required");
-    ui.minecraft_form_field("validation")
+    ui.form_field()
         .label(preview.text("validation_example"))
         .required(true)
         .error(Binding::derive({

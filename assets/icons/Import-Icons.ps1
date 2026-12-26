@@ -66,7 +66,7 @@ function Format-IconPath([System.Xml.XmlElement]$Shape, [bool]$Tintable, [string
 }
 
 $groups = [ordered]@{ normal = 'NORMAL_ICONS'; key = 'KEY_ICONS'; x = 'COLOR_ICONS' }
-$rows.Add('// 由 Import-Icons.ps1 生成。')
+$rows.Add('/* 由 Import-Icons.ps1 生成。 */')
 try {
     foreach ($group in $groups.Keys) {
         $rows.Add("static $($groups[$group]): &[IconEntry] = &[")
@@ -118,7 +118,7 @@ try {
                 }
                 $rotateChevron = $deriveChevronDown -and $name -ceq 'chevron-down'
                 if ($rotateChevron) {
-                    $rows.Add('    // 由左箭头旋转生成。')
+                    $rows.Add('    /* 由左箭头旋转生成。 */')
                 }
                 $rows.Add("    IconEntry::vector(`"$name`", $size, &[")
                 foreach ($child in $children) {
@@ -137,9 +137,9 @@ try {
         $rows.Add('')
         Write-Output "$($names.Length) $group"
     }
-    [System.IO.File]::WriteAllLines((Join-Path $PSScriptRoot 'icon_data.rs'), $rows, [Text.UTF8Encoding]::new($false))
+    [System.IO.File]::WriteAllText((Join-Path $PSScriptRoot 'icon_data.rs'), ($rows -join "`n"), [Text.UTF8Encoding]::new($false))
     [System.IO.File]::WriteAllBytes((Join-Path $PSScriptRoot 'icons.pngpack'), $bitmap.ToArray())
-    Copy-Item -LiteralPath (Join-Path $root 'LICENSE') -Destination (Join-Path $PSScriptRoot 'LICENSE')
+    Copy-Item -LiteralPath (Join-Path $root 'LICENSE') -Destination (Join-Path $PSScriptRoot '../licenses/mcui-icons-MIT.txt')
 } finally {
     $bitmap.Dispose()
 }

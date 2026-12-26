@@ -1,8 +1,8 @@
-//! 在当前作用域切换主题配色的示例。
+/*! 在当前作用域切换主题配色的示例。 */
 
 use minecraftui::{
-    Binding, MinecraftButtonStyle, MinecraftIconSet, MinecraftListItem,
-    MinecraftListSelectionStyle, MinecraftThemeColors, Signal, Ui,
+    Binding, MinecraftButtonVariant, MinecraftIconSet, MinecraftListItem,
+    MinecraftListSelectionStyle, MinecraftThemeColors, Ui,
 };
 
 use crate::showcase::Preview;
@@ -14,33 +14,20 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     icon: "brush",
     supports_disabling: false,
     render: oreui_theme,
-    properties: &["name", "colors", "content", "MinecraftThemeColors"],
+    properties: &["name", "colors", "content"],
     events: &[],
-    dsl: r#"
-ui.oreui_theme("theme")
-    .name("world")
-    .colors(MinecraftThemeColors {
-        text: Some(0xffb7f3a3),
-        text_secondary: Some(0xffaec4ac),
-        surface_selected: Some(0xff295a3a),
-        track: Some(0xff758e77),
-        track_fill: Some(0xff338c50),
-        thumb: Some(0xffdefeda),
-        ..MinecraftThemeColors::default()
-    })
-    .content(|ui| { ui.minecraft_text("title").text("Forest"); });
-"#,
+    example: sample!(configuration::ore_ui_theme),
 };
 
 fn oreui_theme(ui: &mut Ui, preview: &Preview) {
-    let custom = Signal::new(false);
-    let selected = Signal::new("settings_music".to_owned());
-    let volume = Signal::new(60_u8);
-    ui.minecraft_switch("alternate_theme")
+    let custom = ui.state(false);
+    let selected = ui.state("settings_music".to_owned());
+    let volume = ui.state(60_u8);
+    ui.switch()
         .text(preview.text("theme_custom"))
-        .bind_checked(custom.clone());
+        .bind_checked(&custom);
     let preview = preview.clone();
-    ui.oreui_theme("theme")
+    ui.oreui_theme()
         .name("ore-preview")
         .colors(Binding::derive(move || {
             if custom.get() {
@@ -64,12 +51,12 @@ fn oreui_theme(ui: &mut Ui, preview: &Preview) {
             }
         }))
         .content(move |ui| {
-            ui.minecraft_app("surface").padding(8.0).content({
+            ui.app().padding(8.0).content({
                 let preview = preview.clone();
                 let selected = selected.clone();
                 let volume = volume.clone();
                 move |ui| {
-                    ui.minecraft_panel("scope")
+                    ui.panel()
                         .title(preview.text("state_inherited"))
                         .gap(6.0)
                         .content({
@@ -77,14 +64,12 @@ fn oreui_theme(ui: &mut Ui, preview: &Preview) {
                             let selected = selected.clone();
                             let volume = volume.clone();
                             move |ui| {
-                                ui.minecraft_text("themed")
-                                    .text(preview.text("welcome_overworld"));
-                                ui.minecraft_button("primary")
-                                    .text(preview.text("confirm"))
-                                    .style(MinecraftButtonStyle::Green);
-                                ui.minecraft_list("channels")
-                                    .bind_single(selected.clone())
-                                    .show_radio(false)
+                                ui.text(preview.text("welcome_overworld"));
+                                ui.button(preview.text("confirm"))
+                                    .variant(MinecraftButtonVariant::Primary);
+                                ui.list()
+                                    .bind_selection(&selected)
+                                    .show_indicator(false)
                                     .selection_style(MinecraftListSelectionStyle::Fill)
                                     .items(vec![
                                         MinecraftListItem::new(
@@ -101,7 +86,7 @@ fn oreui_theme(ui: &mut Ui, preview: &Preview) {
                                 let state = preview.clone();
                                 let selected = selected.clone();
                                 let volume = volume.clone();
-                                ui.scope("channel_settings", move |ui| {
+                                ui.view(move |ui| {
                                     let (title, description) = if selected.get() == "settings_music"
                                     {
                                         ("settings_music", "settings_music_desc")

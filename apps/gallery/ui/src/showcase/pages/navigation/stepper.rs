@@ -1,4 +1,4 @@
-//! 线性和自由导航的步骤条。
+/*! 线性和自由导航的步骤条。 */
 
 use minecraftui::{MinecraftStepperItem, Ui};
 
@@ -24,14 +24,7 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
         "available_width",
     ],
     events: &["on_change(FnMut(ValueChange<Option<MinecraftStepperValue>>))"],
-    dsl: r#"
-ui.minecraft_stepper("setup")
-    .linear(true)
-    .items(vec![
-        MinecraftStepperItem::new("name", "Name"),
-        MinecraftStepperItem::new("mode", "Mode").optional(true),
-    ]);
-"#,
+    example: sample!(navigation::stepper),
 };
 
 fn stepper(ui: &mut Ui, preview: &Preview) {
@@ -52,16 +45,18 @@ fn stepper(ui: &mut Ui, preview: &Preview) {
             "stepper_free"
         };
         list_heading(ui, preview, label);
-        ui.minecraft_stepper(id)
-            .items(items())
-            .linear(linear)
-            .available_width(width)
-            .optional_label(preview.text("state_optional"))
-            .previous_label(preview.text("previous"))
-            .next_label(preview.text("next"))
-            .content(|item, _, ui| {
-                ui.minecraft_text("step_title").text(item.label());
-            })
-            .disabled(preview.disabled());
+        ui.key(format!("stepper:{}", id), |ui| {
+            ui.stepper()
+                .items(items())
+                .linear(linear)
+                .available_width(width)
+                .optional_label(preview.text("state_optional"))
+                .previous_label(preview.text("previous"))
+                .next_label(preview.text("next"))
+                .content(|item, _, ui| {
+                    ui.text(item.label());
+                })
+                .disabled(preview.disabled());
+        });
     }
 }

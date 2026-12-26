@@ -4,14 +4,18 @@ version.workspace = true
 edition = "2024"
 publish = false
 
+[features]
+inspector = ["minecraftui-gallery/inspector"]
+
 [[bin]]
 name = "minecraftUI"
 path = "src/main.rs"
+# Windows 不区分目录名大小写，桌面入口的 rustdoc 会覆盖 minecraftui 库的 API。
+doc = false
+
+[build-dependencies]
+find-msvc-tools = "0.1.17"
 
 [dependencies]
-minecraftui-core = { path = "../../../core/runtime" }
+minecraftui = { path = "../../../include" }
 minecraftui-gallery = { path = "../ui" }
-minecraftui-winit = { path = "../../../core/window/winit" }
-
-[target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61.2", features = ["Win32_Globalization", "Win32_System_Registry", "Win32_UI_Controls_Dialogs"] }

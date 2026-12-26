@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MinecraftUI · 开发参考</title>
+<style>
+:root{color-scheme:dark;--base:#202123;--line:#44464a;--tile:#303234;--muted:#b5babe;--green:#9de472;--ink:#f5f5f2;--mono:"Cascadia Code",Consolas,"SFMono-Regular",monospace}
+*{box-sizing:border-box}
+body{font:15px/1.65 "Segoe UI","Microsoft YaHei UI",system-ui,sans-serif;background:var(--base);color:var(--ink);margin:0}
+button,input,select{font:inherit;color:inherit;border:0}
+button,select{cursor:pointer;background:var(--tile);padding:6px 14px;box-shadow:inset 0 1px #ffffff24,inset 0 -3px #0004;line-height:1.65}
+button:hover,select:hover{background:#474b4e}
+button:active{box-shadow:inset 0 3px #0004}
+:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+[hidden]{display:none!important}
+a{color:var(--green);text-decoration:none}
+header, .nav-item, .codebar,.row, .toc, .title{display:flex;align-items:center;gap:12px}
+header{position:sticky;z-index:2;top:0;height:64px;background:#27292b;border-bottom:1px solid #101112;padding:0 26px;box-shadow:0 2px #121315}
+.logo{color:var(--ink);white-space:nowrap;font-size:19px;font-weight:800;letter-spacing:.2px;display:flex;gap:12px;align-items:center}
+.logo i{display:block;background:#79c65a;width:27px;height:27px;box-shadow:inset 0 -6px #508b3a,inset 0 4px #b2ed8e}
+.logo i:after{content:"";display:block;background:#254d24;margin:8px auto;width:10px;height:9px;box-shadow:inset 0 3px #17361b}
+#version{font:12px var(--mono);color:#ced0d1;border:1px solid #595e60;padding:4px 6px}
+#purpose{font-size:14px;color:var(--muted);padding-left:10px}
+#language{margin-left:auto}
+#tocToggle{display:none}
+.workspace{display:grid;grid-template-columns:304px minmax(0,1fr);min-height:calc(100dvh - 64px)}
+aside{position:sticky;top:64px;height:calc(100dvh - 64px);background:#292b2d;border-right:1px solid #151618;display:flex;flex-direction:column;min-width:0}
+#find{margin:22px 18px 12px;display:flex;align-items:center;border:1px solid #505458;background:#1a1c1e;padding:2px 10px;box-shadow:inset 0 3px #1113}
+#find:focus-within{border-color:var(--green)}
+#query{font-size:14px;background:transparent;width:100%;min-width:0;outline:none;padding:7px 3px}
+#query::placeholder{color:#b5babe}
+kbd{font:12px var(--mono);padding:1px 6px;color:#a2a8ad;border:1px solid #4b4e51}
+nav{min-height:0;overflow-y:auto;padding:0 12px 24px;scrollbar-width:thin;scrollbar-color:#606363 transparent}
+nav h3{font-size:12px;color:#b1b8bc;letter-spacing:1px;margin:14px 12px 8px;font-weight:600;text-transform:uppercase}
+.nav-item{line-height:1.45;color:#ebebea;display:block;padding:9px 12px;margin:2px 0;border-left:3px solid transparent;overflow-wrap:anywhere}
+.nav-item:hover{background:#3c4042}
+.nav-item[aria-current]{background:#32482e;border-left-color:#9ce76c;color:#e2ffcc;font-weight:650}
+.nav-item span{display:block;font:12px var(--mono);margin-top:3px;color:#b8bfc1;overflow-wrap:anywhere}
+.nav-item[aria-current] span{color:#b1d5a1}
+main{max-width:1040px;width:100%;margin:0 auto;padding:40px clamp(24px,5vw,76px) 76px;min-width:0}
+#section{color:var(--green);letter-spacing:1.2px;font-weight:650;font-size:13px;margin:0 0 9px}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(24px,3vw,36px);line-height:1.25;overflow-wrap:anywhere;letter-spacing:-.4px}
+.title{flex-wrap:wrap;gap:10px 14px}
+#type{font:15px var(--mono);color:#b9c1c4;overflow-wrap:anywhere}
+#description{font-size:18px;line-height:1.6;color:#e4e5e5;margin:17px 0 6px}
+#note{color:var(--muted);margin-bottom:20px;overflow-wrap:anywhere}
+h2{font-size:18px;font-weight:650;margin:28px 0 12px}
+.toc{flex-wrap:wrap;gap:8px}
+.toc a{background:#2e3630;padding:5px 10px;color:#c5eeb0;border:1px solid #40513e;overflow-wrap:anywhere;font-size:14px}
+.toc a:hover{border-color:#a7df78}
+#tabs{display:flex;gap:2px;margin-top:24px;flex-wrap:wrap}
+#tabs button{font-size:14px;border-bottom:3px solid transparent;box-shadow:none;color:#c0c3c6;background:transparent}
+#tabs button:hover{background:#303234}
+#tabs [aria-pressed=true]{color:var(--green);border-color:var(--green);background:#303234}
+.code{border:1px solid #101112;background:#17191b;box-shadow:0 1px #44484b}
+.codebar{justify-content:space-between;background:#303234;padding:8px 13px 8px 18px;color:#c4cacd}
+#path{font:13px var(--mono);overflow-wrap:anywhere}
+#copy{font-size:13px;color:white;background:#464a4d;flex-shrink:0}
+#copy:hover{background:#566157}
+pre{margin:0;font:14px/1.72 var(--mono);tab-size:4;overflow:auto;padding:17px 20px;max-height:62dvh;scrollbar-width:thin;scrollbar-color:#636769 #17191b}
+pre code{font:inherit}
+.kw{color:#c6a8f7}.str{color:#e5cb90}.comment{color:#95a2aa}.call{color:#93d8f3}.name{color:#a9e38d}
+#verified div{padding:12px 16px;background:var(--tile);margin-bottom:2px;border-left:3px solid #61944f;color:#c8ccce}
+#verified code{display:block;margin-bottom:5px;color:#bcf390;font-family:var(--mono)}
+#signatures{margin-top:22px}
+#signatures code{font:14px/1.7 var(--mono);overflow-wrap:anywhere;display:block;padding:12px 8px;border-top:1px solid var(--line);white-space:pre-wrap}
+#signatures code:last-child{border-bottom:1px solid var(--line)}
+#filter{width:100%;padding:7px 10px;margin-bottom:12px;border:1px solid var(--line);background:#181a1c;font-size:14px}
+#empty{color:#c6c9cb;margin:14px 10px;line-height:1.8}
+#mask{display:none}
+@media(max-width:820px){
+ header{padding:0 14px;gap:10px;height:56px}
+ .logo{font-size:17px;gap:8px}.logo i{width:22px;height:22px}.logo i:after{margin:7px auto;width:8px;height:7px}
+ #version,#purpose{display:none}
+ #language,#tocToggle{font-size:13px;padding:6px 10px}
+ #tocToggle{display:block}
+ .workspace{display:block;min-height:0}
+ aside{display:none;position:fixed;top:56px;left:0;height:calc(100dvh - 56px);width:min(90vw,340px);z-index:3;box-shadow:6px 0 12px #0004}
+ body.open aside{display:flex}
+ body.open{overflow:hidden}
+ body.open #mask{display:block;position:fixed;inset:56px 0 0;background:#0009;z-index:2}
+ main{padding:26px 16px 48px}
+ #description{font-size:16px;margin-top:13px}
+ pre{font-size:13px;padding:14px;max-height:64dvh}
+ .codebar{padding:8px 10px}
+ #tabs button{font-size:13px;padding:7px 10px}
+}
+</style>
+</head>
+<body>
+<header>
+    <button id="tocToggle" aria-expanded="false" aria-controls="sidebar"></button>
+    <a href="#Quickstart" class="logo"><i aria-hidden="true"></i>MinecraftUI</a>
+    <span id="version"></span><span id="purpose"></span><button id="language"></button>
+</header>
+<div class="workspace">
+    <div id="mask"></div>
+    <aside id="sidebar">
+        <label id="find"><input type="search" id="query" autocomplete="off"><kbd>/</kbd></label>
+        <nav id="navigation"></nav>
+    </aside>
+    <main id="main">
+        <p id="section"></p>
+        <div class="title"><h1 id="heading"></h1><span id="type"></span></div>
+        <p id="description"></p><p id="note"></p>
+        <div id="links" class="toc"></div>
+        <section id="examples">
+            <div id="tabs"></div>
+            <div class="code">
+                <div class="codebar"><span id="path"></span><button id="copy"></button></div>
+                <pre tabindex="0"><code id="sample"></code></pre>
+            </div>
+        </section>
+        <section id="verified"></section>
+        <section id="signatures">
+            <h2 id="apiTitle"></h2><input id="filter" type="search" autocomplete="off">
+            <div id="functions"></div>
+        </section>
+    </main>
+</div>
+<script type="application/json" id="catalog"><!--catalog--></script>
+<script>
+"use strict";
+const el = id => document.getElementById(id);
+const { version, entries } = JSON.parse(el("catalog").textContent);
+const byId = new Map(entries.map(e => [e.id, e]));
+const small = matchMedia("(max-width:820px)");
+const current = () => byId.get(location.hash.slice(1)) || entries[0];
+let lang = 0, selected = 0, copyTimer;
+const t = (zh, en) => lang ? en : zh;
+const label = entry => entry.name[lang];
+const tag = (name, text, className) => {
+    const item = document.createElement(name);
+    item.textContent = text;
+    if (className) item.className = className;
+    return item;
+};
+
+function openMenu(open) {
+    document.body.classList.toggle("open", open && small.matches);
+    el("tocToggle").setAttribute("aria-expanded", document.body.classList.contains("open"));
+    el("main").inert = open && small.matches;
+}
+function link(entry, inMenu) {
+    const a = tag("a", label(entry), inMenu ? "nav-item" : "");
+    a.href = "#" + entry.id;
+    if (inMenu && entry.id.startsWith("Minecraft") && label(entry) !== entry.id)
+        a.append(tag("span", entry.id));
+    if (entry.id === current().id) a.setAttribute("aria-current", "page");
+    a.onclick = () => {
+        openMenu(false);
+        if (!inMenu) el("query").value = "";
+        if (current().id === entry.id) show();
+    };
+    return a;
+}
+function navigation() {
+    const tree = el("navigation");
+    tree.replaceChildren();
+    const terms = el("query").value.trim().toLowerCase().split(/\s+/);
+    let group;
+    for (const entry of entries) {
+        const index = [entry.id,...entry.name,...entry.group,...entry.description,...entry.api,...entry.links].join(" ").toLowerCase();
+        if (!terms.every(term => index.includes(term))) continue;
+        const title = entry.group[lang];
+        if (title !== group) tree.append(tag("h3", title));
+        group = title;
+        tree.append(link(entry, true));
+    }
+    if (!tree.childElementCount) tree.append(tag("p", t("没有匹配项。试试控件名、属性名或事件名。", "No matches. Try a control, property or event name.")));
+    else if (!el("query").value.trim()) {
+        const active = tree.querySelector("[aria-current]");
+        if (active) {
+            if (active.offsetTop < tree.scrollTop || active.offsetTop > tree.scrollTop + tree.clientHeight - 55)
+                tree.scrollTop = Math.max(0, active.offsetTop - tree.clientHeight / 3);
+        }
+    }
+}
+// 用文本节点着色，源码中出现的泛型、注释或 HTML 字面量不会被浏览器解释。
+function highlight(target, text) {
+    target.replaceChildren();
+    const tokens = /(\/\/[^\n]*|\/\*[\s\S]*?\*\/)|("(?:\\.|[^"\\])*")|\b(pub|fn|impl|mut|move|let|if|else|use|struct|enum|match|return|true|false|self|for|in|as|mod|const|type|crate|dyn)\b|([a-z_][a-z0-9_]*)(?=\()|\b([A-Z]\w*)\b/g;
+    let last = 0;
+    for (const match of text.matchAll(tokens)) {
+        target.append(text.slice(last, match.index));
+        target.append(tag("span", match[0], ["comment","str","kw","call","name"][match.slice(1).findIndex(Boolean)]));
+        last = match.index + match[0].length;
+    }
+    target.append(text.slice(last));
+}
+function examples() {
+    clearTimeout(copyTimer);
+    const list = current().samples;
+    el("examples").hidden = !list.length;
+    if (!list.length) return;
+    el("tabs").replaceChildren();
+    const names = list.length === 1 ? [t("示例代码", "Example")]
+        : [t("调用方式","Usage"), t("View 实现","Implementation"), t("共用表单","Shared form")];
+    list.forEach((item, index) => {
+        const button = tag("button", names[index]);
+        button.setAttribute("aria-pressed", selected === index);
+        button.onclick = () => { selected = index; examples(); el("tabs").children[selected].focus({preventScroll:true}); };
+        el("tabs").append(button);
+    });
+    el("path").textContent = list[selected].title;
+    el("copy").textContent = t("复制代码", "Copy");
+    highlight(el("sample"), list[selected].code);
+    el("sample").parentElement.scrollTo(0,0);
+}
+function signatures() {
+    const list = current().api, root = el("functions");
+    el("signatures").hidden = !list.length;
+    root.replaceChildren();
+    const term = el("filter").value.toLowerCase().trim();
+    const visible = list.filter(line => line.toLowerCase().includes(term));
+    el("apiTitle").textContent = t("公开签名", "Signatures") + " · " + visible.length;
+    for (const line of visible) {
+        const code = document.createElement("code");
+        highlight(code, line);
+        root.append(code);
+    }
+    if (!visible.length) root.append(tag("p", t("没有匹配的方法。", "No matching methods.")));
+}
+function show() {
+    const entry = current();
+    document.documentElement.lang = t("zh-Hans","en");
+    document.title = label(entry) + " · MinecraftUI " + version;
+    el("version").textContent = "v" + version;
+    el("purpose").textContent = t("开发参考  /  离线版","Developer reference  /  Offline");
+    el("language").textContent = t("English","中文");
+    el("tocToggle").textContent = t("目录","Menu");
+    for (const [name, text] of [["query", t("搜索控件、属性或事件","Find a control or method")],["filter", t("筛选当前页面的方法","Filter these methods")]]) {
+        el(name).placeholder = text;
+        el(name).setAttribute("aria-label", text);
+    }
+    el("heading").textContent = label(entry);
+    el("type").textContent = entry.id.startsWith("Minecraft") ? entry.id : "";
+    el("section").textContent = entry.group[lang];
+    el("description").textContent = entry.description[lang];
+    el("note").textContent = entry.note[lang];
+    el("links").replaceChildren(...entry.links.map(id => link(byId.get(id),false)));
+    const verified = el("verified");
+    verified.replaceChildren();
+    if (entry.verified.length) verified.append(tag("h2", t("默认值与适用条件","Defaults and conditions")));
+    for (const {method,value,note} of entry.verified) {
+        const row = document.createElement("div");
+        row.append(tag("code", method+" = "+value), note[lang]);
+        verified.append(row);
+    }
+    navigation();
+    examples();
+    signatures();
+}
+el("query").oninput = navigation;
+el("filter").oninput = signatures;
+el("query").onkeydown = event => {
+    const first = el("navigation").querySelector("a");
+    if (event.key === "Enter" && first) { el("query").blur(); first.click(); }
+    if (event.key === "ArrowDown" && first) { event.preventDefault(); first.focus(); }
+};
+el("navigation").onkeydown = event => {
+    if (!["ArrowDown","ArrowUp"].includes(event.key)) return;
+    event.preventDefault();
+    const choices = [...el("navigation").querySelectorAll("a")];
+    const target = choices[choices.indexOf(document.activeElement) + (event.key === "ArrowDown" ? 1 : -1)];
+    (target || el("query")).focus();
+};
+el("tocToggle").onclick = () => { openMenu(!document.body.classList.contains("open")); if (document.body.classList.contains("open")) el("query").focus(); };
+el("mask").onclick = () => openMenu(false);
+el("language").onclick = () => { lang = 1 - lang; show(); };
+el("copy").onclick = async () => {
+    const source = el("sample").textContent;
+    let copied = false;
+    try { await navigator.clipboard.writeText(source); copied = true; } catch {
+        const range = document.createRange();
+        range.selectNodeContents(el("sample"));
+        getSelection().removeAllRanges();
+        getSelection().addRange(range);
+        copied = document.execCommand("copy");
+        if (copied) getSelection().removeAllRanges();
+    }
+    el("copy").textContent = copied ? t("已复制","Copied") : t("已选中，请复制","Selected · copy manually");
+    clearTimeout(copyTimer);
+    copyTimer = setTimeout(() => el("copy").textContent = t("复制代码","Copy"), 1800);
+};
+document.onkeydown = event => {
+    if (event.key === "Escape") { openMenu(false); el("query").blur(); }
+    if ((event.key === "/" || ((event.ctrlKey || event.metaKey) && event.key === "k")) && event.target.tagName !== "INPUT") {
+        event.preventDefault();
+        openMenu(true);
+        el("query").focus();
+        el("query").select();
+    }
+};
+small.addEventListener("change", () => openMenu(false));
+window.onhashchange = () => {
+    openMenu(false);
+    selected = 0;
+    el("filter").value = "";
+    show();
+    window.scrollTo(0,0);
+};
+show();
+</script>
+</body>
+</html>

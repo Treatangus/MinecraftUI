@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="swapchain" android:shortcutShortLabel="@string/swapchain">
+        <intent android:action="dev.minecraftui.gallery.SWAPCHAIN"
+            android:targetPackage="dev.minecraftui.gallery"
+            android:targetClass="dev.minecraftui.gallery.MainActivity"/>
+    </shortcut>
+    <shortcut android:shortcutId="buffer" android:shortcutShortLabel="@string/buffer">
+        <intent android:action="android.intent.action.MAIN"
+            android:targetPackage="dev.minecraftui.gallery"
+            android:targetClass="dev.minecraftui.gallery.MainActivity"/>
+    </shortcut>
+</shortcuts>

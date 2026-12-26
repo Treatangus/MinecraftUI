@@ -1,4 +1,4 @@
-//! 静态表格的表头、脚注和列宽示例。
+/*! 静态表格的表头、脚注和列宽示例。 */
 
 use minecraftui::{MinecraftTableAlign, MinecraftTableCell, MinecraftTableRow, Ui};
 
@@ -23,16 +23,7 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
         "row_height",
     ],
     events: &[],
-    dsl: r#"
-ui.minecraft_table("resources")
-    .header_rows(vec![MinecraftTableRow::new(
-        "head", vec![MinecraftTableCell::text("Biome")],
-    )])
-    .rows(vec![MinecraftTableRow::new(
-        "forest", vec![MinecraftTableCell::text("Forest")],
-    )])
-    .striped(true);
-"#,
+    example: sample!(data::table),
 };
 
 fn table(ui: &mut Ui, preview: &Preview) {
@@ -55,7 +46,7 @@ fn table(ui: &mut Ui, preview: &Preview) {
             ),
         ]
     };
-    ui.minecraft_table("striped")
+    ui.table()
         .caption(preview.text("table_caption"))
         .header_rows(headers())
         .rows(rows())
@@ -69,7 +60,7 @@ fn table(ui: &mut Ui, preview: &Preview) {
             ],
         )])
         .disabled(preview.disabled());
-    ui.minecraft_table("plain")
+    ui.table()
         .header_rows(headers())
         .rows(rows())
         .row_height(36.0)
