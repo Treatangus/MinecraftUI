@@ -2,7 +2,7 @@
 
 MinecraftUI 的默认外观是紧凑的 Minecraft Ore UI。应用只要引入 `minecraftui` 就能用一组状态和普通 Rust 函数搭建页面。通用能力放在运行时和控件层，设置项含义、权限、资源包操作以及是否持久化由应用决定。
 
-[使用示例](../README.md) · [代码前后对照](MIGRATION.md) · [自定义 View 与弹窗](component-architecture.md) · [完整文件树](PROJECT-TREE.txt) · [验证记录](VERIFICATION.md)
+[框架概览](../README.md) · [代码前后对照](MIGRATION.md) · [自定义 View 与弹窗](component-architecture.md) · [完整文件树](PROJECT-TREE.txt) · [验证记录](VERIFICATION.md)
 
 ## 代码从哪里进入
 

@@ -1,10 +1,10 @@
 # MinecraftUI 1.1 构建与验证
 
-[快速开始](../README.md) · [迁移指南](MIGRATION.md) · [开发规范](../CONTRIBUTING.md) · [项目结构](PROJECT-TREE.txt)
+[快速开始](../README.md#快速开始) · [迁移指南](MIGRATION.md) · [开发规范](../CONTRIBUTING.md) · [项目结构](PROJECT-TREE.txt)
 
 ## 1.1 验证范围
 
-本次目标为 Windows x64 和 Android arm64-v8a。检查器默认关闭，本次自测版单独启用 `inspector`。检查器的安装与构建方式见[快速开始](../README.md)。Android 直呈为手动选用的实验路径，实际手机上的交互、旋转、前后台切换、图像一致性和性能由使用者验证。1.0 的真机与离屏记录仅用于参考。
+本次目标为 Windows x64 和 Android arm64-v8a。检查器默认关闭，本次自测版单独启用 `inspector`。接入与构建方式见[启用 Inspector](#启用-inspector)。Android 直呈为手动选用的实验路径，实际手机上的交互、旋转、前后台切换、图像一致性和性能由使用者验证。1.0 的真机与离屏记录仅用于参考。
 
 ### 构建和安装结果
 
@@ -50,6 +50,22 @@ cargo test --locked --offline --workspace --all-features --no-fail-fast
 - Android 使用 [ainqh.json](../ainqh.json) 和 [工具链适配脚本](../scripts/Invoke-Ainqh.ps1)。本轮 Ainqh 为 `0.6.0`，NDK 为 `29.0.14206865`，compile SDK 37、target SDK 35、min SDK 26。安装 Rust 目标 `aarch64-linux-android`，模拟器另需 `x86_64-linux-android`。准备 SDK Build Tools、JDK、Kotlin 编译器及标准库、D8、签名与对齐工具。
 - 自动探测不适用时，可设置 `MINECRAFTUI_AINQH`、`MINECRAFTUI_VCVARS`、`MINECRAFTUI_RUSTUP_HOME`、`MINECRAFTUI_CARGO_HOME`、`MINECRAFTUI_ANDROID_SDK`、`MINECRAFTUI_ANDROID_NDK`、`MINECRAFTUI_JAVA_HOME`、`MINECRAFTUI_KOTLIN_HOME`。机器路径、证书和本地缓存不进入源码。
 - 离线 Cargo 镜像可放在 `.ainqh/mirror-cargo`。`.ainqh/skia-cache` 使用 `{tag}/skia-binaries-{key}.tar.gz`。当前 `skia-safe 0.99.0` 构建启用 `textlayout`、内嵌 ICU、`pdf` 和 `vulkan`，需与所选目标匹配的预编译包。只有 PDF 的旧缓存无法满足当前特性。CPU 运行无需创建 Vulkan 设备，强制 Vulkan 要求可用的加载器与图形驱动。无窗口使用方可以禁用 `minecraftui` 的默认特性。
+
+## Android 宿主接入
+
+`minecraftui` 的 Git 依赖提供 Rust 控件、布局、渲染与 Android 桥接。应用还需要把 Kotlin 宿主与原生库打进同一个 APK。接入时可以沿用 [Gallery 的 Ainqh 配置](../ainqh.json)，按下列顺序核对。
+
+1. **Rust 入口** 在应用的 [桥接包](../apps/gallery/android/bridge/Cargo.toml) 中声明 `cdylib`，依赖 [快速开始](../README.md#快速开始) 中的 `minecraftui`。将 `Application` 传给 `Activity::new`，再用 `minecraftui::android_main!` 注册创建函数。参见 [Gallery 入口](../apps/gallery/android/bridge/src/lib.rs)。
+2. **Android 宿主** 从与 Rust 依赖相同的提交取用 [Kotlin 宿主](../core/platform/android/kotlin/)和[混淆规则](../core/platform/android/proguard-rust.pro)。让[应用 Activity](../apps/gallery/android/app/src/main/kotlin/MainActivity.kt) 继承 `MinecraftActivity`，传入的库名与 `[lib].name`、`modules.app.rust.library` 一致，省略 `lib` 前缀和 `.so` 后缀。
+3. **打包** 在 `modules.app.source_sets.main` 配置 Kotlin 源目录、[清单](../apps/gallery/android/app/src/main/AndroidManifest.xml)、资源目录和[随包许可](../assets/licenses/)。按应用实际情况调整命名空间、入口与资源，保留框架的 JNI 包名。Gallery 通过 `.\scripts\Check.ps1 -Android` 构建 ARM64 APK。该脚本还会读取仓库的 `assets/fonts` 检查字体是否被重复打包。
+
+## 启用 Inspector
+
+- **自己的应用** 在 `minecraftui` 依赖中加入 `features = ["inspector"]`，参考 [Inspector 示例](../include/examples/inspector.rs) 给 `Application` 安装检查器，并为它提供打开入口。
+- **桌面 Gallery** 在仓库根目录运行 `cargo run --locked -p minecraftui-gallery-desktop --features inspector`。
+- **Ainqh 构建** 在 [ainqh.json](../ainqh.json) 中将目标的特性设置为 `["inspector"]`。Windows 对应 `rust.features`，Android 对应 `modules.app.rust.features`。执行相应构建命令，构建标准版时恢复为空数组。
+
+点击 Gallery 顶栏放大镜进入只读模式。点选控件查看尺寸、父节点和事件目标，在“层级”中浏览节点树。按返回键或 Esc 退出。
 
 ## 真机检查 Vulkan
 

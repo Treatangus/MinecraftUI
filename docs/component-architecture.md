@@ -2,6 +2,37 @@
 
 一个自定义 View 可以是接收 `&mut Ui` 的函数。先决定调用者关心的值和事件，再组合行、列和现成控件。页面、对话框和虚拟列表可以调用同一个函数。只有新的绘制或命中行为才需要实现 [Component 或 ElementExt](../core/runtime/examples/element.rs)。
 
+## 创建桌面窗口
+
+按照[项目接入说明](../README.md#快速开始)添加 `minecraftui` 依赖，保留默认特性。在 Windows 上还需要 MSVC 和 Windows SDK。首次构建需要下载依赖和匹配平台的 Skia 二进制包。
+
+将下面的代码放入桌面项目的 `src/main.rs`，在应用目录执行 `cargo run`。`audio_settings` 只声明界面，`main` 负责创建窗口。
+
+```rust,no_run
+use minecraftui::prelude::*;
+
+fn audio_settings(ui: &mut Ui) {
+    let music = ui.state(true);
+    let volume = ui.state(60_u8);
+
+    ui.column().padding(16.).gap(8.).content(|ui| {
+        ui.switch().text("背景音乐").bind_checked(&music);
+        ui.text(volume.select(|v| format!("音量 {v}%")));
+        ui.slider()
+            .accessibility_label("音量")
+            .range(0..=100)
+            .bind_value(&volume)
+            .disabled(music.select(|on| !on));
+    });
+}
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    Application::new(audio_settings).run("MinecraftUI")
+}
+```
+
+开关和滑块分别通过 `bind_checked` 和 `bind_value` 更新状态。`select` 根据音量生成百分比文案，根据开关状态决定滑块能否操作。禁用期间保留原来的音量。其他页面或弹窗也可直接调用 `audio_settings(ui)`。
+
 ## 整行开关与独立操作
 
 目标是按行内任意空白或原生开关切换，点说明按钮只展开说明。整行拥有可访问的开关语义和一次值变更，末尾用 `MinecraftSwitch` 的指示模式显示同一信号。框架决定滑块、轨道标记和动画，业务行无需复制尺寸、手画 I/O 或额外播放音效。
