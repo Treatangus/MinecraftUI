@@ -5,6 +5,7 @@ use minecraftui::{MinecraftButtonVariant, MinecraftMenuItem, MinecraftSnackbarVa
 use crate::showcase::Preview;
 use crate::showcase::catalog::{ComponentPage, Group};
 
+/** 弹出菜单页的条目和关闭配置。 */
 pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     name: "MinecraftMenu",
     group: Group::Overlays,
@@ -31,6 +32,7 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     example: sample!(overlays::menu),
 };
 
+/** 演示弹出菜单的内容与关闭行为。 */
 fn menu(ui: &mut Ui, preview: &Preview) {
     let gallery = preview.clone();
     let items = || {

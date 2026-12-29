@@ -8,6 +8,7 @@ use minecraftui::{
 use crate::showcase::Preview;
 use crate::showcase::catalog::{ComponentPage, Group};
 
+/** 数据表页的交互与分页属性。 */
 pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     name: "MinecraftDataTable",
     group: Group::Data,
@@ -41,6 +42,7 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     example: sample!(data::data_table),
 };
 
+/** 展示数据表的加载状态和交互操作。 */
 fn data_table(ui: &mut Ui, preview: &Preview) {
     let loading = ui.state(false);
     let toggle = loading.clone();
@@ -112,6 +114,7 @@ fn data_table(ui: &mut Ui, preview: &Preview) {
     server_table(ui, preview);
 }
 
+/** 模拟服务端分页的示例数据行。 */
 const SERVER_ROWS: [(&str, i32); 8] = [
     ("scroll_one", 64),
     ("scroll_two", 12),
@@ -136,6 +139,7 @@ enum TableLoad {
     Rows,
 }
 
+/** 使用模拟服务端数据演示分页表格。 */
 fn server_table(ui: &mut Ui, preview: &Preview) {
     ui.text(preview.text("table_server_mode")).font_size(17.0);
     let options = ui.state(MinecraftDataTableOptions {
@@ -191,6 +195,7 @@ fn server_table(ui: &mut Ui, preview: &Preview) {
     }
 }
 
+/** 配置示例数据表使用的列。 */
 fn table_columns(preview: &Preview) -> Vec<MinecraftDataColumn> {
     vec![
         MinecraftDataColumn::new("biome", preview.text("biome")),
@@ -198,6 +203,7 @@ fn table_columns(preview: &Preview) -> Vec<MinecraftDataColumn> {
     ]
 }
 
+/** 按当前页从模拟数据中构造表格行。 */
 fn server_rows(preview: &Preview, query: &MinecraftDataTableOptions) -> Vec<MinecraftDataRow> {
     /* 用本地固定数据模拟服务端排序和分页，回调与真实数据源使用同一查询结构。 */
     let mut rows = SERVER_ROWS.map(|(key, count)| (key, preview.text(key).get(), count));

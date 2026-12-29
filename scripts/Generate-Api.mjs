@@ -6,14 +6,23 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 process.chdir(resolve(dirname(fileURLToPath(import.meta.url)), ".."));
+/** 从 Cargo 输出目录读取文档和运行用例的结果。 */
 const target = resolve(process.env.CARGO_TARGET_DIR || "target");
+/** 生成离线手册的目标目录。 */
 const output = join(target, "minecraftui-docs");
+/** Gallery 运行用例导出的页面清单。 */
 const manifest = join(target, "gallery-manifest.json");
+/** 与桌面和移动端共享的展示源码。 */
 const gallery = "apps/gallery/ui";
+/** 按统一换行读取 UTF-8 文本。 */
 const read = file => readFileSync(file, "utf8").replaceAll("\r\n", "\n");
+/** 解析构建或本地化数据文件。 */
 const json = file => JSON.parse(read(file));
+/** 把手册内容写入生成目录，统一保留一个末尾换行。 */
 const save = (file, text) => writeFileSync(join(output, file), text.trimEnd() + "\n");
+/** 应用展示版本。 */
 const version = json("ainqh.json").modules.app.android.version_name;
+/** 工作区的完整版本号。 */
 const cargoVersion = read("Cargo.toml").match(/\[workspace.package\]\s+version\s*=\s*"([^"]+)"/)[1];
 assert.equal(cargoVersion, /^\d+\.\d+$/.test(version) ? version + ".0" : version, "应用和 Cargo 版本不一致");
 mkdirSync(output, { recursive: true });
@@ -29,19 +38,24 @@ if (!process.argv.includes("--reuse")) {
             RUSTDOCFLAGS: [process.env.RUSTDOCFLAGS, "-D warnings -D missing_docs"].filter(Boolean).join(" "),
         },
     });
-    cargo("test", "-p", "minecraftui-controls", "-p", "minecraftui-gallery", "--lib");
+    cargo("test", "-p", "minecraftui-components", "-p", "minecraftui-gallery", "--lib");
     cargo("doc", "--workspace", "--no-deps", "--all-features");
 }
 
+/** 通过用例验证过的页面和组合示例。 */
 const { pages, views } = json(manifest);
+/** 需要与控件实现和公开签名核对的默认值。 */
 const defaults = json("docs/src/defaults.json");
+/** 按中文、英文顺序读取页面说明和分组。 */
 const locales = ["zh-Hans", "en"].map(lang => ({
     text: json(`${gallery}/locales/components.${lang}.json`),
     group: json(`${gallery}/locales/${lang}.json`),
 }));
+/** 按公开名称建立索引并检测重名。 */
 const byName = new Map(pages.map(page => [page.name, page]));
 assert.equal(byName.size, pages.length, "Gallery 页面重名");
 
+/** 去除 rustdoc 样式标记并统一签名空白。 */
 function plain(html) {
     return html.replace(/<[^>]+>/g, "").replaceAll("&lt;", "<").replaceAll("&gt;", ">")
         .replaceAll("&#39;", "'").replaceAll("&quot;", '"').replaceAll("&amp;", "&")
@@ -49,7 +63,8 @@ function plain(html) {
 }
 
 // 只读取固有实现，不将派生 trait 或 blanket impl 里的方法误报为可链式设置的属性。
-function signatures(type, prefix = "", crate = "minecraftui_controls") {
+/** 从指定类型的固有实现中提取已编译的方法签名。 */
+function signatures(type, prefix = "", crate = "minecraftui_components") {
     const html = read(join(target, "doc", crate, prefix, `struct.${type}.html`));
     const methods = [];
     let owner;
@@ -78,19 +93,30 @@ function signatures(type, prefix = "", crate = "minecraftui_controls") {
     return methods;
 }
 
+/** 公开的控件声明方法。 */
 const ui = signatures("Ui");
+/** 各控件构建器的方法及所属类型。 */
 const builder = signatures("Builder");
+/** 所有控件构建器共用的属性。 */
 const shared = builder.filter(m => m.owner === "T");
+/** 需要展示辅助类型方法的控件索引。 */
 const known = new Map([
     ["MinecraftMenuItem", signatures("MinecraftMenuItem", "layers")],
     ["MinecraftPopQueue", signatures("MinecraftPopQueue", "feedback")],
 ]);
+/** 提取特定控件独有的构建器方法。 */
 const owned = owner => builder.filter(m => m.owner === owner);
+/** 查找返回目标构建器的入口函数。 */
 const constructors = owner => ui.filter(m => m.signature.endsWith(`-> Builder<'_, ${owner}>`));
+/** 按源码顺序提取签名文字。 */
 const methods = list => list.map(m => m.signature);
+/** 使用可编译源文件作为手册示例。 */
 const excerpt = (file, title) => ({ title, code: read(file).trimEnd() });
+/** 记录可交叉引用的控件页面名称。 */
 const controlNames = new Set(pages.map(p => p.name));
+/** 手册页面和索引的共同数据源。 */
 const entries = [];
+/** 登记双语内容并核对唯一标识和译文。 */
 function add(id, group, name, description, note, samples = [], api = [], links = [], verified = []) {
     assert(!entries.some(entry => entry.id === id), "重复标识 " + id);
     const bilingual = value => typeof value === "string" ? [value, value] : value;
@@ -102,12 +128,13 @@ function add(id, group, name, description, note, samples = [], api = [], links =
     entries.push(entry);
 }
 
+/** 两种语言的接入指南分组名称。 */
 const guides = ["开发入口", "Getting started"];
 add("Quickstart", guides, ["从一个设置行开始", "Your first setting row"],
     ["用一个 Rust 函数组合图标、文本和原生开关。", "Compose an icon, a label and a switch in one Rust function."],
     ["父级保存开关值。整行只注册一次激活，子开关显示当前状态。示例还演示了如何挂载、捕获事件并恢复轻量状态。",
      "The caller owns the value. The entire row is one action. The example mounts the view, delivers an event and restores state."],
-    [excerpt(`${gallery}/examples/quickstart.rs`, "examples/quickstart.rs")], [],
+    [excerpt("tools/consumer/quickstart.rs", "quickstart.rs")], [],
     ["view-notifications", "view-audio", "MinecraftDialog", "Ui", "Modifier", "Application"]);
 add("Ui", guides, "Ui", ["声明、状态与局部环境", "Composition, state and local context"],
     ["用 view 声明响应式子树。列表用 items_by_key，局部分组用 key，测试定位用 test_tag。",
@@ -116,21 +143,29 @@ add("Ui", guides, "Ui", ["声明、状态与局部环境", "Composition, state a
 add("Navigator", guides, "Navigator", ["栈式页面导航与独立状态", "Navigation and per-entry state"],
     ["从 ui.navigation 开始。自持栈时用 navigation_with。页面退出时卸载控件，返回时恢复 saveable 登记的值。跨进程恢复由应用显式编码路由。",
      "Start with ui.navigation or pass your own stack to navigation_with. Only the current page is mounted. Save small values with saveable and opt in to route serialization for process restoration."],
-    [excerpt("include/examples/navigation.rs", "navigation.rs")],
-    [...methods(ui.filter(m => m.name.startsWith("navigation"))), ...methods(signatures("Navigator", "", "minecraftui_core"))],
+    [excerpt("tools/consumer/navigation.rs", "navigation.rs")],
+    [...methods(ui.filter(m => m.name.startsWith("navigation"))), ...methods(signatures("Navigator", "", "minecraftui_runtime"))],
     ["Ui", "Application", "view-notifications"]);
 add("Inspector", guides, "Inspector", ["开发构建的只读控件检查器", "Read-only UI inspection for development builds"],
     ["启用 inspector 特性后通过 Application::with_inspector 安装。点选模式会同时显示装饰节点和实际事件目标。按返回键或 Esc 退出。标准构建不包含此入口。",
      "Enable the inspector feature and call Application::with_inspector. Pick a node to compare its geometry and input owner. Back or Esc closes the inspector. The feature is off by default."],
-    [excerpt("include/examples/inspector.rs", "inspector.rs")], methods(signatures("Inspector")), ["Application", "Containers"]);
+    [excerpt("tools/consumer/inspector.rs", "inspector.rs")], methods(signatures("Inspector")), ["Application", "Containers"]);
 add("Projection", guides, ["局部更新", "Selective updates"], ["按字段订阅与等价输入复用", "Select fields and reuse equivalent inputs"],
     ["Signal::with 借用读取。select 和 Binding::distinct 对输出去重。ui.view_with 接收完整可比较参数及无捕获函数，普通闭包继续使用 ui.view。",
      "Read by reference using Signal::with. select and Binding::distinct notify only on changed results. Use view_with with comparable inputs and a function pointer, or view for captured closures."],
-    [], [...methods(ui.filter(m => m.name === "view_with")), ...["Signal", "Binding"].flatMap(name => methods(signatures(name, "", "minecraftui_core")).map(s => name + " · " + s))], ["Ui", "Navigator"]);
+    [], [...methods(ui.filter(m => m.name === "view_with")), ...["Signal", "Binding"].flatMap(name => methods(signatures(name, "state", "minecraftui_runtime")).map(s => name + " · " + s))], ["Ui", "Navigator"]);
+add("IntField", guides, "IntField", ["多个编辑器如何共享范围与步长", "Ranges and steps across editors"],
+    ["普通 Signal 只共享值。滑块与数字框可以分别指定步长。需要统一约束时将两个控件的 bind_field 指向同一个 IntField，范围与步长由字段决定。",
+     "Bind a Signal to share a value while keeping each editor's own step. Use bind_field with the same IntField when both editors should enforce a single range and step."],
+    [], methods(signatures("IntField", "forms")), ["MinecraftSlider", "MinecraftNumberInput", "Projection"]);
+add("AssetRegistry", guides, "AssetRegistry", ["窗口资源和图片缓存", "Window resources and image cache"],
+    ["通过 Application::with_assets 安装图片、图标、字体和反馈音。多个窗口复用同一份目录时共享图片解码预算。trim_resources 可回收可重建的图片缓存。",
+     "Install images, icons, fonts and feedback sounds with Application::with_assets. Windows sharing one registry also share its decode budget. Call trim_resources to release cached images."],
+    [], methods(signatures("AssetRegistry", "resources")), ["Application", "MinecraftImage", "MinecraftIcon"]);
 add("Application", guides, "Application", ["接入应用和自定义宿主", "Application and host lifecycle"],
-    ["每个逻辑窗口独立挂载。宿主负责传入尺寸、转交输入并呈现绘制结果。",
-     "Mount one application per logical window. Forward bounds and input, then present the rendered frame."],
-    [], methods(signatures("Application", "", "minecraftui")), ["Quickstart", "Ui", "Navigator", "Inspector", "Projection"]);
+    ["每个窗口可以通过 with_render_mode 选择自动、CPU 或 Vulkan 绘制。with_presentation_mode 决定是否优先使用交换链直呈。CPU 绘制始终使用缓冲区。",
+     "Call with_render_mode to select automatic, CPU or Vulkan drawing per window. Use with_presentation_mode to request direct swapchain presentation. CPU drawing always uses a buffer."],
+    [], methods(signatures("Application", "", "minecraftui")), ["Quickstart", "Ui", "Navigator", "Inspector", "Projection", "IntField", "AssetRegistry"]);
 add("Modifier", guides, "Modifier", ["尺寸、装饰、输入和命中", "Sizing, decoration and hit testing"],
     ["可复用的 Modifier 与 Builder 上的公共方法都作用于当前节点。用装饰标记移除子控件的独立操作。",
      "Apply reusable modifiers or common builder methods on a node. A decorative child does not create its own action."],
@@ -157,6 +192,7 @@ for (const v of views) {
         v.concepts.toReversed(), samples, [], v.controls);
 }
 
+/** 已与 Gallery 回调逐一核对的事件数量。 */
 let eventCount = 0;
 for (const page of pages) {
     const { name, properties, events, code } = page;
@@ -194,7 +230,9 @@ for (const page of pages) {
         text(""), text(".description"), text(".usage"), [{ title: context, code: code.replaceAll("\r\n", "\n").trimEnd() }],
         [...methods(start), ...methods(specific), ...helpers],
         views.filter(v => v.controls.includes(name)).map(v => "view-" + v.id)
-            .concat(settings ? ["Containers", "MinecraftSwitch"] : ["Modifier"]), verified);
+            .concat(settings ? ["Containers", "MinecraftSwitch"] : ["Modifier"])
+            .concat(["MinecraftSlider", "MinecraftNumberInput"].includes(name) ? ["IntField"] : [])
+            .concat(["MinecraftImage", "MinecraftIcon"].includes(name) ? ["AssetRegistry"] : []), verified);
 }
 
 for (const entry of entries) {
@@ -204,12 +242,16 @@ assert.equal(entries.flatMap(entry => entry.verified).length, Object.keys(defaul
 assert(!builder.some(method => method.name === "id"), "不要给常规控件重新增加 id 属性");
 assert(!ui.some(method => method.name === "setting_item"), "设置行应留在 Gallery 中");
 
+/** 可独立读取的版本和手册条目。 */
 const data = { version, entries };
+/** 转义可能提前结束页面脚本的起始字符。 */
 const encoded = JSON.stringify(data).replaceAll("<", "\\u003c");
+/** 离线检索与示例阅读页面。 */
 const template = read("docs/src/api.html");
 assert(template.includes("<!--catalog-->"));
 save("index.html", template.replace("<!--catalog-->", () => encoded));
 
+/** 逐行生成的纯文本开发参考。 */
 const md = ["# MinecraftUI " + version + " 开发参考", "",
     "控件签名来自本次构建的 rustdoc。代码与 Gallery 一同编译。完整业务示例保留所在模块的依赖。",
     "", ...entries.map(e => `- [${e.name[0]} · ${e.id}](#${e.id})`)];

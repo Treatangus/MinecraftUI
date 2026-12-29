@@ -5,6 +5,7 @@ use minecraftui::Ui;
 use crate::showcase::Preview;
 use crate::showcase::catalog::{ComponentPage, Group};
 
+/** 多行输入页的编辑与布局属性。 */
 pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     name: "MinecraftTextArea",
     group: Group::Forms,
@@ -38,6 +39,7 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     example: sample!(forms::text_area),
 };
 
+/** 展示多行文本编辑。 */
 fn text_area(ui: &mut Ui, preview: &Preview) {
     ui.text_area()
         .min_rows(3)

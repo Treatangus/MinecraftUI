@@ -5,6 +5,7 @@ use minecraftui::{MinecraftTableAlign, MinecraftTableCell, MinecraftTableRow, Ui
 use crate::showcase::Preview;
 use crate::showcase::catalog::{ComponentPage, Group};
 
+/** 静态表格页的列与内容配置。 */
 pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     name: "MinecraftTable",
     group: Group::Data,
@@ -26,6 +27,7 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     example: sample!(data::table),
 };
 
+/** 演示表格的表头、脚注和列宽。 */
 fn table(ui: &mut Ui, preview: &Preview) {
     let text = |key| MinecraftTableCell::text(preview.text(key));
     let headers = || {

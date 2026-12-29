@@ -6,7 +6,7 @@
             android:targetClass="dev.minecraftui.gallery.MainActivity"/>
     </shortcut>
     <shortcut android:shortcutId="buffer" android:shortcutShortLabel="@string/buffer">
-        <intent android:action="android.intent.action.MAIN"
+        <intent android:action="dev.minecraftui.gallery.BUFFER"
             android:targetPackage="dev.minecraftui.gallery"
             android:targetClass="dev.minecraftui.gallery.MainActivity"/>
     </shortcut>

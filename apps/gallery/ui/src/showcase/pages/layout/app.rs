@@ -5,6 +5,7 @@ use minecraftui::Ui;
 use crate::showcase::Preview;
 use crate::showcase::catalog::{ComponentPage, Group};
 
+/** 应用容器页的背景和内容属性。 */
 pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     name: "MinecraftApp",
     group: Group::Layout,
@@ -16,6 +17,7 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     example: sample!(layout::app),
 };
 
+/** 展示应用背景与内层内容的组合。 */
 fn app(ui: &mut Ui, preview: &Preview) {
     let content = preview.clone();
     ui.app()

@@ -1,7 +1,7 @@
 ﻿#requires -Version 5.1
 <#
 .SYNOPSIS
-检查框架、Gallery 与独立使用方，可单独检查 GPU、文档或构建目标平台。
+检查框架、Gallery 与独立使用方。-All 构建 Windows x64 和 Android arm64，模拟器包需单独指定。
 .EXAMPLE
 .\scripts\Check.ps1 -Offline
 .EXAMPLE
@@ -20,6 +20,7 @@ $target = Join-Path $root 'target'
 $extra = @()
 if ($Offline) { $extra += '--offline' }
 
+# 运行指定检查程序，失败时保留退出码。
 function Invoke-ProjectCommand {
     param([string]$Program, [string[]]$Arguments)
     Write-Host ("`n> {0} {1}" -f (Split-Path -Leaf $Program), ($Arguments -join ' '))
@@ -27,19 +28,22 @@ function Invoke-ProjectCommand {
     if ($LASTEXITCODE -ne 0) { throw "$Program failed ($LASTEXITCODE)" }
 }
 
+# 使用锁定依赖和当前离线选项运行 Cargo。
 function Invoke-CargoCheck {
     Invoke-ProjectCommand 'cargo' (@($args) + @('--locked') + $extra)
 }
 
+# 通过项目 Ainqh 执行选定平台的构建。
 function Invoke-PlatformBuild([string[]]$Options) {
     # 只执行构建。关闭独立日志窗口，避免 CI 重定向的管道被子进程长期占用。
     Invoke-ProjectCommand (Join-Path $PSScriptRoot 'Invoke-Ainqh.ps1') (@('build', '--no-log-window') + $Options + $extra + @('--trust-scripts'))
 }
 
+# 从 APK 中逐架构校对 JNI 导出和入口。
 function Test-AndroidExports([string]$Apk, [string]$Library, [string[]]$Abis, [string]$Ndk) {
     # 检查 APK 内的最终动态库，避免链接裁剪或包名改动后启动才暴露缺失的入口。
     $nm = Join-Path $Ndk 'toolchains\llvm\prebuilt\windows-x86_64\bin\llvm-nm.exe'
-    $native = Get-Content -Encoding UTF8 -Raw -LiteralPath 'core/platform/android/kotlin/Native.kt'
+    $native = Get-Content -Encoding UTF8 -Raw -LiteralPath 'include/src/platform/android/kotlin/Native.kt'
     $exports = @('JNI_OnLoad') + @([regex]::Matches($native, 'external\s+fun\s+(\w+)\s*\(') | ForEach-Object {
         'Java_dev_minecraftui_android_Native_' + $_.Groups[1].Value
     })
@@ -98,6 +102,7 @@ function Test-AndroidExports([string]$Apk, [string]$Library, [string[]]$Abis, [s
     }
 }
 
+# 检查签名、对齐、应用版本、ABI 和原生接口。
 function Test-AndroidPackage([string]$Variant) {
     $file = Join-Path $local "out/android/$Variant/app/apk/app-$Variant.apk"
     $tools = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $local 'toolchain.local.json') | ConvertFrom-Json
@@ -133,15 +138,16 @@ function Test-AndroidPackage([string]$Variant) {
     Get-FileHash -Algorithm SHA256 -LiteralPath $file
 }
 
+# 分别记录 Gallery 的绘制耗时和峰值工作集。
 function Invoke-Profile {
     # 使用 Cargo 报告的可执行文件，峰值不计编译器及 Cargo 进程。
     $mode = @('cpu')
     if ($All -or $Gpu) { $mode += 'gpu' }
-    $options = @('build', '--release', '--locked', '-p', 'minecraftui-gallery', '--example', 'profile',
+    $options = @('build', '--release', '--locked', '-p', 'minecraftui-gallery', '--bin', 'minecraftui-profile',
         '--message-format=json-render-diagnostics') + $extra
     $program = & cargo @options | ForEach-Object {
         $message = $_ | ConvertFrom-Json
-        if ($message.target.name -eq 'profile' -and $message.executable) { $message.executable }
+        if ($message.target.name -eq 'minecraftui-profile' -and $message.executable) { $message.executable }
     }
     if ($LASTEXITCODE -ne 0 -or !$program) { throw 'Cannot build Gallery profile' }
     foreach ($path in $mode) {
@@ -173,6 +179,7 @@ function Invoke-Profile {
 }
 
 $original = @{}
+# 暂存原环境值，统一在检查结束后恢复。
 function Set-CheckEnvironment([string]$Name, [string]$Value) {
     $original[$Name] = [Environment]::GetEnvironmentVariable($Name, 'Process')
     [Environment]::SetEnvironmentVariable($Name, $Value, 'Process')
@@ -237,7 +244,7 @@ try {
         Invoke-ProjectCommand 'node' (@('scripts/Generate-Api.mjs') + $extra)
     }
     if ($All -or $Gpu) {
-        Invoke-ProjectCommand 'cargo' (@('test','-p','minecraftui-skia','--locked') + $extra + @('--','--include-ignored'))
+        Invoke-ProjectCommand 'cargo' (@('test','-p','minecraftui-renderer','--locked') + $extra + @('--','--include-ignored'))
     }
     if ($All -or $Profile) {
         Invoke-Profile
@@ -259,11 +266,12 @@ try {
         Invoke-PlatformBuild @('--target', 'android', '--variant', 'release')
         Test-AndroidPackage 'release'
     }
-    if ($All -or $Emulator) {
+    # x86_64 模拟器和回归包只在明确指定时构建。
+    if ($Emulator) {
         Invoke-PlatformBuild @('--target', 'android', '--variant', 'emulator')
         Test-AndroidPackage 'emulator'
     }
-    if ($All -or $DeviceTests) {
+    if ($DeviceTests) {
         Invoke-PlatformBuild @('--target', 'android', '--variant', 'checks')
         Test-AndroidPackage 'checks'
     }

@@ -5,6 +5,7 @@ use minecraftui::Ui;
 use crate::showcase::Preview;
 use crate::showcase::catalog::{ComponentPage, Group};
 
+/** 分页器页的页码和导航事件。 */
 pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     name: "MinecraftPagination",
     group: Group::Navigation,
@@ -24,6 +25,7 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     example: sample!(navigation::pagination),
 };
 
+/** 演示不同的页码与翻页按钮组合。 */
 fn pagination(ui: &mut Ui, preview: &Preview) {
     let width = (preview.example_width() - 30.0).max(0.0);
     ui.pagination()

@@ -6,6 +6,7 @@ use crate::locales::messages;
 use crate::showcase::Preview;
 use crate::showcase::catalog::{ComponentPage, Group};
 
+/** 语言环境页的属性和预览入口。 */
 pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     name: "MinecraftLocaleProvider",
     group: Group::Configuration,
@@ -24,6 +25,7 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     example: sample!(configuration::locale_provider),
 };
 
+/** 对比继承界面语言和局部切换语言的结果。 */
 fn locale_provider(ui: &mut Ui, _: &Preview) {
     ui.locale_provider()
         .messages("en", sample_messages(minecraftui::Locale::En))
@@ -36,6 +38,7 @@ fn locale_provider(ui: &mut Ui, _: &Preview) {
         });
 }
 
+/** 生成用于比较不同语言环境的消息。 */
 fn sample_messages(locale: minecraftui::Locale) -> std::collections::HashMap<String, String> {
     [(
         "sample".into(),

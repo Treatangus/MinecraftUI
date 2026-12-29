@@ -5,6 +5,7 @@ use minecraftui::{MinecraftFileInputVariant, Ui};
 use crate::showcase::Preview;
 use crate::showcase::catalog::{ComponentPage, Group};
 
+/** 文件选择页的类型限制和选择事件。 */
 pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     name: "MinecraftFileInput",
     group: Group::Forms,
@@ -31,6 +32,7 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     example: sample!(forms::file_input),
 };
 
+/** 展示按钮、拖放区域与文件类型校验。 */
 fn file_input(ui: &mut Ui, preview: &Preview) {
     ui.file_input()
         .label(preview.text("select_file"))

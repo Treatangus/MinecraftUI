@@ -53,7 +53,7 @@ pub(super) struct Imports(
 
 /** 仅处理框架的公开重导出。 */
 fn framework(name: &str) -> bool {
-    matches!(name, "minecraftui" | "minecraftui_controls")
+    matches!(name, "minecraftui" | "minecraftui_components")
 }
 
 /** 展开同组导入，同时保留类型名和 as 后的局部名。 */

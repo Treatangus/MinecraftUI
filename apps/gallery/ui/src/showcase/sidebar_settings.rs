@@ -7,12 +7,15 @@ use minecraftui::{
 
 use super::Preview;
 
+/** 侧栏偏好设置页的稳定导航标识。 */
 pub(super) const ID: &str = "sidebar_settings";
+/** 侧栏可切换的三种选中效果。 */
 const STYLES: [(&str, MinecraftListSelectionStyle); 3] = [
     ("sidebar_fill", MinecraftListSelectionStyle::Fill),
     ("sidebar_accent", MinecraftListSelectionStyle::LeadingAccent),
     ("sidebar_outline", MinecraftListSelectionStyle::Outline),
 ];
+/** 侧栏图标默认边长。 */
 const DEFAULT_ICON_SIZE: u8 = 24;
 
 /** 独立于页面内容的侧栏交互与视觉选项。 */
@@ -103,6 +106,7 @@ impl SidebarAppearance {
     }
 }
 
+/** 提供调整侧栏样式与图标的设置界面。 */
 pub(super) fn content(ui: &mut Ui, preview: &Preview) {
     let appearance = &preview.sidebar_appearance;
     let selection = appearance.selection.clone();

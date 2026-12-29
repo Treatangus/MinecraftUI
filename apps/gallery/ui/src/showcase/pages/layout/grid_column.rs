@@ -5,6 +5,7 @@ use minecraftui::{MinecraftGridBreakpoint, MinecraftGridColumn, Ui};
 use crate::showcase::Preview;
 use crate::showcase::catalog::{ComponentPage, Group};
 
+/** 栅格列页的跨列与断点属性。 */
 pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     name: "MinecraftGridColumn",
     group: Group::Layout,
@@ -26,6 +27,7 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     example: sample!(layout::grid_column),
 };
 
+/** 演示不同宽度下的栅格列分配。 */
 fn column(ui: &mut Ui, preview: &Preview) {
     let mut responsive = ui.grid_row().dense(true);
     for key in ["scroll_one", "scroll_two", "scroll_three", "scroll_four"] {

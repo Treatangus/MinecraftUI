@@ -1,129 +1,71 @@
-# MinecraftUI 1.1 架构与设计决议
+# 项目结构与模块边界
 
-MinecraftUI 的默认外观是紧凑的 Minecraft Ore UI。应用只要引入 `minecraftui` 就能用一组状态和普通 Rust 函数搭建页面。通用能力放在运行时和控件层，设置项含义、权限、资源包操作以及是否持久化由应用决定。
-
-[框架概览](../README.md) · [代码前后对照](MIGRATION.md) · [自定义 View 与弹窗](component-architecture.md) · [完整文件树](PROJECT-TREE.txt) · [验证记录](VERIFICATION.md)
-
-## 代码从哪里进入
+应用通过 [include](../include/src/lib.rs) 引入 `minecraftui`。工作区的 11 个包分别负责公共入口、五项核心能力、四个 Gallery 包和迁移工具。下图列出常用位置，完整文件名见[生成的目录树](PROJECT-TREE.txt)。
 
 ```text
-apps/gallery/{desktop,android,ios}      进程入口、应用名称与宿主接入
-             └── apps/gallery/ui       偏好、导航、示例、可复用业务 View
-                     └── include       minecraftui，应用的统一依赖
-                          ├── components              Ore UI 控件与声明
-                          ├── core/runtime            场景、状态、布局和绘制命令
-                          ├── core/i18n               语言、复数、文案查找
-                          ├── core/render/skia        文字与绘图执行
-                          └── 平台适配
-                                ├── core/window/winit       桌面窗口
-                                ├── core/platform/android   Kotlin、JNI 与原生表面
-                                └── core/audio              音效事件消费与混音
-tools/migrate                           迁移工具及源代码规范测试
-scripts                                 工作区验证、文档生成和 Ainqh 构建
+MinecraftUI/
+├── Cargo.toml                     工作区成员、版本、内部依赖与构建配置
+├── include/                       minecraftui 主包
+│   ├── src/
+│   │   ├── lib.rs                 根导出、特性与平台条件
+│   │   ├── prelude.rs             常用类型
+│   │   ├── application.rs         每个逻辑窗口的状态、调度及宿主配置
+│   │   └── platform/
+│   │       ├── desktop/           winit、剪贴板、手柄和文件选择
+│   │       └── android/           Kotlin、JNI、原生窗口与生命周期
+│   └── tests/                     应用可观察的行为和源码规范
+├── core/
+│   ├── runtime/                   minecraftui-runtime
+│   │   └── src/
+│   │       ├── component/         组合、组件身份和挂载
+│   │       ├── state/             信号、派发和快照
+│   │       ├── layout/            约束、测量、摆放与虚拟列表
+│   │       ├── input/             键盘、指针、手势和焦点接口
+│   │       ├── scene/             事件分发、语义与帧调度
+│   │       ├── graphics/          几何、绘制命令和缓存
+│   │       └── text/              文字测量、编辑和段落几何
+│   ├── components/                minecraftui-components，Ore UI 控件和 DSL
+│   │   └── src/
+│   │       ├── basic/、forms/ …   单文件控件，按用途归类
+│   │       ├── design/            主题、密度、外框和绘制风格
+│   │       ├── dsl/               Ui、Builder 和 Modifier
+│   │       └── resources/         资源注册和图片缓存
+│   ├── renderer/                  minecraftui-renderer，Skia、CPU 与 Vulkan
+│   ├── audio/                     minecraftui-audio，混音和设备输出
+│   └── i18n/                      minecraftui-i18n，语言匹配和文案
+├── apps/gallery/
+│   ├── ui/                        minecraftui-gallery，页面与应用组合
+│   ├── desktop/                   minecraftui-gallery-desktop
+│   ├── android/                   minecraftui-gallery-android
+│   └── ios/                       minecraftui-gallery-ios
+├── assets/                        字体、图标、音效和许可
+├── tools/
+│   ├── consumer/                  供独立应用执行的接入用例
+│   ├── profile.rs                 Gallery 性能采样入口
+│   └── migrate/                   minecraftui-migrate，旧语法迁移
+├── scripts/                       检查、文档生成和 Ainqh 构建
+└── docs/                          开发指南、迁移说明和验证记录
 ```
 
-上图按职责展示常用调用路径。实际依赖可以通过 `cargo tree --workspace --depth 1 --locked` 查看。[结构检查](../scripts/Check-Structure.mjs) 读取 Cargo 元数据，防止运行时反向依赖具体控件或应用。普通 Gallery UI 只依赖 `minecraftui`。控件内部可依赖通用运行时与本地化库。测试和示例依赖单独管理。
+## 如何决定修改位置
 
-| 使用方式 | 入口 | 能力与限制 |
+| 需求 | 位置 | 约束 |
 | --- | --- | --- |
-| 常规应用 | [minecraftui](../include/Cargo.toml)，默认特性 | `Application::new` 接收根声明。桌面可直接 `run`，Android 绑定宿主入口 |
-| 自定义宿主 | [custom_host](../include/examples/custom_host.rs)，关闭默认特性 | 应用负责事件、时钟与呈现，框架负责场景与命令。可单独启用 `skia` 引入渲染 |
-| 底层元素 | [element](../core/runtime/examples/element.rs)，只依赖 `minecraftui-core` | 可自定义测量、绘制与命中，不需要窗口和 Ore 资源 |
-| 框架贡献者 | [控件目录](../components/src/) 与 [设计资源](../components/src/design/) | 控件特有交互归所属文件，公共默认值和主题集中维护 |
+| 修改滑块刻度、键盘步进或手势 | [MinecraftSlider](../core/components/src/basic/minecraft_slider.rs) | 默认值、事件和输入规则归这个控件。修改后一起检查其他输入来源 |
+| 实现带标题、说明和多个操作的设置行 | [Gallery 组合](../apps/gallery/ui/src/views/) | 用接收 `&mut Ui` 的函数表达布局和业务动作 |
+| 注册图标、字体、图片和音效 | [资源注册](../core/components/src/resources/) | 应用选择内容和共享范围，渲染器按预算管理设备资源 |
+| 修改跨控件的布局、焦点或恢复机制 | [运行时](../core/runtime/src/) | 只处理通用行为，独立于具体控件和绘制后端 |
+| 处理表面变化、窗口关闭或设备丢失 | [平台宿主](../include/src/platform/) 与[渲染器](../core/renderer/src/) | 宿主管理窗口寿命，渲染器管理设备、目标和交换链 |
 
-## 架构测评与对应改动
+`apps/gallery/ui` 只依赖公开包。`core/components` 的工作区依赖限于运行时与本地化，运行时没有工作区依赖。`core/` 内的包不能反向引用应用和平台入口。[结构检查](../scripts/Check-Structure.mjs) 从 Cargo 元数据核对这些依赖。
 
-| 原有成本或可复现问题 | 当前做法 | 为什么这样做 |
-| --- | --- | --- |
-| 普通声明常先填写字符串 ID，重排后状态可能错位 | 自动身份、局部 `ui.key` 和独立 `test_tag` | 业务标识、测试索引和界面生命周期可以分别变化 |
-| 设置行的展示做进了框架，应用难以改变结构 | [设置行基础组合](../apps/gallery/ui/src/settings/)、[业务 View](../apps/gallery/ui/src/views/) 与 [自定义 Dialog](../apps/gallery/ui/src/dialogs/) 移到应用 | 无须注册新类型就能复用控件、排列内容、封装业务事件 |
-| 同一行和开关可能同时处理手势，仿绘开关与原控件有差异 | 父级 `bind_toggle` 承担单次激活，行尾 [MinecraftSwitch](../components/src/basic/minecraft_switch.rs) 使用 `indicator` | 开关的滑块、I/O 标记、禁用态、反馈和动画随框架更新，说明按钮独立操作 |
-| 修改密度、语言或换行时重建对象，可能丢值和焦点 | [组合](../core/runtime/src/composition.rs) 按身份保留局部对象。行列换行只重新布局 | 同一个表单能在窄屏、宽屏和弹窗中共享定义，实例与草稿独立 |
-| 控件默认值、受控值和双向绑定难区分 | `default_*`、属性读取和 `bind_*`，类型化变更事件 | 调用处能看出最终写入者。规则拒绝修改时控件回到真实值 |
-| 请求返回时目标可能已经换绑、销毁或关窗 | [UI 线程调度](../core/runtime/src/dispatcher.rs)、请求身份、实例释放和窗口挂起协同 | 旧结果不能写回新记录，独立请求仍可分别完成 |
-| 自定义弹窗要复制关闭、遮罩、焦点和返回逻辑 | [浮层](../core/runtime/src/floating.rs) 统一顺序和输入，`dialog().show` 允许自定义整棵布局 | 取消、校验、异步失败、拒绝关闭和恢复焦点可以独立验证 |
-| 增量布局漏掉子项依赖，预留宽变化后文本仍用旧高度 | [布局](../core/runtime/src/layout.rs)、[阶段依赖](../core/runtime/src/reactive.rs) 和 [命令缓存](../core/runtime/src/paint_cache.rs) 分别失效 | 同一组宽度变化能和完整路径得到相同高度及命中，稳定子树可以少做工作 |
-| 长列表前插后视口跳动、离屏对象长期保留 | [虚拟列表](../core/runtime/src/lazy.rs) 用稳定键加相对偏移定位，按可见范围、预加载与保留预算挂载 | 头部插入后仍看到原有内容，离屏状态的成本可控 |
-| 编辑区中的组合字符、预编辑和 UTF-16 偏移可能不一致 | [编辑模型](../core/runtime/src/editing.rs)、[段落几何](../core/runtime/src/paragraph.rs) 和 [Skia 排版](../core/render/skia/src/text/paragraph.rs) 统一换算 | 选区、删除、命中和绘制可交叉核对，预编辑取消不会提交业务值 |
-| 同源图片重复解码，切换资源时旧结果可能覆盖新图 | [资源目录](../components/src/media/assets.rs)、[解码服务](../components/src/media/images.rs)、多级缓存与限额 | 窗口按需共享资源，命名空间、密度和版本参与匹配，内存压力下可回收 |
-| 宿主代码重复处理表面、输入和定时器 | [Application](../include/src/application.rs)、[Android 入口](../include/src/android.rs) 与 [桌面窗口](../core/window/winit/src/) | Gallery 只组装业务 UI。宿主统一驱动事件、唤醒、挂起恢复与快照 |
-| 平台音效消费和窗口状态可能相互影响 | [音效](../core/audio/src/) 以窗口为单位限制并发、消费反馈和暂停 | 调整、提交通知和静音分别管理，恢复后不会补播旧请求 |
-| API、默认值文档和实际示例容易分叉 | 真实 Rust 示例同时驱动 Gallery、离线站和 Markdown，rustdoc 导出签名 | 可以在构建时发现参数或默认行为变化，读者能对照真实源文件 |
+## 一次交互如何到达屏幕
 
-## 一次点击如何到达业务代码
+1. `Application` 将声明挂到 `Scene`。同一窗口的组件按身份保留局部状态。重排集合用业务键区分记录，`test_tag` 只用于定位。
+2. 宿主转发输入。场景按命中、焦点、模态层与语义定位目标。控件自行决定是否接受写入、何时回调及发出哪种反馈。
+3. `Signal` 通知订阅读取的阶段。场景按需要重新组合、布局或绘制，输出与后端无关的 `Command`。动画和异步回复通过窗口唤醒请求后续帧。
+4. 缓冲区模式可复用保留帧，Vulkan 离屏绘制需要读回像素。交换链模式直接绘制到待提交图像。Windows 与 Android 的默认选择和回退规则见[渲染设置](guide.md#选择渲染和提交方式)。
 
-以 [好友通知行](../apps/gallery/ui/src/views/notification.rs) 为例。
+## 测试和示例如何复用
 
-1. 页面为记录准备 `Signal<bool>`，组合函数决定标题、图标、分隔和说明按钮的位置。相同函数可用于多个记录。
-2. 行建立开关语义并绑定该值。末尾调用 `ui.switch().indicator(enabled)`。点击标题、空白、开关，或者键盘激活该行，都经过同一个切换入口。说明按钮只发出自己的展开事件。
-3. 父组件收到 `NotificationEvent::Changed` 或 `NotificationEvent::Details`。调用者决定是否写日志、保存设置、请求网络或更新其他内容。
-4. 读取值的局部声明、测量或绘制阶段按依赖失效。宿主合并唤醒，准备下一帧并在成功提交后更新呈现状态。
-
-[组合展示页](../apps/gallery/ui/src/showcase/combinations.rs) 宽屏可直接点选案例并对照代码。窄屏通过一个选择器和相邻操作切换。页面中的预览就是实际 View，重置、密度、输入与源码可以对照验证。
-
-## 可复用组件分三种情况
-
-- **重用原生控件**时优先使用接收 `&mut Ui` 的函数。对外传业务值和事件，局部状态留给 `ui.state`、`ui.remember`。可把一份表单用于内联编辑和弹窗，示例见 [音量表单](../apps/gallery/ui/src/views/audio.rs)。
-- **控件需要自有实例**时使用 `Component` 处理声明、实例状态和生命周期。将输入边界限定在控件真正关心的属性上。避免用整个应用对象触发无关重组。
-- **新的几何或命中行为**可通过 `Element` 或 `ElementExt` 实现。测量、命中区域、语义和绘制都要覆盖边界条件。普通组合可以直接复用布局和现有控件的行为。
-
-## 页面、组合与检查工具
-
-- [Navigator](../core/runtime/src/navigation.rs) 保存路由、每次访问的稳定身份和显式页面状态。只有栈顶挂载控件树。离开触发卸载，返回时依据原来的控件路径尝试恢复焦点。页面树内的 `ui.saveable` 和 `ui.saveable_scroll` 按本次访问隔离。标题栏、侧栏和外部滚动容器可读取 `nav.state()` 共用同一份状态。
-- [导航声明](../components/src/dsl/navigation.rs) 支持局部栈和应用共享的栈。内容函数拿到具体路由和导航句柄。活动浮层和正在编辑的控件先处理返回，拒绝关闭的模态层继续拦截。临时显示的行、列或叠层可以通过 `.on_back(...)` 收起自身。内层栈回到根页后才交给外层。Gallery 切换一级栏目用 `reset`，从组合示例进入控件详情用 `push`。
-- [响应式状态](../core/runtime/src/reactive.rs) 允许借用整个状态、选择字段和对派生结果去重。`ui.view_with` 仅在同一个组合函数与参数相等时复用声明。子树自己的依赖变化仍然生效。布局复用还要通过约束、上下文、动效与布局属性的校验。普通闭包保持原有刷新语义。
-- [Inspector](../components/src/inspector.rs) 由 `inspector` 特性开启。它在独立场景绘制，复用真实命中逻辑区分被点中的装饰节点和事件目标，检查操作由宿主拦截。检查数据包含结构、类型、位置、状态标记和开发者设置的 `test_tag`，省略正文与输入框内容。请勿将敏感信息写入测试标签。统计在本机按需采集，面板刷新读取已完成帧。
-
-## 一帧的成本在哪里
-
-`Application` 收到输入、定时回调或 UI 线程消息后同步必要的变化。通用场景计算布局、焦点和绘制命令。命令记录、像素重绘和平台呈现分别判断是否能复用。
-
-- `RetainedFrame` 保存可复用像素，根据命令差异生成零个、一个或多个更新区域。尺寸、比例、设备和缓存条件变化时使用完整路径。
-- [执行器](../core/render/skia/src/execution.rs) 使用 Skia CPU 或 Vulkan。`Auto` 允许有限恢复后回退，`Gpu` 强制暴露失败，`Cpu` 无需创建 Vulkan 设备。标准 Vulkan 路径绘制到离屏目标，再读回 RGBA，存在同步与复制成本。
-- 桌面窗口检查上一帧是否已提交和 `buffer.age()`。条件允许才局部复制并提交损坏区域。[Android 标准路径](../core/platform/android/src/lib.rs) 完整填充与提交原生缓冲。离屏局部绘制比例不能直接当成系统合成器节省的带宽或用户看到的帧率。
-- [Android 交换链](../core/render/skia/src/vulkan/android.rs) 为显式启用的实验路径。能力检查通过后，Skia 包装获取的交换链图像，完整重绘并转为呈现布局，同一图形队列提交后按 FIFO 呈现，省去离屏 RGBA 回读和 CPU 复制。全帧绘制可能增加静态页面或局部改动的代价。尺寸与表面变化由 [Android 宿主](../core/platform/android/src/host.rs) 协调重建，持续失败时释放交换链，回到标准路径。
-- [帧统计](../core/render/skia/src/diagnostics.rs) 按路径记录获取、准备、绘制、提交、回读、复制和呈现。耗时来自宿主时钟，可能包含等待、检查器本身的绘制和驱动开销。呈现计数只说明队列接受了请求。
-- 状态恢复只读取显式保存的轻量值。快照不包含任务、平台句柄或捕获对象。宿主决定写入时机，Gallery 的 Android 入口兼容旧导航状态。
-
-## 项目交接
-
-| 已确认的边界 | 日常维护时如何判断 |
-| --- | --- |
-| 1A 设置行 | 设置项语义、具体交互和展示归 [Gallery](../apps/gallery/ui/src/settings/)。可复用的间距、外框、状态和输入机制归框架。 |
-| 2A 自定义 View | 优先使用接收 `&mut Ui`、数据和事件的普通 Rust 函数。控件按类别组织，滑块、开关等普通控件各自集中在单个源文件。 |
-| 3A 自定义弹窗 | 标准弹窗和确认框仍可直接使用。需要完整自定义布局时用 `ui.dialog().show(...)`，草稿只在接受关闭后提交。 |
-
-## 决议索引
-
-以下为原讨论中的选项编号，可用于追溯已确认的技术边界。第五轮 4C、5C 分别由第六轮 1A、2B 取代。第二十轮专题按约定跳过。现有语义树和单项输入测试不能据此推断完整无障碍兼容性。下表记录设计选择，实际平台范围以验证记录为准。
-
-| 轮次 | 用户选择 | 生效的决定 |
-| --- | --- | --- |
-| 2 · 文档与工程 | `1C 2B 3B 4A 5C 6A 7B` | Markdown、rustdoc、可搜索网站和 Gallery 共用资料与示例，简中优先、预留英文。控件按类别组织，简单控件单文件，复杂控件独立目录。根目录提供 `AGENTS.md` 及统一的本地质量检查命令，暂不引入 GitHub Actions。 |
-| 3 · 架构 | `1C 2B 3B 4C 5B 6A 7C` | 通用底层 crate 可独立引用，同仓统一版本。主要系统拆 crate，内部按模块组织。运行时管理通用机制，控件自行处理专属行为，共享机制按职责分配。完善 Ore UI 设计资源，Skia 为唯一后端，允许破坏性 API 重设。 |
-| 4 · 命名与组件 | `1A 2A 3C 4B 5A 6C 7A` | 纯 Rust 链式 DSL。静态节点自动分配 ID，动态列表使用稳定的数据项身份。常用内容进构造参数。高层组合使用普通函数与 `ui.view`，保留 `Component` 和 `Element`。支持完整状态结构体和多个具名状态。 |
-| 5 · 生命周期 | `1A 2C 3A 4C 5C 6A` | 自动身份与显式身份并存，第 23.2 节补充已将原 `.id(...)` 改为局部键分组。条件移除释放实例，`.visible(false)` 保留状态并退出布局和交互。提供 `on_mount`、`on_unmount`、`effect` 与局部状态。 |
-| 6 · 职责边界 | `1A 2B 3B 4A` | 类型化组件树 Context，配合 `Signal`、`Binding`、`Memo`、`Effect` 与 UI 线程调度。应用管理业务状态和任务。提供界面快照恢复，`Application` 负责窗口、界面、输入、渲染和平台生命周期。 |
-| 7 · 布局入口 | `1A 2C 3B 4B 5A 6C` | 公开 `provide`、`inherited`、`require`。直接属性与 `Modifier` 共用语义。保留 `Length`，增加填充、内容尺寸、百分比快捷方法。内外边距支持 `Insets` 和方向设置。新增 `ui.stack()`，普通属性覆盖，装饰和变换依次叠加。 |
-| 8 · 尺寸与命中 | `1A 2A 3A 4A 5B 6B` | 固定尺寸含内边距，外边距额外占位。`Modifier` 在调用处展开，逐边后写覆盖。命中、焦点框和无障碍边界跟随视觉变换。Stack 按参与测量子项逐轴取最大占用，覆盖层可退出测量。支持 `Auto`、`Ignore`、`Block` 三种命中策略。 |
-| 9 · 行列与滚动 | `1A 2A 3B 4A 5B 6A` | 保留 `justify`、`align`。Row 默认均分余宽，Column 默认填满宽度，显式 `Auto` 按内容。`weight()` 表达最终份额，保留 `flex_grow` 和 `flex_shrink`。严格遵守最小尺寸，换行后逐行计算百分比，无界滚动轴的填充、百分比和权重回退到自然尺寸。 |
-| 10 · Modifier | `1B 2A 3A 4A 5A 6B` | 可按值或引用复用布局、视觉、变换、可见性、焦点、音效和命中策略。身份、文案、事件、控件专属属性单独声明。装饰不占位，Ore UI 外框独立处理。透明度为零只影响画面，`Ignore` 只影响指针。普通容器允许装饰溢出，滚动视口和编辑区默认裁剪。 |
-| 11 · 输入与焦点 | `1B 2B 3B 4B 5B 6B` | 单目标激活，父级只读观察。触摸先判滑块与滚动方向，鼠标立即捕获。长按与连发互斥，成立后不补单击。显式启用双击时，单击和双击互斥。区分指针、键盘、无障碍及鼠标、触摸、笔。支持自动导航、初始焦点、主动请求与焦点恢复。 |
-| 12 · 动画 | `1B 2B 3A 4B 5A 6A` | 声明式过渡与底层动画并存。`Motion` 预设可覆盖时长和缓动。中断时从当前显示值继续，显式支持宽高和展开收起。全局仅正常、关闭两档，保留时长倍率，功能计时独立。不可见时停止请求画面，再次可见时按当前时钟采样。 |
-| 13 · 渲染 | `1C 2B 3B 4B 5A 6A` | 同一 Skia 后端交付 CPU 和 GPU 两条路径。复用子树命令，支持多区域重绘。Android 根据原生缓冲可靠性逐步启用局部更新。首期仅优化命令与已有资源缓存。矩形和边框共享物理像素边界。 |
-| 14 · 字体与文本排版 | `1C 2B 3B 4C 5B 6B 7B` | 统一测量、排版、绘制与命中。保留默认字体，支持应用注册和局部覆盖。Ore UI 使用 `Typography` 预设，优先自然断行。新增结构化 `TextSpan`，支持完整的纯文本编辑基础与输入法预编辑。新版移除通用公开 `Dimens`，应用定义页面尺寸，控件库内部维护默认几何。 |
-| 15 · 图片、图标与资源管理 | `1B 2B 3B 4B 5B 6B` | 图片可直接传入或注册复用，专用后台加载服务通知 UI 线程。缓存分层、预算与回收统一管理。支持高 DPI 解码与图片九宫格。图标常量与字符串共用解析规则，第三方资源按命名空间注册。 |
-| 16 · 多语言与本地化 | `1C 2C 3B 4B 5B 6B` | 开放语言标签，按系统偏好列表匹配。`tr()` 与 `Message` 在控件所在作用域响应式解析。词典支持命名空间、类型化键与字符串。当前语言优先，同语言按作用域覆盖。支持类型化参数、数字、百分比、复数及自动布局方向与局部覆盖。 |
-| 17 · 长列表与虚拟化 | `1C 2B 3C 4B 5B 6B` | `LazyColumn`、`LazyRow` 与 Ore UI 列表共享虚拟化机制。有界预加载和增量更新，支持固定、显式和自动测量尺寸。默认卸载，按需保存轻量状态。支持响应式集合、条目级更新、滚动控制与稳定锚点。 |
-| 18 · 浮层与弹窗管理 | `1B 2B 3B 4B 5B 6B` | 场景或窗口统一管理浮层，支持声明式绑定和作用域内主动调用。按逻辑归属和打开顺序管理输入与焦点，跟随锚点自动定位。分开处理关闭请求、实际关闭和操作结果，开放通用 `popup` 与 `overlay` 入口。 |
-| 19 · 统一失效与增量更新 | `1B 2C 3C 4B 5B 6B` | 节点按实际读取阶段合并更新。能验证输入等价时复用声明，布局按父级实际依赖的输出传播。分阶段保留缓存订阅，窗口合并待办并在输入前同步必要工作。自绘控件可请求局部更新。 |
-| 21 · 宿主生命周期与 GPU 恢复 | `1B 2B 3C 4B 5B 6B` | 共用生命周期规则，Windows 与 Android 均经 Vulkan 接入 Skia GPU。默认自动选择，支持固定 CPU 或强制 GPU。帧结果和唤醒分离，按故障范围限次恢复，自动模式必要时回退 CPU。按资源有效性恢复首帧。 |
-| 22 · UI 音效系统 | `1B 2B 3C 4B 5B 6B` | 公开统一 `Sound`，按有效操作、连续调整提交和新通知显示反馈。`AssetRegistry` 统一注册，窗口独立管理音量、反馈消费与恢复。子树可静音，短音效有界混音，暂停恢复不补播。 |
-| 23 · 公共 API 审查与精简 | `1B 2C 3B 4B 5B 6C` 及补充 7–13 | 精简常用导入，统一新版声明并提供迁移检查。按行为合并同义入口。值来源混用时后写生效并给开发诊断。激活回调统一一个参数。共享资源由 `AssetRegistry` 注册。普通控件自动识别，显式身份采用 Compose 风格分组。 |
-| 24 · 工具、文档、质量与迁移 | `1A 2B 3B 4C 5B 6C` | 使用 PowerShell，核对公开签名、默认值及行为，编译和展示同源示例。存量规范问题逐批清零。0.4 先出迁移报告和建议补丁，从代表场景开始分批验收。 |
-
-## 第二十三轮补充 7–13
-
-普通声明自动识别，常规控件移除 `.id(...)`。`ui.key(key, |ui| …)` 只划分一组实例，不创建布局和焦点节点。动态集合通过 `items_by_key` 使用稳定的业务标识。需要主动聚焦时使用 `FocusRequester`，测试根据语义或 `test_tag` 查找。声明位置、分组、稳定键和重复次序只用于匹配运行时实例。持久化采用另行指定的稳定键。
-
-[当前构建与设备证据](VERIFICATION.md) · [接入与迁移](MIGRATION.md) · [维护规范](../CONTRIBUTING.md)
+各包的 `tests/` 以外部调用者的权限检验公开行为。`include/tests/` 跨包验证完整场景。`apps/gallery/ui/src/examples/` 是运行中可查看的示例源码。`tools/consumer/` 由[消费工程检查](../scripts/Test-Consumer.ps1)复制到独立工作区，验证默认特性关闭、文档片段和纯运行时接入。离线手册直接读取这些源文件和 rustdoc 签名。

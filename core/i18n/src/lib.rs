@@ -1,6 +1,7 @@
 /*! 界面语言选择、应用文案查询和格式化。 */
 
 use std::{borrow::Cow, collections::HashMap};
+/** 提供内置语言和翻译条目的查询。 */
 mod language;
 pub use language::LanguageTag;
 

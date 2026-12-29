@@ -6,6 +6,7 @@ use super::list::{BIOMES, list_heading};
 use crate::showcase::Preview;
 use crate::showcase::catalog::{ComponentPage, Group};
 
+/** 步骤条页的导航方式与步骤配置。 */
 pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     name: "MinecraftStepper",
     group: Group::Navigation,
@@ -27,6 +28,7 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     example: sample!(navigation::stepper),
 };
 
+/** 展示线性导航与自由切换步骤。 */
 fn stepper(ui: &mut Ui, preview: &Preview) {
     let width = (preview.example_width() - 30.0).max(0.0);
     let items = || {

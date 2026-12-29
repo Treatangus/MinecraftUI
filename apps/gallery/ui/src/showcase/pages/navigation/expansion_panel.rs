@@ -6,6 +6,7 @@ use super::list::BIOMES;
 use crate::showcase::Preview;
 use crate::showcase::catalog::{ComponentPage, Group};
 
+/** 单个折叠面板页的展开配置。 */
 pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     name: "MinecraftExpansionPanel",
     group: Group::Navigation,
@@ -40,6 +41,7 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     example: sample!(navigation::expansion_panel),
 };
 
+/** 展示单个面板的展开与收起。 */
 fn expansion_panel(ui: &mut Ui, preview: &Preview) {
     let content = preview.clone();
     ui.expansion_panel()
@@ -61,6 +63,7 @@ fn expansion_panel(ui: &mut Ui, preview: &Preview) {
         .disabled(true);
 }
 
+/** 折叠面板组页的联动属性。 */
 pub(in crate::showcase) const EXPANSION_PANELS_PAGE: ComponentPage = ComponentPage {
     name: "MinecraftExpansionPanels",
     group: Group::Navigation,
@@ -81,6 +84,7 @@ pub(in crate::showcase) const EXPANSION_PANELS_PAGE: ComponentPage = ComponentPa
     example: sample!(navigation::expansion_panels),
 };
 
+/** 展示多个折叠面板的协调展开行为。 */
 fn expansion_panels(ui: &mut Ui, preview: &Preview) {
     let make_panel = |key| {
         let content = preview.clone();

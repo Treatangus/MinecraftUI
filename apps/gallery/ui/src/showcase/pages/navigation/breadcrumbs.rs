@@ -6,6 +6,7 @@ use super::list::BIOMES;
 use crate::showcase::Preview;
 use crate::showcase::catalog::{ComponentPage, Group};
 
+/** 面包屑页的路径与点击事件。 */
 pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     name: "MinecraftBreadcrumbs",
     group: Group::Navigation,
@@ -17,6 +18,7 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     example: sample!(navigation::breadcrumbs),
 };
 
+/** 演示点击路径项进行导航。 */
 fn breadcrumbs(ui: &mut Ui, preview: &Preview) {
     let current = ui.state(BIOMES[0]);
     ui.breadcrumbs()

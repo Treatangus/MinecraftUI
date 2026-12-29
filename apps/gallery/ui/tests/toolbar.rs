@@ -4,6 +4,7 @@ use minecraftui::{
 };
 use minecraftui_gallery::Gallery;
 
+/** 从绘制结果中提取应用栏标题边界。 */
 fn title_bounds(commands: &[Command]) -> Bounds {
     commands
         .iter()
@@ -14,6 +15,7 @@ fn title_bounds(commands: &[Command]) -> Bounds {
         .expect("visible app bar title")
 }
 
+/** 检查旋转屏幕后状态栏和屏幕缺口不会影响操作尺寸与居中。 */
 #[test]
 fn rotating_with_status_and_cutout_insets_preserves_action_size_and_center() {
     let mut gallery = Gallery::new();
@@ -84,6 +86,7 @@ fn rotating_with_status_and_cutout_insets_preserves_action_size_and_center() {
     }
 }
 
+/** 验证不对称操作和屏幕缺口下的标题对齐。 */
 #[test]
 fn centered_title_accounts_for_asymmetric_actions_and_side_cutouts() {
     for (left, right, width) in [(34., 0., 780.), (0., 34., 780.), (0., 0., 360.)] {

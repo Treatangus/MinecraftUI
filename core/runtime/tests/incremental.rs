@@ -1,5 +1,5 @@
 /*! 增量测量必须与强制完整测量得到同一边界。 */
-use minecraftui_core::*;
+use minecraftui_runtime::*;
 /** 提供统一的逻辑视口，保持同一个 Scene。 */
 fn viewport(width: f32) -> Bounds {
     Bounds {

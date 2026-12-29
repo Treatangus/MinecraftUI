@@ -8,6 +8,7 @@ $bin = Join-Path $probe 'src\bin'
 $extra = @()
 if ($Offline) { $extra += '--offline' }
 
+# 在独立消费工程中运行 Cargo 并传播失败。
 function Invoke-CheckedCargo {
     & cargo @args
     if ($LASTEXITCODE -ne 0) { throw "cargo failed ($LASTEXITCODE)" }
@@ -29,15 +30,16 @@ publish = false
 
 [features]
 guide = ["minecraftui/platform"]
+inspector = ["minecraftui/inspector"]
 
 [dependencies]
 minecraftui = { path = "../../include", default-features = false }
 "@
     [IO.File]::WriteAllText($manifest, $cargo, [Text.UTF8Encoding]::new($false))
-    Copy-Item -LiteralPath 'include\examples\custom_host.rs' -Destination (Join-Path $bin 'host.rs') -Force
-    Copy-Item -LiteralPath 'include\examples\navigation.rs' -Destination (Join-Path $bin 'navigation.rs') -Force
+    Copy-Item -LiteralPath 'tools\consumer\custom_host.rs' -Destination (Join-Path $bin 'host.rs') -Force
+    Copy-Item -LiteralPath 'tools\consumer\navigation.rs' -Destination (Join-Path $bin 'navigation.rs') -Force
     $legacy = Join-Path $bin 'migrated.rs'
-    Copy-Item -LiteralPath 'apps\gallery\ui\examples\quickstart.rs' -Destination (Join-Path $bin 'new.rs') -Force
+    Copy-Item -LiteralPath 'tools\consumer\quickstart.rs' -Destination (Join-Path $bin 'new.rs') -Force
     Copy-Item -LiteralPath 'tools\migrate\tests\fixtures\gallery-v04.rs.txt' -Destination $legacy -Force
     $before = (Get-FileHash -LiteralPath $legacy).Hash
     Invoke-CheckedCargo run --locked @extra -p minecraftui-migrate '--' --check --from-0.4 $legacy
@@ -45,19 +47,22 @@ minecraftui = { path = "../../include", default-features = false }
     Invoke-CheckedCargo run --locked @extra -p minecraftui-migrate '--' --apply --from-0.4 --test-tags $legacy
     if ((Get-FileHash -LiteralPath $legacy).Hash -eq $before) { throw 'The migration applied no edits.' }
     $tree = Invoke-CheckedCargo tree @extra --manifest-path $manifest --prefix none
-    if ($tree -match '^(minecraftui-skia|skia-safe|minecraftui-(winit|gallery)) ') {
+    if ($tree -match '^(minecraftui-renderer|skia-safe|winit|minecraftui-gallery) ') {
         throw 'A headless application pulled in a native backend.'
     }
     foreach ($sample in 'new','migrated','host','navigation') {
         Invoke-CheckedCargo run @extra --manifest-path $manifest --bin $sample
     }
 
+    Copy-Item -LiteralPath 'tools\consumer\inspector.rs' -Destination (Join-Path $bin 'inspector.rs') -Force
+    Invoke-CheckedCargo run @extra --manifest-path $manifest --features inspector --bin inspector
+
     # 用独立工程从读者视角编译文档原文。桌面启动示例只编译，普通示例同时运行。
     $manual = @"
 #![cfg(feature = "guide")]
 #[doc = include_str!("../../../README.md")]
 pub mod readme {}
-#[doc = include_str!("../../../docs/component-architecture.md")]
+#[doc = include_str!("../../../docs/guide.md")]
 pub mod views {}
 #[doc = include_str!("../../../docs/MIGRATION.md")]
 pub mod migration {}
@@ -90,12 +95,12 @@ edition = "2024"
 publish = false
 
 [dependencies]
-minecraftui-core = { path = "../../../core/runtime" }
+minecraftui-runtime = { path = "../../../core/runtime" }
 "@
     [IO.File]::WriteAllText($manifest, $cargo, [Text.UTF8Encoding]::new($false))
-    Copy-Item -LiteralPath 'core\runtime\examples\element.rs' -Destination (Join-Path $element 'src\main.rs') -Force
+    Copy-Item -LiteralPath 'tools\consumer\element.rs' -Destination (Join-Path $element 'src\main.rs') -Force
     $tree = Invoke-CheckedCargo tree @extra --manifest-path $manifest --prefix none
-    if ($tree -match '^(minecraftui(?!-core )|skia-safe)') { throw 'The pure core has a reverse dependency.' }
+    if ($tree -match '^(minecraftui(?!-runtime )|skia-safe)') { throw 'The pure core has a reverse dependency.' }
     Invoke-CheckedCargo run @extra --manifest-path $manifest
 } finally {
     Pop-Location

@@ -1,8 +1,10 @@
 /*! 使用确定的逻辑时钟验证属性过渡、隐藏和命中。 */
 use minecraftui::{Command, Easing, MotionSpec, Pointer, prelude::*};
 
+/** 用于精确比较动画进度的线性过渡。 */
 const LINEAR: MotionSpec = MotionSpec::new(100, Easing::Linear);
 
+/** 在可控制时间的场景中挂载动画视图。 */
 fn mount(view: impl FnOnce(&mut Ui)) -> Scene {
     let mut ui = Ui::new();
     view(&mut ui);
@@ -17,6 +19,7 @@ fn mount(view: impl FnOnce(&mut Ui)) -> Scene {
     scene
 }
 
+/** 验证动画边界与交互区域按同一时钟更新。 */
 #[test]
 fn animated_bounds_and_hot_regions_follow_the_same_clock() {
     let wide = Signal::new(false);
@@ -76,6 +79,7 @@ fn animated_bounds_and_hot_regions_follow_the_same_clock() {
     assert_eq!(count.get(), 1);
 }
 
+/** 检查折叠后释放空隙且展开时恢复原有局部状态。 */
 #[test]
 fn expansion_releases_the_gap_and_restores_the_same_local_value() {
     let visible = Signal::new(true);
@@ -114,6 +118,7 @@ fn expansion_releases_the_gap_and_restores_the_same_local_value() {
     );
 }
 
+/** 确认隐藏或屏外属性无需安排动画帧。 */
 #[test]
 fn hidden_and_offscreen_properties_do_not_schedule_frames() {
     let value = Signal::new(0.);
@@ -173,6 +178,7 @@ impl minecraftui::Control for PressProbe {
     }
 }
 
+/** 读取当前可见的按压动画进度。 */
 fn press_value(scene: &Scene) -> f32 {
     let mut commands = Vec::new();
     scene.paint(&mut commands);
@@ -189,6 +195,7 @@ fn press_value(scene: &Scene) -> f32 {
         .unwrap()
 }
 
+/** 检查按压从当前进度反向播放且禁用动画后无法重启。 */
 #[test]
 fn press_reverses_at_the_visible_value_and_cannot_restart_after_disabling_motion() {
     let mut scene = minecraftui::Column::new().child(PressProbe).mount();

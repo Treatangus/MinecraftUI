@@ -5,6 +5,7 @@ use minecraftui::{Binding, MinecraftAlertVariant, Signal, Ui};
 use crate::showcase::catalog::{ComponentPage, Group};
 use crate::showcase::{Preview, page::next_line};
 
+/** 状态提醒页的配色与关闭事件。 */
 pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     name: "MinecraftAlert",
     group: Group::Feedback,
@@ -28,6 +29,7 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     example: sample!(feedback::alert),
 };
 
+/** 展示可手动关闭的多种状态提醒。 */
 fn alert(ui: &mut Ui, preview: &Preview) {
     alert_example(
         ui,
@@ -75,6 +77,7 @@ fn alert(ui: &mut Ui, preview: &Preview) {
     );
 }
 
+/** 构造指定样式的单条状态提醒。 */
 fn alert_example(
     ui: &mut Ui,
     preview: &Preview,
@@ -104,6 +107,7 @@ fn alert_example(
     }
 }
 
+/** 在提醒内容中排列多行文字。 */
 fn alert_lines(text: Binding<String>, width: f32, size: f32) -> Binding<String> {
     Binding::derive(move || {
         let text = text.get();

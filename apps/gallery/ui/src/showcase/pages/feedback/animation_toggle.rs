@@ -4,6 +4,7 @@ use minecraftui::{Binding, Ui};
 
 use crate::showcase::Preview;
 
+/** 提供启停当前示例动画的开关。 */
 pub(in crate::showcase) fn animation_toggle(ui: &mut Ui, preview: &Preview) -> Binding<bool> {
     let active = ui.state(false);
     let toggle = active.clone();

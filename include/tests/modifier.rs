@@ -1,6 +1,7 @@
 /*! 可复用配置和普通构建器共享布局、绘制、输入与焦点行为。 */
 use minecraftui::{Command, Key, Pointer, prelude::*};
 
+/** 构建并布局应用修饰符的场景。 */
 fn mounted(content: impl FnOnce(&mut Ui)) -> Scene {
     let mut ui = Ui::new();
     content(&mut ui);
@@ -14,18 +15,21 @@ fn mounted(content: impl FnOnce(&mut Ui)) -> Scene {
     scene
 }
 
+/** 通过测试标签查询节点边界。 */
 fn bounds(scene: &Scene, tag: &str) -> Bounds {
     let found = scene.bounds_by_tag(tag);
     assert_eq!(found.len(), 1, "{tag}");
     found[0]
 }
 
+/** 向修饰后的目标派发点击。 */
 fn click(scene: &mut Scene, x: f32, y: f32) {
     scene.pointer(Pointer::Down { x, y });
     scene.pointer(Pointer::Up { x, y });
     scene.tick(30);
 }
 
+/** 验证修饰符按边生效并保持外部几何尺寸。 */
 #[test]
 fn modifier_order_is_per_edge_and_preserves_outer_geometry() {
     let style = Modifier::new()
@@ -73,6 +77,7 @@ fn modifier_order_is_per_edge_and_preserves_outer_geometry() {
     assert_eq!(bounds(&scene, "b").x, 236.);
 }
 
+/** 核对行内换行、百分比及严格最小尺寸的分配。 */
 #[test]
 fn row_shares_wrap_percentages_and_strict_minimums() {
     let scene = mounted(|ui| {
@@ -127,6 +132,7 @@ fn row_shares_wrap_percentages_and_strict_minimums() {
     );
 }
 
+/** 验证堆叠层独立对齐且不撑大容器。 */
 #[test]
 fn stack_sizes_exclude_overlays_and_align_them_independently() {
     let scene = mounted(|ui| {
@@ -152,6 +158,7 @@ fn stack_sizes_exclude_overlays_and_align_them_independently() {
     assert_eq!((label.x, label.y), (76., 151.));
 }
 
+/** 检查平移无需重新布局即可更新命中区域和语义边界。 */
 #[test]
 fn translation_updates_real_targets_and_semantics_without_reflow() {
     let count = Signal::new(0);
@@ -192,6 +199,7 @@ fn translation_updates_real_targets_and_semantics_without_reflow() {
     assert_eq!(count.get(), 3);
 }
 
+/** 区分指针穿透与阻断对点击、键盘及无障碍的影响。 */
 #[test]
 fn pointer_pass_through_keeps_keyboard_and_semantics_but_block_stops_clicks() {
     for strategy in [HitTest::Ignore, HitTest::Block] {
@@ -232,6 +240,7 @@ fn pointer_pass_through_keeps_keyboard_and_semantics_but_block_stops_clicks() {
     }
 }
 
+/** 验证显式焦点只属于当前挂载实例。 */
 #[test]
 fn explicit_focus_is_scoped_to_the_mounted_instance() {
     let request = FocusRequester::new();
@@ -265,6 +274,7 @@ fn explicit_focus_is_scoped_to_the_mounted_instance() {
     assert!(focused(&scene).is_none());
 }
 
+/** 核对装饰不会改变边界或覆盖标准内容。 */
 #[test]
 fn decorations_do_not_change_bounds_or_erase_standard_content() {
     let base = Modifier::new()

@@ -10,6 +10,7 @@ use crate::showcase::Preview;
 use crate::showcase::catalog::{ComponentPage, Group};
 use crate::showcase::layers::{audio_rows, open_demo};
 
+/** 对话框页的布局和交互属性。 */
 pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     name: "MinecraftDialog",
     group: Group::Overlays,
@@ -54,6 +55,7 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     example: crate::examples::Example::file(include_str!("../../../dialogs/audio.rs")),
 };
 
+/** 提供普通、嵌套设置及确认对话框的演示入口。 */
 fn dialog_demo(ui: &mut Ui, preview: &Preview) {
     open_demo(ui, preview, "show_modal", &preview.feedback.dialog);
     open_demo(ui, preview, "dialog_audio", &preview.feedback.audio_dialog);
@@ -104,9 +106,13 @@ fn dialog_demo(ui: &mut Ui, preview: &Preview) {
     });
 }
 
+/** 常规设置页的本地化键。 */
 const GENERAL: &str = "settings_general";
+/** 音频设置页的本地化键。 */
 const AUDIO: &str = "settings_audio";
+/** 世界设置页的本地化键。 */
 const WORLD: &str = "appbar_world";
+/** 显示设置页的本地化键。 */
 const DISPLAY: &str = "dialog_display";
 
 /** 窗口旋转和分页会重新创建正文，表单值与各页滚动位置由弹窗共同持有。 */
@@ -161,6 +167,7 @@ impl MultiPageSettings {
     }
 }
 
+/** 根据当前导航项切换对话框中的设置正文。 */
 pub(in crate::showcase) fn multipage_body(ui: &mut Ui, preview: &Preview) {
     let settings = &preview.feedback.multipage;
     let available = (preview.viewport_size.get().0 - 24.0).min(640.0);
@@ -196,6 +203,7 @@ pub(in crate::showcase) fn multipage_body(ui: &mut Ui, preview: &Preview) {
     });
 }
 
+/** 构建多页对话框的常规设置。 */
 fn general_settings(ui: &mut Ui, preview: &Preview) {
     let body = preview.clone();
     ui.button_tabs()
@@ -232,6 +240,7 @@ fn general_settings(ui: &mut Ui, preview: &Preview) {
         });
 }
 
+/** 构建多页对话框的世界设置。 */
 fn world_settings(ui: &mut Ui, preview: &Preview) {
     let settings = &preview.feedback.multipage;
     let name = settings.name.clone();
@@ -252,6 +261,7 @@ fn world_settings(ui: &mut Ui, preview: &Preview) {
         .bind_selection(&settings.difficulty);
 }
 
+/** 构建多页对话框的显示设置。 */
 fn display_settings(ui: &mut Ui, preview: &Preview) {
     let settings = &preview.feedback.multipage;
     for (key, checked) in [

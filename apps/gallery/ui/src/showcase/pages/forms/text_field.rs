@@ -5,6 +5,7 @@ use minecraftui::{Binding, MinecraftTextFilter, Ui};
 use crate::showcase::Preview;
 use crate::showcase::catalog::{ComponentPage, Group};
 
+/** 单行输入页的编辑与校验属性。 */
 pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     name: "MinecraftTextField",
     group: Group::Forms,
@@ -49,6 +50,7 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     example: sample!(forms::text_field),
 };
 
+/** 演示文本输入和字段校验。 */
 fn text_field(ui: &mut Ui, preview: &Preview) {
     ui.text_field()
         .placeholder(preview.text("text_field"))

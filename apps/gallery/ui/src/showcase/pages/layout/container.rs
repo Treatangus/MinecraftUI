@@ -5,6 +5,7 @@ use minecraftui::{CrossAxisAlignment, Length, Ui};
 use crate::showcase::Preview;
 use crate::showcase::catalog::{ComponentPage, Group};
 
+/** 容器页的尺寸约束属性。 */
 pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     name: "MinecraftContainer",
     group: Group::Layout,
@@ -16,6 +17,7 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     example: sample!(layout::container),
 };
 
+/** 对比自适应容器与固定最大宽度的容器。 */
 fn container(ui: &mut Ui, preview: &Preview) {
     let width = preview.example_width();
     let content = preview.clone();

@@ -5,6 +5,7 @@ use minecraftui::{MinecraftButtonVariant, MinecraftTooltipPlacement, Ui};
 use crate::showcase::Preview;
 use crate::showcase::catalog::{ComponentPage, Group};
 
+/** 工具提示页的位置、延迟和内容属性。 */
 pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     name: "MinecraftTooltip",
     group: Group::Overlays,
@@ -26,6 +27,7 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     example: sample!(overlays::tooltip),
 };
 
+/** 比较工具提示在不同位置和延迟下的显示效果。 */
 fn tooltip(ui: &mut Ui, preview: &Preview) {
     for (key, placement, delay) in [
         ("tooltip_top", MinecraftTooltipPlacement::Top, 150),

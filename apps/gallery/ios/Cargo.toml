@@ -1,0 +1,14 @@
+[package]
+name = "minecraftui-gallery-ios"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[lib]
+name = "minecraftui_ios"
+crate-type = ["staticlib"]
+
+[dependencies]
+minecraftui.workspace = true
+minecraftui-audio.workspace = true
+minecraftui-gallery.workspace = true

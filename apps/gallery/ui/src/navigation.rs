@@ -119,10 +119,12 @@ impl GalleryNavigation {
     }
 }
 
+/** 验证导航数据版本的兼容策略。 */
 #[cfg(test)]
 mod tests {
     use super::GalleryNavigation;
 
+    /** 检查旧数据使用缺省值并妥善处理未来版本。 */
     #[test]
     fn old_navigation_defaults_and_future_versions() {
         let first = "1\tMinecraftAppbar\t\t2\t0\t130\t1";

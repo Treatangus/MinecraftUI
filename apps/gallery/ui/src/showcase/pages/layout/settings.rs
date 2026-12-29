@@ -5,6 +5,7 @@ use minecraftui::{Signal, Ui};
 use crate::showcase::Preview;
 use crate::showcase::catalog::{ComponentPage, Group};
 
+/** 设置分区页的布局和内容属性。 */
 pub(in crate::showcase) const SECTION: ComponentPage = ComponentPage {
     name: "MinecraftSection",
     group: Group::Layout,
@@ -41,6 +42,7 @@ pub(in crate::showcase) const ITEM: ComponentPage = ComponentPage {
     example: crate::examples::Example::file(include_str!("../../../settings/mod.rs")),
 };
 
+/** 展示同一分区下的不同设置项。 */
 fn section(ui: &mut Ui, preview: &Preview) {
     let content = preview.clone();
     ui.section()
@@ -60,6 +62,7 @@ fn section(ui: &mut Ui, preview: &Preview) {
         });
 }
 
+/** 组合音量和开关设置示例。 */
 fn settings_examples(ui: &mut Ui, preview: &Preview) {
     let volume = ui.state(100);
     let enabled = ui.state(true);
@@ -80,6 +83,7 @@ fn settings_examples(ui: &mut Ui, preview: &Preview) {
     );
 }
 
+/** 构造可调整音量的设置行。 */
 pub(in crate::showcase) fn volume_row(
     ui: &mut Ui,
     preview: &Preview,

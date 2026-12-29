@@ -5,6 +5,7 @@ use minecraftui::{MinecraftNumberInputLayout, Ui};
 use crate::showcase::Preview;
 use crate::showcase::catalog::{ComponentPage, Group};
 
+/** 数字输入页的范围与步长属性。 */
 pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     name: "MinecraftNumberInput",
     group: Group::Forms,
@@ -38,6 +39,7 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     example: sample!(forms::number_input),
 };
 
+/** 演示数字取值限制、步长和字段校验。 */
 fn number_input(ui: &mut Ui, preview: &Preview) {
     ui.number_input()
         .label(preview.text("item_count"))

@@ -5,6 +5,7 @@ use minecraftui::{TextSpan, Typography, Ui};
 use crate::showcase::Preview;
 use crate::showcase::catalog::{ComponentPage, Group};
 
+/** 文字页的样式与内容属性。 */
 pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     name: "MinecraftText",
     group: Group::Basic,
@@ -28,6 +29,7 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     example: sample!(basic::text),
 };
 
+/** 展示字号、配色和禁用状态对文本的影响。 */
 fn text(ui: &mut Ui, preview: &Preview) {
     ui.text(preview.text("preview_title"))
         .typography(Typography::Heading)

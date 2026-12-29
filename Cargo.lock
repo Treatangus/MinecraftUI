@@ -810,59 +810,45 @@ dependencies = [
 
 [[package]]
 name = "minecraftui"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "jni",
- "minecraftui-backend-android",
- "minecraftui-controls",
- "minecraftui-core",
+ "minecraftui-audio",
+ "minecraftui-components",
  "minecraftui-i18n",
- "minecraftui-skia",
- "minecraftui-winit",
+ "minecraftui-renderer",
+ "minecraftui-runtime",
+ "proc-macro2",
+ "softbuffer",
+ "syn 2.0.119",
  "windows-sys 0.61.2",
+ "winit",
 ]
 
 [[package]]
 name = "minecraftui-audio"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "lewton",
  "libloading",
- "minecraftui-core",
+ "minecraftui-runtime",
  "windows-sys 0.61.2",
 ]
 
 [[package]]
-name = "minecraftui-backend-android"
-version = "1.1.0"
-dependencies = [
- "minecraftui-audio",
- "minecraftui-core",
- "minecraftui-skia",
-]
-
-[[package]]
-name = "minecraftui-controls"
-version = "1.1.0"
+name = "minecraftui-components"
+version = "1.2.0"
 dependencies = [
  "image",
- "minecraftui-core",
  "minecraftui-i18n",
+ "minecraftui-runtime",
  "png",
  "serde_json",
 ]
 
 [[package]]
-name = "minecraftui-core"
-version = "1.1.0"
-dependencies = [
- "serde_json",
- "unicode-segmentation",
-]
-
-[[package]]
 name = "minecraftui-gallery"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "minecraftui",
  "serde_json",
@@ -870,7 +856,7 @@ dependencies = [
 
 [[package]]
 name = "minecraftui-gallery-android"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "minecraftui",
  "minecraftui-gallery",
@@ -878,7 +864,7 @@ dependencies = [
 
 [[package]]
 name = "minecraftui-gallery-desktop"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "find-msvc-tools",
  "minecraftui",
@@ -886,15 +872,8 @@ dependencies = [
 ]
 
 [[package]]
-name = "minecraftui-i18n"
-version = "1.1.0"
-dependencies = [
- "serde_json",
-]
-
-[[package]]
-name = "minecraftui-ios"
-version = "1.1.0"
+name = "minecraftui-gallery-ios"
+version = "1.2.0"
 dependencies = [
  "minecraftui",
  "minecraftui-audio",
@@ -902,32 +881,36 @@ dependencies = [
 ]
 
 [[package]]
+name = "minecraftui-i18n"
+version = "1.2.0"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
 name = "minecraftui-migrate"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "proc-macro2",
  "syn 2.0.119",
 ]
 
 [[package]]
-name = "minecraftui-skia"
-version = "1.1.0"
+name = "minecraftui-renderer"
+version = "1.2.0"
 dependencies = [
  "ash",
- "minecraftui-core",
+ "minecraftui-runtime",
  "skia-safe",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
-name = "minecraftui-winit"
-version = "1.1.0"
+name = "minecraftui-runtime"
+version = "1.2.0"
 dependencies = [
- "minecraftui-audio",
- "minecraftui-core",
- "minecraftui-skia",
- "softbuffer",
- "windows-sys 0.61.2",
- "winit",
+ "serde_json",
+ "unicode-segmentation",
 ]
 
 [[package]]

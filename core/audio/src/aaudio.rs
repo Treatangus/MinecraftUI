@@ -21,27 +21,41 @@ const KEEP_RUNNING: Duration = Duration::from_millis(1500);
 
 #[link(name = "aaudio")]
 unsafe extern "C" {
+    /** 创建 Android 音频流配置器。 */
     fn AAudio_createStreamBuilder(builder: *mut *mut c_void) -> i32;
+    /** 指定输出流的采样格式。 */
     fn AAudioStreamBuilder_setFormat(builder: *mut c_void, format: i32);
+    /** 设置每个音频帧的声道数。 */
     fn AAudioStreamBuilder_setChannelCount(builder: *mut c_void, channels: i32);
+    /** 指定音频流的延迟与性能偏好。 */
     fn AAudioStreamBuilder_setPerformanceMode(builder: *mut c_void, mode: i32);
+    /** 注册为设备填充音频帧的数据回调。 */
     fn AAudioStreamBuilder_setDataCallback(
         builder: *mut c_void,
         callback: unsafe extern "C" fn(*mut c_void, *mut c_void, *mut c_void, i32) -> i32,
         data: *mut c_void,
     );
+    /** 注册音频流中断或失败时的错误回调。 */
     fn AAudioStreamBuilder_setErrorCallback(
         builder: *mut c_void,
         callback: unsafe extern "C" fn(*mut c_void, *mut c_void, i32),
         data: *mut c_void,
     );
+    /** 根据当前配置打开输出流。 */
     fn AAudioStreamBuilder_openStream(builder: *mut c_void, stream: *mut *mut c_void) -> i32;
+    /** 释放创建音频流所用的配置器。 */
     fn AAudioStreamBuilder_delete(builder: *mut c_void) -> i32;
+    /** 查询设备一次处理的音频帧数。 */
     fn AAudioStream_getFramesPerBurst(stream: *mut c_void) -> i32;
+    /** 按帧数调整输出流的缓冲容量。 */
     fn AAudioStream_setBufferSizeInFrames(stream: *mut c_void, frames: i32) -> i32;
+    /** 读取已打开音频流的实际采样率。 */
     fn AAudioStream_getSampleRate(stream: *mut c_void) -> i32;
+    /** 请求设备开始消费音频数据。 */
     fn AAudioStream_requestStart(stream: *mut c_void) -> i32;
+    /** 请求停止当前音频流。 */
     fn AAudioStream_requestStop(stream: *mut c_void) -> i32;
+    /** 关闭音频流并释放设备资源。 */
     fn AAudioStream_close(stream: *mut c_void) -> i32;
 }
 

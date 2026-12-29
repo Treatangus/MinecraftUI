@@ -7,6 +7,7 @@ use crate::showcase::catalog::{ComponentPage, Group};
 
 use super::animation_toggle::animation_toggle;
 
+/** 旋转指示器页的尺寸和颜色配置。 */
 pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     name: "MinecraftSpinner",
     group: Group::Feedback,
@@ -18,6 +19,7 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     example: sample!(feedback::spinner),
 };
 
+/** 比较不同尺寸和颜色的加载动画。 */
 fn spinner(ui: &mut Ui, preview: &Preview) {
     let animated = animation_toggle(ui, preview);
     let width = preview.example_width();

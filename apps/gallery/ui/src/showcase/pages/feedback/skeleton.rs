@@ -7,6 +7,7 @@ use crate::showcase::catalog::{ComponentPage, Group};
 
 use super::animation_toggle::animation_toggle;
 
+/** 骨架屏页的尺寸和动画属性。 */
 pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     name: "MinecraftSkeleton",
     group: Group::Feedback,
@@ -18,6 +19,7 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     example: sample!(feedback::skeleton),
 };
 
+/** 用不同大小的占位内容演示加载动画。 */
 fn skeleton(ui: &mut Ui, preview: &Preview) {
     let animated = animation_toggle(ui, preview);
     ui.skeleton().height(34.0).animated(animated.clone());

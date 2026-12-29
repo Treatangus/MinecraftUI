@@ -5,6 +5,7 @@ use minecraftui::{MinecraftAvatarSize, MinecraftAvatarVariant, Ui};
 use crate::showcase::Preview;
 use crate::showcase::catalog::{ComponentPage, Group};
 
+/** 头像页的图片来源和样式属性。 */
 pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     name: "MinecraftAvatar",
     group: Group::Data,
@@ -27,7 +28,9 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     example: sample!(data::avatar),
 };
 
+/** 展示头像的不同尺寸、图片和外观。 */
 fn avatar(ui: &mut Ui, preview: &Preview) {
+    /** 用于演示头像显示的内置 PNG 图片。 */
     const AVATAR: &[u8] = include_bytes!("../../images/avatar-demo.png");
     let sizes = [
         ("size_small", MinecraftAvatarSize::Small, "MC"),
@@ -127,6 +130,7 @@ fn avatar(ui: &mut Ui, preview: &Preview) {
     });
 }
 
+/** 显示头像示例的分组标题。 */
 fn avatar_heading(ui: &mut Ui, preview: &Preview, key: &'static str) {
     ui.key(format!("text:{}", key), |ui| {
         ui.text(preview.text(key)).font_size(17.0);

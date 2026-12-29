@@ -9,6 +9,7 @@ use super::example_support::{DemoAction, action_result, demo_heading, demo_width
 use crate::showcase::Preview;
 use crate::showcase::catalog::{ComponentPage, Group};
 
+/** 应用栏页的标题与操作区布局。 */
 pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     name: "MinecraftAppBar",
     group: Group::Layout,
@@ -38,6 +39,7 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     example: sample!(layout::app_bar),
 };
 
+/** 展示不同布局的应用栏。 */
 fn app_bar(ui: &mut Ui, preview: &Preview) {
     let action = ui.state(None);
     demo_heading(ui, preview, "appbar_inline");
@@ -51,6 +53,7 @@ fn app_bar(ui: &mut Ui, preview: &Preview) {
     action_result(ui, preview, action);
 }
 
+/** 为编辑器标题扣除两侧操作区所需的宽度。 */
 fn editor_title_width(preview: &Preview) -> f32 {
     let title = preview.text("appbar_editor").get();
     let size = 16.0 * preview.font_scale.get();
@@ -62,6 +65,7 @@ fn editor_title_width(preview: &Preview) -> f32 {
         + 25.0
 }
 
+/** 构建带编辑操作的应用栏。 */
 fn editor_bar(ui: &mut Ui, preview: &Preview, action: &DemoAction) {
     let done = text_action(preview, action, "appbar_done");
     let done_width = done.measured_width_at_scale(&preview.text_metrics, preview.font_scale.get());
@@ -104,6 +108,7 @@ fn editor_bar(ui: &mut Ui, preview: &Preview, action: &DemoAction) {
     }
 }
 
+/** 演示停靠在内容边缘的应用栏。 */
 fn docked_bar(ui: &mut Ui, preview: &Preview, action: &DemoAction) {
     /* 停靠示例由内层布局保留底部位置，外层示例页继续正常滚动。 */
     let tools = icon_action(preview, action, "settings", "appbar_tools");
@@ -125,6 +130,7 @@ fn docked_bar(ui: &mut Ui, preview: &Preview, action: &DemoAction) {
         });
 }
 
+/** 应用栏文字按钮页的操作属性。 */
 pub(in crate::showcase) const APPBAR_BUTTON_PAGE: ComponentPage = ComponentPage {
     name: "MinecraftAppBarButton",
     group: Group::Layout,
@@ -144,12 +150,14 @@ pub(in crate::showcase) const APPBAR_BUTTON_PAGE: ComponentPage = ComponentPage 
     example: sample!(layout::app_bar_button),
 };
 
+/** 展示应用栏中的文字操作按钮。 */
 fn appbar_button(ui: &mut Ui, preview: &Preview) {
     let action = ui.state(None);
     text_action_bars(ui, preview, &action);
     action_result(ui, preview, action);
 }
 
+/** 应用栏图标按钮页的操作属性。 */
 pub(in crate::showcase) const APPBAR_ICON_PAGE: ComponentPage = ComponentPage {
     name: "MinecraftAppBarIcon",
     group: Group::Layout,
@@ -161,12 +169,14 @@ pub(in crate::showcase) const APPBAR_ICON_PAGE: ComponentPage = ComponentPage {
     example: sample!(layout::app_bar_icon),
 };
 
+/** 展示应用栏中的图标操作按钮。 */
 fn appbar_icon(ui: &mut Ui, preview: &Preview) {
     let action = ui.state(None);
     icon_action_bars(ui, preview, &action);
     action_result(ui, preview, action);
 }
 
+/** 配置带文字的应用栏操作。 */
 fn text_action(
     preview: &Preview,
     action: &DemoAction,
@@ -181,6 +191,7 @@ fn text_action(
         })
 }
 
+/** 对比多种文字按钮的应用栏布局。 */
 fn text_action_bars(ui: &mut Ui, preview: &Preview, action: &DemoAction) {
     let mut row: Vec<(&'static str, MinecraftAppBarButton, f32)> = Vec::new();
     let mut row_width = 0.0;
@@ -221,6 +232,7 @@ fn text_action_bars(ui: &mut Ui, preview: &Preview, action: &DemoAction) {
     text_action_bar(ui, row[0].0, row);
 }
 
+/** 在应用栏中放置指定文字操作。 */
 fn text_action_bar(
     ui: &mut Ui,
     id: &'static str,
@@ -241,6 +253,7 @@ fn text_action_bar(
     });
 }
 
+/** 构建文字操作对应的展示节点。 */
 fn text_action_node(id: &str, button: MinecraftAppBarButton, width: f32) -> Node {
     button.into_node(
         id,
@@ -251,6 +264,7 @@ fn text_action_node(id: &str, button: MinecraftAppBarButton, width: f32) -> Node
     )
 }
 
+/** 配置使用图标的应用栏操作。 */
 fn icon_action(
     preview: &Preview,
     action: &DemoAction,
@@ -267,6 +281,7 @@ fn icon_action(
         })
 }
 
+/** 创建等宽高的应用栏按钮。 */
 fn square_action(id: &str, icon: MinecraftAppBarIcon, side: f32) -> Node {
     icon.into_node(
         id,
@@ -277,7 +292,9 @@ fn square_action(id: &str, icon: MinecraftAppBarIcon, side: f32) -> Node {
     )
 }
 
+/** 对比不同图标操作的应用栏布局。 */
 fn icon_action_bars(ui: &mut Ui, preview: &Preview, action: &DemoAction) {
+    /** 方形操作按钮的示例边长。 */
     const SIDE: f32 = 36.0;
     let width = demo_width(preview);
     let title_width = editor_title_width(preview);

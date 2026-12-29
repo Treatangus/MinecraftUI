@@ -1,73 +1,42 @@
-/*! 声明式界面的运行时和公共交互契约。 */
-
-mod alignment;
+/*! 声明式界面运行时。可独立挂载场景、处理输入和记录绘制命令。 */
+/** 按控件实例跟踪动画依赖，只推进待启动或仍在运行的动画。 */
 mod animation;
-mod border;
-mod component;
-mod dispatcher;
-pub use dispatcher::{Delivery, Dispatcher, Reply, Requests, WindowWake};
-mod composition;
-pub use composition::Composition;
-mod editing;
-pub use editing::{
-    Clipboard, ClipboardAction, EditBuffer, EditCommand, EditingText, KeyboardType, TextInputState,
-    TextUnit, grapheme_floor, surrounding_range, utf16_to_byte, wrap_text,
-};
-pub use unicode_segmentation::UnicodeSegmentation;
-mod element;
-mod elements;
+/** 组件声明与挂载实例的局部状态。 */
+pub mod component;
+/** 锚定浮层与视口浮层的摆放和事件。 */
 mod floating;
-mod focus;
-pub use focus::FocusRequester;
-mod frame;
-pub use frame::{FrameReport, FrameSchedule, FrameStatus};
-mod gestures;
-pub use gestures::{ActivationEvent, ActivationKind, GestureHandlers};
-mod layout;
-mod lazy;
-pub use lazy::{
-    ItemWindow, LazyColumn, LazyList, LazyRow, ScrollAnchor, ScrollController, VirtualItems,
-};
-mod length;
-mod motion;
-pub use motion::{AnimatedValue, Easing, MotionSpec, PropertyMotion};
-mod mounted_controls;
+/** 与 Minecraft 控件样式解耦的基础绘制元素。 */
+pub mod graphics;
+/** 设备输入、交互来源和操作反馈。 */
+pub mod input;
+/** 布局约束、节点声明和挂载树的共享状态。测量、摆放和绘制共用同一份几何数据。 */
+pub mod layout;
+/** 显式属性过渡。每个挂载实例持有自己的时间线，布局和输入共用同一采样。 */
+pub mod motion;
+/** 单窗口内的类型化页面栈。仅保留路由和显式保存的数据，页面内容随挂载创建。 */
 mod navigation;
-pub use mounted_controls::LayoutStats;
-pub use navigation::Navigator;
-mod paragraph;
-pub use paragraph::{ClusterBox, FontFamily, LineBox, ParagraphMetrics, TextBlock, TextSpan};
-mod paint_cache;
-pub use paint_cache::PaintStats;
+/** 跨节点传播交互、可见性、焦点和布局方向等配置。 */
 mod preferences;
+/** 单窗口场景。维护挂载实例、待办工作与共享交互偏好。 */
+pub mod scene;
+/** 按窗口分发的异步结果、响应式数据和可恢复状态。 */
+pub mod state;
+/** 供布局与渲染后端共享的单行文字度量。 */
+pub mod text;
+
+pub use component::*;
+pub use floating::{Floating, FloatingAlign, FloatingPosition, FloatingSide, LayerController};
+pub use graphics::*;
+pub use input::*;
+#[cfg(feature = "inspector")]
+pub use layout::inspect::{InspectNode, Inspection, UpdateReason};
+pub use layout::*;
+pub use motion::{AnimatedValue, Easing, MotionSpec, PropertyMotion};
+pub use navigation::Navigator;
 pub use preferences::{
     Decoration, HitTest, InteractionSettings, LayoutDirection, NodeOptions, Visibility,
 };
-mod reactive;
-mod scene;
-mod snapshot;
-pub use snapshot::{Saveable, UiSnapshot, UiState};
-mod text;
-mod widget;
-
-pub use alignment::{CrossAxisAlignment, MainAxisAlignment};
-pub use border::{BorderCollapse, BorderEdges, BorderFrame};
-pub use component::{Component, ComponentContext};
-pub use element::{
-    Activation, Element, ElementExt, RangeInput, ScrollInput, SemanticRole, TextInput,
-};
-pub use elements::{Label, Rect, RectFrame};
-pub use floating::{Floating, FloatingAlign, FloatingPosition, FloatingSide, LayerController};
-#[cfg(feature = "inspector")]
-pub use layout::inspect::{InspectNode, Inspection, UpdateReason};
-pub use layout::{Insets, Layout, Node};
-pub use length::Length;
-pub use reactive::{Binding, FrameObserver, Memo, Signal};
-pub use scene::{Scene, SemanticNode};
-pub use text::{FontWeight, LabelAlign, TextMeasurement, TextMetrics, TextOverflow};
-pub use widget::{
-    Bounds, Column, Command, Control, FormattedTextRun, FormattedTextStyle, InputSource, Key,
-    PixelTexture, Pointer, Sound, TexturedQuad, ValueChange, VisualState,
-};
-
-pub use widget::RasterImage;
+pub use scene::*;
+pub use state::*;
+pub use text::*;
+pub use unicode_segmentation::UnicodeSegmentation;

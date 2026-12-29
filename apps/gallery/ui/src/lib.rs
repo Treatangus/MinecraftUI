@@ -1,10 +1,16 @@
 /*! 场景、应用状态与各平台宿主共用的 Gallery 接口。 */
 
+/** 业务弹窗负责编辑草稿和提交。 */
 pub mod dialogs;
+/** 可以单独挂载的简短示例。示例与应用的完整展示页面在相同的编译环境下检查。 */
 pub mod examples;
+/** 共享 Gallery 的语言目录，派生跟随偏好和数值更新的文案。 */
 mod locales;
+/** Gallery 设置页的组合函数。文字、开关和数值字段使用框架公开的 Ore 控件。 */
 pub mod settings;
+/** Gallery 的响应式导航、共享状态和分类入口。 */
 mod showcase;
+/** Gallery 内可以跨页面和对话框使用的组合视图。 */
 pub mod views;
 
 use std::rc::Rc;
@@ -12,6 +18,7 @@ use std::rc::Rc;
 use minecraftui::{Application, Binding, UiState};
 use showcase::Preview;
 
+/** 各平台共用的轻量导航快照。只保存位置与显示偏好，不保存输入草稿或弹窗操作。 */
 mod navigation;
 pub use navigation::GalleryNavigation;
 
@@ -139,4 +146,5 @@ impl GalleryState {
     }
 }
 
+/** Gallery 示例采用的逻辑尺寸。应用可以自行定义宽度和字号。 */
 mod dimensions;

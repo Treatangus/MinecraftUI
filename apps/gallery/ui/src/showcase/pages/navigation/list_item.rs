@@ -5,6 +5,7 @@ use minecraftui::{Binding, MinecraftIconSet, MinecraftListStyle, MinecraftProgre
 use crate::showcase::Preview;
 use crate::showcase::catalog::{ComponentPage, Group};
 
+/** 独立列表项页的内容与行为配置。 */
 pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     name: "MinecraftListItem",
     group: Group::Navigation,
@@ -37,6 +38,7 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     example: sample!(navigation::list_item),
 };
 
+/** 比较可交互、静态和禁用的列表项。 */
 fn list_item(ui: &mut Ui, preview: &Preview) {
     let active = ui.state(false);
     let enabled = ui.state(true);

@@ -2,6 +2,7 @@
 use minecraftui::{Bounds, Length, Signal, Ui};
 use minecraftui::{RenderMode, Renderer};
 
+/** 记录开关示例的绘制命令。 */
 fn draw(
     checked: bool,
     disabled: bool,
@@ -48,6 +49,7 @@ fn draw(
     (pixels, bounds)
 }
 
+/** 比较独立与嵌入开关的轨道、滑钮、阴影和标记。 */
 #[test]
 fn native_and_embedded_switches_have_identical_track_thumb_shadow_and_marks() {
     for checked in [false, true] {
@@ -72,6 +74,7 @@ fn native_and_embedded_switches_have_identical_track_thumb_shadow_and_marks() {
     }
 }
 
+/** 验证分区继承面板表面且可显式绘制外框。 */
 #[test]
 fn section_inside_panel_inherits_surface_but_explicit_frame_still_paints() {
     for framed in [false, true] {

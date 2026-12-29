@@ -5,7 +5,7 @@ use minecraftui::{Binding, Catalog, Locale, Signal};
 
 /** 合并页面文案和组件说明。只在首次使用时解析 JSON。 */
 pub(super) fn shared_catalog() -> &'static Arc<Catalog> {
-    /* 页面与控件说明共享目录，切换语言时复用已解析的词条。 */
+    /** 页面与控件说明共享的翻译目录，切换语言时复用已解析的词条。 */
     static CATALOG: OnceLock<Arc<Catalog>> = OnceLock::new();
     CATALOG.get_or_init(|| {
         let mut catalog = Catalog::from_json(

@@ -2,6 +2,7 @@
 use minecraftui::{ActivationKind, Key, Pointer, prelude::*};
 use std::{cell::RefCell, rc::Rc};
 
+/** 在固定窗口中布局待测手势目标。 */
 fn mount(content: impl FnOnce(&mut Ui)) -> Scene {
     let mut ui = Ui::new();
     content(&mut ui);
@@ -16,11 +17,13 @@ fn mount(content: impl FnOnce(&mut Ui)) -> Scene {
     scene
 }
 
+/** 向手势目标派发鼠标按下和释放。 */
 fn mouse_click(scene: &mut Scene, time: u64) {
     scene.pointer_at(Pointer::Down { x: 40., y: 22. }, time);
     scene.pointer_at(Pointer::Up { x: 40., y: 22. }, time + 20);
 }
 
+/** 验证点击归属子项且不同设备的观察者均无法干预。 */
 #[test]
 fn tap_belongs_to_the_child_and_observation_is_read_only_across_devices() {
     let events = Rc::new(RefCell::new(Vec::new()));
@@ -65,6 +68,7 @@ fn tap_belongs_to_the_child_and_observation_is_read_only_across_devices() {
     assert_eq!(std::iter::from_fn(|| scene.take_sound()).count(), 5);
 }
 
+/** 验证长按替代重复触发且释放时不补发点击。 */
 #[test]
 fn long_press_replaces_repeat_and_never_fires_an_extra_click() {
     let hits = Rc::new(RefCell::new(Vec::new()));
@@ -94,6 +98,7 @@ fn long_press_replaces_repeat_and_never_fires_an_extra_click() {
     assert_eq!(hits.borrow().as_slice(), ["long", "click"]);
 }
 
+/** 核对双击的互斥、取消及目标存活约束。 */
 #[test]
 fn double_click_is_exclusive_cancelable_and_bound_to_a_live_target() {
     let hits = Rc::new(RefCell::new(Vec::new()));
@@ -134,6 +139,7 @@ fn double_click_is_exclusive_cancelable_and_bound_to_a_live_target() {
     assert_eq!(std::iter::from_fn(|| scene.take_sound()).count(), 2);
 }
 
+/** 检查触屏在写值前决定由滑块还是嵌套滚动接管。 */
 #[test]
 fn touch_arbitrates_between_slider_and_nested_scroll_before_writing() {
     for horizontal in [false, true] {
@@ -188,6 +194,7 @@ fn touch_arbitrates_between_slider_and_nested_scroll_before_writing() {
     }
 }
 
+/** 验证滑块响应鼠标按下并支持触屏轻点提交。 */
 #[test]
 fn slider_mouse_is_immediate_and_touch_tap_still_commits() {
     for touch in [false, true] {

@@ -30,6 +30,7 @@ pub(super) enum Group {
 }
 
 impl Group {
+    /** 展示目录中各分组的排列顺序。 */
     pub(super) const ALL: [Self; 9] = [
         Self::Basic,
         Self::Cards,
@@ -102,15 +103,17 @@ impl ComponentPage {
     }
 }
 
+/** 按稳定类型名查找组件详情页。 */
 pub(super) fn find(name: &str) -> Option<&'static ComponentPage> {
     PAGES.iter().find(|page| page.name == name)
 }
 
+/** 遍历指定分组中的全部组件页面。 */
 pub(super) fn pages(group: Group) -> impl Iterator<Item = &'static ComponentPage> {
     PAGES.iter().filter(move |page| page.group == group)
 }
 
-/* 保持各组的侧边栏顺序。每个组件只注册一次。 */
+/** 按侧栏顺序登记组件页面，每个组件只注册一次，供导航、总览和文档共用。 */
 pub(super) const PAGES: &[ComponentPage] = &[
     basic::button::PAGE,
     basic::button::ICON_BUTTON,
@@ -189,6 +192,7 @@ pub(super) const PAGES: &[ComponentPage] = &[
     configuration::oreui_theme::PAGE,
 ];
 
+/** 核对组件目录与可访问的示例页面。 */
 #[cfg(test)]
 mod tests {
     use super::*;

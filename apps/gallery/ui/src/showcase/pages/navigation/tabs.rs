@@ -5,8 +5,10 @@ use minecraftui::{Binding, MinecraftTabActivation, MinecraftTabItem, MinecraftTa
 use crate::showcase::Preview;
 use crate::showcase::catalog::{ComponentPage, Group};
 
+/** 演示页签切换时使用的模式名称。 */
 pub(super) const MODES: [&str; 2] = ["radio_first", "radio_second"];
 
+/** 选项卡页的排列与导航属性。 */
 pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     name: "MinecraftTabs",
     group: Group::Navigation,
@@ -36,6 +38,7 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     example: sample!(navigation::tabs),
 };
 
+/** 对比横向和纵向排列的选项卡。 */
 fn tabs(ui: &mut Ui, preview: &Preview) {
     let content = preview.clone();
     let visible = ui.state(true);
@@ -79,6 +82,7 @@ fn tabs(ui: &mut Ui, preview: &Preview) {
         .content(move |key, ui| tab_label(key, ui, &content));
 }
 
+/** 构造演示使用的页签列表。 */
 pub(super) fn tab_items(preview: &Preview) -> Vec<MinecraftTabItem> {
     MODES
         .iter()
@@ -86,6 +90,7 @@ pub(super) fn tab_items(preview: &Preview) -> Vec<MinecraftTabItem> {
         .collect()
 }
 
+/** 取得当前页签的显示标签。 */
 pub(super) fn tab_label(key: &str, ui: &mut Ui, preview: &Preview) {
     if let Some(&known) = MODES.iter().find(|&&mode| mode == key) {
         ui.text(preview.text(known));

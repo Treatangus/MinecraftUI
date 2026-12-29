@@ -5,6 +5,12 @@ use std::rc::Rc;
 
 /** 一个实例管理一个逻辑窗口。业务状态由传入的声明函数或应用模型持有。 */
 pub struct Application {
+    /** 交给当前窗口宿主的绘制策略。 */
+    #[cfg(feature = "skia")]
+    render_mode: crate::RenderMode,
+    /** 控制当前窗口是否尝试通过交换链提交画面。 */
+    #[cfg(feature = "skia")]
+    presentation_mode: crate::PresentationMode,
     /** 当前窗口唯一的挂载树、输入状态和调度上下文。 */
     scene: Scene,
     /** 跟踪绘制阶段的读取，在可见状态变化时请求刷新。 */
@@ -88,7 +94,7 @@ impl Application {
     /** 从根声明创建窗口，并在启用时注入宿主文字度量。 */
     fn from_root(root: crate::Node) -> Self {
         #[cfg(feature = "skia")]
-        let root = root.with_context(minecraftui_skia::text_metrics());
+        let root = root.with_context(minecraftui_renderer::text_metrics());
         Self::from_scene(root.mount())
     }
 
@@ -96,6 +102,10 @@ impl Application {
     pub fn from_scene(scene: Scene) -> Self {
         Self {
             scene,
+            #[cfg(feature = "skia")]
+            render_mode: crate::RenderMode::from_env(),
+            #[cfg(feature = "skia")]
+            presentation_mode: crate::PresentationMode::from_env(),
             frame: FrameObserver::default(),
             draw_buffer: Vec::new(),
             back: None,
@@ -105,6 +115,32 @@ impl Application {
             #[cfg(feature = "inspector")]
             inspector: None,
         }
+    }
+
+    /** 设置原生宿主的绘制策略，覆盖创建窗口时读取的环境变量。 */
+    #[cfg(feature = "skia")]
+    pub fn with_render_mode(mut self, mode: crate::RenderMode) -> Self {
+        self.render_mode = mode;
+        self
+    }
+
+    /** 读取本窗口请求的绘制策略，实际执行路径由渲染报告给出。 */
+    #[cfg(feature = "skia")]
+    pub fn render_mode(&self) -> crate::RenderMode {
+        self.render_mode
+    }
+
+    /** 选择画面提交方式。CPU 绘制始终使用宿主缓冲区。 */
+    #[cfg(feature = "skia")]
+    pub fn with_presentation_mode(mut self, mode: crate::PresentationMode) -> Self {
+        self.presentation_mode = mode;
+        self
+    }
+
+    /** 读取本窗口对交换链或宿主缓冲区的偏好。 */
+    #[cfg(feature = "skia")]
+    pub fn presentation_mode(&self) -> crate::PresentationMode {
+        self.presentation_mode
     }
 
     /** 安装可选检查器。应用持有同一句柄，用自己的工具栏按钮或快捷键打开。 */
@@ -124,7 +160,8 @@ impl Application {
     pub(crate) fn inspecting(&self) -> bool {
         #[cfg(feature = "inspector")]
         {
-            self.inspector().is_some_and(crate::Inspector::is_open)
+            self.inspector()
+                .is_some_and(crate::Inspector::captures_input)
         }
         #[cfg(not(feature = "inspector"))]
         {
@@ -361,7 +398,9 @@ impl Application {
             self.scene.paint(commands);
             /* 只订阅开关状态，面板内部的读取留到业务帧收集结束之后。 */
             #[cfg(feature = "inspector")]
-            self.inspecting();
+            if let Some(inspector) = self.inspector() {
+                inspector.is_open();
+            }
         });
         #[cfg(feature = "inspector")]
         if let Some(inspector) = self.inspector() {

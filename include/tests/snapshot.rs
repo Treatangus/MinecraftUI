@@ -2,6 +2,7 @@
 use minecraftui::prelude::*;
 use std::{cell::RefCell, rc::Rc};
 
+/** 快照测试使用的固定窗口边界。 */
 fn bounds() -> Bounds {
     Bounds {
         x: 0.,
@@ -11,6 +12,7 @@ fn bounds() -> Bounds {
     }
 }
 
+/** 检查重启后只恢复显式键并隔离不同记录。 */
 #[test]
 fn restart_uses_explicit_keys_only_and_keeps_records_separate() {
     let mut app = Application::new(|ui| {
@@ -50,6 +52,7 @@ fn restart_uses_explicit_keys_only_and_keeps_records_separate() {
     assert_eq!(next.scene().bounds_by_tag("restored").len(), 1);
 }
 
+/** 验证忽略无效快照且可逐条恢复有效数据。 */
 #[test]
 fn invalid_snapshots_are_ignored_and_invalid_entries_recover_individually() {
     for text in ["", r#"{"version":2,"values":[]}"#, "???", "[]"] {
@@ -71,6 +74,7 @@ fn invalid_snapshots_are_ignored_and_invalid_entries_recover_individually() {
     assert_eq!(state.signal("999", -1).get(), 999);
 }
 
+/** 核对列表插入和业务键缺失时的滚动锚点恢复。 */
 #[test]
 fn saved_scroll_anchor_survives_insertion_and_missing_business_key() {
     let mut ui = Ui::new();
@@ -118,6 +122,7 @@ fn saved_scroll_anchor_survives_insertion_and_missing_business_key() {
     assert_eq!(deleted.anchor().key.as_deref(), Some("new-100"));
 }
 
+/** 检查屏外值按需保存、限制数量并按行隔离。 */
 #[test]
 fn offscreen_values_are_opt_in_bounded_and_isolated_per_row() {
     for capacity in [0, 1] {
@@ -159,4 +164,22 @@ fn offscreen_values_are_opt_in_bounded_and_isolated_per_row() {
             ]
         );
     }
+}
+
+/** 同一份 1.1 快照可重复恢复，窗口之间不共享活动信号。 */
+#[test]
+fn original_snapshot_is_preserved_and_can_restore_independent_windows() {
+    let raw = r#"{ "version": 1, "values": [["volume", ["u8", 30]]] }"#;
+    let snapshot = UiSnapshot::from_json(raw).unwrap();
+    let first = UiState::restore(&snapshot);
+    first.signal("volume", 0u8).set(70);
+    let second = UiState::restore(&snapshot);
+    assert_eq!(second.signal("volume", 0u8).get(), 30);
+    assert_eq!(snapshot.as_json(), raw);
+    assert!(UiSnapshot::from_json(&" ".repeat(128 * 1024 + 1)).is_none());
+    let entries = vec!["null"; 257].join(",");
+    let json = format!(r#"{{"version":1,"values":[{entries}]}}"#);
+    assert!(UiSnapshot::from_json(&json).is_none());
+    let history = format!(r#"[1,["home",{json}]]"#);
+    assert!(Navigator::restore(&history, |route| Some(route.to_owned())).is_none());
 }

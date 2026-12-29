@@ -53,30 +53,34 @@ pub fn icon_frame(ui: &mut Ui) {
 
 /** 链接的最小可运行示例。 */
 pub fn link(ui: &mut Ui) {
-    ui.link("Help").on_activate(|_| { /* Open help */ });
+    ui.link("Help").on_activate(|_| { /* 打开帮助页。 */ });
 }
 
-/** 滑块的最小可运行示例。 */
+/** 演示滑块分段、两种数值共享方式和纵向布局。 */
 pub fn slider(ui: &mut Ui) {
     let distance = ui.state(50.0);
     ui.slider()
         .range(0.0..=100.0)
         .segments(4)
         .bind_value(distance);
-    let level = ui.state(42.5);
+    /* 普通信号只共享数值。滑块对齐到 5 的倍数，输入框允许逐一调整。 */
+    let level = ui.state(83.0);
     ui.slider()
         .range(0.0..=100.0)
-        .step(0.5)
+        .step(5.0)
         .tick_interval(25.0)
         .show_tick_labels(true)
         .bind_value(&level);
     ui.number_input()
         .min(0.0)
         .max(100.0)
-        .step(0.5)
-        .layout(MinecraftNumberInputLayout::Basic)
+        .step(1.0)
         .suffix("%")
         .bind_value(level);
+    /* 需要共享整数刻度时显式绑定同一字段。提交 83 会吸附至 85。 */
+    let volume = ui.remember(|| IntField::new(0..=100, 5, 85));
+    ui.slider().bind_field(&volume);
+    ui.number_input().bind_field(&volume);
     ui.slider()
         .size((56.0, 180.0))
         .vertical(true)

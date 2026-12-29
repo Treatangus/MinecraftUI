@@ -11,6 +11,7 @@ enum Page {
     Detail(/** 详情记录的稳定编号。 */ u32),
 }
 
+/** 验证页面标识替换和历史记录上限。 */
 #[test]
 fn identity_replacement_and_bounded_history() {
     let stack = Navigator::new(Page::Library);
@@ -64,6 +65,7 @@ fn identity_replacement_and_bounded_history() {
     assert_ne!(stack.entry_id(), initial);
 }
 
+/** 检查返回时恢复原焦点并仅丢弃临时状态。 */
 #[test]
 fn back_restores_the_original_focus_and_drops_only_transient_state() {
     let mut ui = Ui::new();
@@ -122,6 +124,7 @@ fn back_restores_the_original_focus_and_drops_only_transient_state() {
     );
 }
 
+/** 验证模态拦截与嵌套导航每次只消费一次返回。 */
 #[test]
 fn modal_veto_and_nested_navigation_consume_one_back_at_a_time() {
     let nav = Navigator::new(0_u8);

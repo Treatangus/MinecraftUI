@@ -9,13 +9,16 @@ use crate::locales::messages;
 
 use super::{Preview, TOP_HEIGHT, catalog, page, sidebar};
 
+/** 顶栏为标题保留的宽度。 */
 const TOP_TITLE_SPACE: f32 = 150.0;
 
+/** 随可用宽度切换展示页的响应式布局。 */
 pub(super) fn responsive(ui: &mut Ui, preview: &Preview) {
     let preview = preview.clone();
     ui.view(move |ui| shell(ui, &preview));
 }
 
+/** 组装展示应用的顶栏、导航和当前内容。 */
 fn shell(ui: &mut Ui, preview: &Preview) {
     let (width, _) = preview.viewport_size.get();
     let compact = preview.sidebar_compact(width);
@@ -49,6 +52,7 @@ fn shell(ui: &mut Ui, preview: &Preview) {
         .duplicate_policy(minecraftui::MinecraftDuplicatePolicy::Merge);
 }
 
+/** 根据视口宽度与紧凑模式选择顶栏操作布局。 */
 fn toolbar(preview: &Preview, viewport_width: f32, compact: bool) -> MinecraftAppBar {
     let bar = MinecraftAppBar::new()
         .title("MinecraftUI")
@@ -189,6 +193,7 @@ fn toolbar(preview: &Preview, viewport_width: f32, compact: bool) -> MinecraftAp
     })
 }
 
+/** 生成随禁用状态变化的操作标签。 */
 fn disable_text(preview: &Preview) -> Binding<String> {
     let (locale, locked) = (preview.locale.clone(), preview.locked.clone());
     Binding::derive(move || {

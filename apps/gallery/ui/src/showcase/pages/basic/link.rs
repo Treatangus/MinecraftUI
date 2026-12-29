@@ -5,6 +5,7 @@ use minecraftui::{Binding, Ui};
 use crate::showcase::Preview;
 use crate::showcase::catalog::{ComponentPage, Group};
 
+/** 文字链接页的属性与激活事件。 */
 pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     name: "MinecraftLink",
     group: Group::Basic,
@@ -16,6 +17,7 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     example: sample!(basic::link),
 };
 
+/** 对比可激活和禁用状态的链接。 */
 fn link(ui: &mut Ui, preview: &Preview) {
     let current = ui.state(false);
     let change = current.clone();

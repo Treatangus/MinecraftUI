@@ -5,6 +5,7 @@ use minecraftui::{MinecraftButtonVariant, MinecraftSpinnerColor, MinecraftToolti
 use crate::showcase::Preview;
 use crate::showcase::catalog::{ComponentPage, Group};
 
+/** 普通按钮页的接口清单与预览入口。 */
 pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     name: "MinecraftButton",
     group: Group::Basic,
@@ -34,6 +35,7 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     example: sample!(basic::button),
 };
 
+/** 图标按钮页的属性与激活事件说明。 */
 pub(in crate::showcase) const ICON_BUTTON: ComponentPage = ComponentPage {
     name: "MinecraftIconButton",
     group: Group::Basic,
@@ -56,6 +58,7 @@ pub(in crate::showcase) const ICON_BUTTON: ComponentPage = ComponentPage {
     example: sample!(basic::icon_button),
 };
 
+/** 展示以图标为主体的按钮操作。 */
 fn icon_button(ui: &mut Ui, preview: &Preview) {
     ui.row().gap(8.0).wrap(true).content(|ui| {
         for (id, icon, name, variant) in [
@@ -102,6 +105,7 @@ fn icon_button(ui: &mut Ui, preview: &Preview) {
     });
 }
 
+/** 按主题分组展示普通按钮。 */
 fn render(ui: &mut Ui, preview: &Preview) {
     heading(ui, preview, "button_basic");
     basic(ui, preview);
@@ -115,6 +119,7 @@ fn render(ui: &mut Ui, preview: &Preview) {
     custom_colors(ui, preview);
 }
 
+/** 展示常用按钮样式和交互反馈。 */
 fn basic(ui: &mut Ui, preview: &Preview) {
     ui.row().gap(8.0).content(|ui| {
         ui.button(preview.text("button_primary"))
@@ -141,6 +146,7 @@ fn basic(ui: &mut Ui, preview: &Preview) {
     loading(ui, preview);
 }
 
+/** 展示处于加载状态的按钮。 */
 fn loading(ui: &mut Ui, preview: &Preview) {
     /* 加载状态用内容区域组合指示器和文字，并暂停按钮交互。 */
     ui.button("")
@@ -161,6 +167,7 @@ fn loading(ui: &mut Ui, preview: &Preview) {
         });
 }
 
+/** 对比各预设尺寸的按钮。 */
 fn sizes(ui: &mut Ui, preview: &Preview) {
     let presets = [
         (
@@ -206,6 +213,7 @@ fn sizes(ui: &mut Ui, preview: &Preview) {
     }
 }
 
+/** 展示带前置或后置图标的按钮。 */
 fn icons(ui: &mut Ui, preview: &Preview) {
     ui.row().gap(8.0).content(|ui| {
         ui.button(preview.text("button_save"))
@@ -232,6 +240,7 @@ fn icons(ui: &mut Ui, preview: &Preview) {
     });
 }
 
+/** 为按钮附加悬停提示。 */
 fn tooltip(ui: &mut Ui, preview: &Preview) {
     let text = preview.text("tooltip_target");
     let disabled = preview.disabled();
@@ -246,6 +255,7 @@ fn tooltip(ui: &mut Ui, preview: &Preview) {
         });
 }
 
+/** 演示自定义按钮表面与文字配色。 */
 fn custom_colors(ui: &mut Ui, preview: &Preview) {
     ui.row().gap(8.0).content(|ui| {
         ui.button(preview.text("button_color_orange"))
@@ -266,6 +276,7 @@ fn custom_colors(ui: &mut Ui, preview: &Preview) {
     });
 }
 
+/** 显示按钮示例的小节标题。 */
 fn heading(ui: &mut Ui, preview: &Preview, label: &'static str) {
     ui.key(format!("text:{}", label), |ui| {
         ui.text(preview.text(label)).font_size(17.0);

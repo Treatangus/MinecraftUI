@@ -2,6 +2,7 @@
 use minecraftui::*;
 use std::{cell::RefCell, rc::Rc};
 
+/** 按给定窗口高度布局对话框。 */
 fn layout(scene: &mut Scene, height: f32) {
     scene.layout(Bounds {
         x: 0.,
@@ -10,6 +11,7 @@ fn layout(scene: &mut Scene, height: f32) {
         height,
     });
 }
+/** 按无障碍标签查找交互目标。 */
 fn target(scene: &Scene, label: &str) -> SemanticNode {
     scene
         .semantics()
@@ -17,12 +19,14 @@ fn target(scene: &Scene, label: &str) -> SemanticNode {
         .find(|node| node.label == label)
         .unwrap_or_else(|| panic!("未找到 {label}，当前语义 {:?}", scene.semantics()))
 }
+/** 激活指定语义节点。 */
 fn activate(scene: &mut Scene, name: &str) {
     let button = target(scene, name);
     assert!(scene.activate_semantic(&button.path));
     scene.tick(10);
 }
 
+/** 验证模态层脱离行布局且关闭被拒后可恢复触发器。 */
 #[test]
 fn modal_is_not_a_row_child_and_restores_the_trigger_after_a_veto() {
     let open = Signal::new(false);
@@ -91,6 +95,7 @@ fn modal_is_not_a_row_child_and_restores_the_trigger_after_a_veto() {
     );
 }
 
+/** 确认外部重新打开时丢弃旧草稿和关闭句柄。 */
 #[test]
 fn external_reopen_discards_draft_and_stale_close_handles() {
     let open = Signal::new(true);
@@ -143,6 +148,7 @@ fn external_reopen_discards_draft_and_stale_close_handles() {
     assert!(!previous.borrow()[1].is_open());
 }
 
+/** 验证小窗口滚动及退出键只作用于顶层对话框。 */
 #[test]
 fn short_window_scroll_and_nested_escape_only_affect_the_top_layer() {
     let mut ui = Ui::new();
@@ -185,6 +191,7 @@ fn short_window_scroll_and_nested_escape_only_affect_the_top_layer() {
     assert!(!outer.peek());
 }
 
+/** 验证确认守卫控制返回结果且只报告一次关闭。 */
 #[test]
 fn confirm_guard_controls_result_and_close_is_reported_once() {
     let mut ui = Ui::new();
@@ -224,6 +231,7 @@ fn name_field(ui: &mut Ui, name: &Signal<String>) {
     ui.text_field().accessibility_label("Name").bind_text(name);
 }
 
+/** 验证多记录草稿的校验、取消、旧回复丢弃和单次重试。 */
 #[test]
 fn record_drafts_validate_cancel_and_ignore_retired_replies_before_retrying_once() {
     /** 模拟异步保存操作的状态。 */
@@ -375,6 +383,7 @@ fn record_drafts_validate_cancel_and_ignore_retired_replies_before_retrying_once
     );
 }
 
+/** 验证重入关闭守卫不会再次派发请求。 */
 #[test]
 fn reentrant_close_guard_does_not_dispatch_a_second_request() {
     let open = Signal::new(true);
@@ -479,6 +488,7 @@ fn window_overlays_are_siblings_and_restore_focus_in_order() {
     assert_eq!(background.bounds, target(&scene, "Background").bounds);
 }
 
+/** 检查显式视口保留局部内容尺寸。 */
 #[test]
 fn explicit_viewport_preserves_the_local_base_extent() {
     let open = Signal::new(false);
@@ -507,6 +517,7 @@ fn explicit_viewport_preserves_the_local_base_extent() {
     assert_eq!(target(&scene, "After").bounds.y, 160.);
 }
 
+/** 验证无外部信号时菜单在重复声明后仍保持展开。 */
 #[test]
 fn menu_keeps_its_open_state_across_redeclarations_without_an_external_signal() {
     let title = Signal::new("Actions");

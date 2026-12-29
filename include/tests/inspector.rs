@@ -4,6 +4,7 @@
 use minecraftui::{Command, Key, Pointer, prelude::*};
 use std::{cell::Cell, rc::Rc};
 
+/** 计算检查器目标区域的中心坐标。 */
 fn center(bounds: Bounds) -> (f32, f32) {
     (
         bounds.x + bounds.width * 0.5,
@@ -11,12 +12,14 @@ fn center(bounds: Bounds) -> (f32, f32) {
     )
 }
 
+/** 在指定时刻向应用发送触屏事件。 */
 fn touch(app: &mut Application, (x, y): (f32, f32), ms: u64) {
     assert!(app.touch_at(Pointer::Down { x, y }, ms));
     assert!(app.touch_at(Pointer::Up { x, y }, ms + 1));
     app.tick(ms + 2);
 }
 
+/** 从绘制命令中查找指定文本的边界。 */
 fn label(commands: &[Command], expected: &str) -> Bounds {
     commands
         .iter()
@@ -27,6 +30,7 @@ fn label(commands: &[Command], expected: &str) -> Bounds {
         .unwrap_or_else(|| panic!("缺少面板文案 {expected}"))
 }
 
+/** 核对检查器保留行的真实语义并避免触发编辑。 */
 #[test]
 fn target_keeps_the_real_row_semantics_and_inspection_does_not_edit() {
     let inspector = Inspector::new();
@@ -112,6 +116,7 @@ fn target_keeps_the_real_row_semantics_and_inspection_does_not_edit() {
     assert!(value.get());
 }
 
+/** 检查浮层使用宿主坐标、保留焦点且空闲时无需重绘。 */
 #[test]
 fn overlay_uses_host_coordinates_keeps_focus_and_has_no_idle_frames() {
     let tool = Inspector::new();
@@ -155,4 +160,85 @@ fn overlay_uses_host_coordinates_keeps_focus_and_has_no_idle_frames() {
     assert!(app.scene().semantics().iter().any(|node| node.focused));
     assert!(app.key(Key::Enter));
     assert_eq!(changes.get(), 1);
+}
+
+/** 验证真实提交间隔、平均帧耗时、路径切换、悬浮触摸穿透和暂停清理。 */
+#[test]
+fn phone_diagnostics_follow_completed_submissions_and_allow_interaction() {
+    use std::time::{Duration, Instant};
+
+    let inspector = Inspector::new().locale(minecraftui::Locale::ZhHans);
+    let pressed = Signal::new(false);
+    let button = pressed.clone();
+    let mut app = Application::new(move |ui| {
+        let button = button.clone();
+        ui.button("Gallery")
+            .width(120.)
+            .height(50.)
+            .test_tag("gallery")
+            .on_activate(move |_| {
+                button.set(true);
+            });
+    })
+    .with_inspector(inspector.clone());
+    app.resize(360., 780.);
+    app.tick(0);
+    inspector.open();
+    let at = center(label(&app.commands(), "帧与渲染"));
+    touch(&mut app, at, 10);
+    assert!(inspector.monitoring());
+    let start = Instant::now();
+    inspector.record_submission(start, Duration::from_millis(7), true, true);
+    let first = app.commands();
+    label(&first, "后端  Vulkan");
+    label(&first, "Vulkan 直呈 · 开");
+    label(&first, "— FPS");
+    for frame in 1..=25 {
+        inspector.record_submission(
+            start + Duration::from_millis(frame * 20),
+            Duration::from_millis(4),
+            true,
+            true,
+        );
+    }
+    app.tick(510);
+    let live = app.commands();
+    label(&live, "50.0 FPS");
+    label(&live, "4.00 ms");
+    touch(&mut app, center(label(&live, "悬浮监测")), 520);
+    assert!(inspector.floating() && !inspector.captures_input());
+    let compact = app.commands();
+    label(&compact, "Vulkan · 直呈");
+    let button = center(app.scene().bounds_by_tag("gallery")[0]);
+    touch(&mut app, button, 550);
+    assert!(pressed.get());
+    inspector.record_submission(
+        start + Duration::from_millis(570),
+        Duration::from_millis(6),
+        true,
+        false,
+    );
+    app.tick(570);
+    let offscreen = app.commands();
+    label(&offscreen, "Vulkan · 离屏");
+    touch(&mut app, center(label(&offscreen, "展开")), 580);
+    inspector.record_submission(
+        start + Duration::from_millis(600),
+        Duration::from_millis(9),
+        false,
+        false,
+    );
+    app.tick(600);
+    let cpu = app.commands();
+    label(&cpu, "后端  CPU");
+    label(&cpu, "Vulkan 直呈 · 关");
+    label(&cpu, "— FPS");
+    inspector.reset_render_sample();
+    assert!(
+        !app.commands()
+            .iter()
+            .any(|c| matches!(c, Command::LabelText { text, .. } if text == "后端  CPU"))
+    );
+    app.suspend();
+    assert!(!inspector.is_open() && !inspector.monitoring());
 }

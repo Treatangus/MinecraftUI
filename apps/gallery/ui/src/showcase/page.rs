@@ -13,11 +13,16 @@ use super::{
     combinations, icons, sidebar, sidebar_settings,
 };
 
+/** 详情页说明文字的字号。 */
 const BODY_SIZE: f32 = 16.0;
+/** 示例代码的字号。 */
 const CODE_SIZE: f32 = 14.0;
+/** 详情页面板的内容留白。 */
 const PANEL_PADDING: f32 = 34.0;
+/** 图标总览页的导航标识。 */
 pub(super) const ICON_OVERVIEW: &str = "icon_overview";
 
+/** 根据当前导航目标选择总览或组件详情内容。 */
 pub(super) fn content(ui: &mut Ui, preview: &Preview) {
     let state = preview.clone();
     ui.navigation_with(&preview.nav, move |ui, id, _| {
@@ -53,6 +58,7 @@ pub(super) fn content(ui: &mut Ui, preview: &Preview) {
     });
 }
 
+/** 构建图标总览页内容。 */
 fn icons(ui: &mut Ui, preview: &Preview) {
     page_title(ui, preview, ICON_OVERVIEW);
     let locale = preview.locale.get();
@@ -228,6 +234,7 @@ fn overview(ui: &mut Ui, preview: &Preview) {
     });
 }
 
+/** 根据翻译键显示当前页面标题。 */
 fn page_title(ui: &mut Ui, preview: &Preview, key: &'static str) {
     let state = preview.clone();
     ui.view(move |ui| {
@@ -309,6 +316,7 @@ fn component(ui: &mut Ui, preview: &Preview, page: &'static ComponentPage) {
     guide(ui, &state, page);
 }
 
+/** 在示例面板中运行登记的组件预览。 */
 fn example_panel(ui: &mut Ui, preview: &Preview, page: &'static ComponentPage) {
     let title = preview.text("component_examples");
     let state = preview.clone();
@@ -322,6 +330,7 @@ fn example_panel(ui: &mut Ui, preview: &Preview, page: &'static ComponentPage) {
     });
 }
 
+/** 展示组件使用说明和接口信息。 */
 fn guide(ui: &mut Ui, preview: &Preview, page: &'static ComponentPage) {
     let state = preview.clone();
     ui.expansion_panel()
@@ -366,6 +375,7 @@ fn guide(ui: &mut Ui, preview: &Preview, page: &'static ComponentPage) {
         });
 }
 
+/** 按类别列出组件属性或事件。 */
 fn api_section(
     ui: &mut Ui,
     id: &'static str,
@@ -381,6 +391,7 @@ fn api_section(
     });
 }
 
+/** 按给定宽度折行显示说明或示例代码。 */
 pub(super) fn text_lines(ui: &mut Ui, text: &str, width: f32, size: f32, code: bool) {
     /* 一段文字只挂载一个节点，字体回退和字号变化由 Label 的实测换行处理。 */
     ui.text(text.to_owned())
@@ -390,6 +401,7 @@ pub(super) fn text_lines(ui: &mut Ui, text: &str, width: f32, size: f32, code: b
         .color(if code { 0xffa5cf93 } else { 0xfff4f4f1 });
 }
 
+/** 按可用宽度拆出当前行及剩余文本。 */
 pub(super) fn next_line(text: &str, width: f32, size: f32) -> (&str, &str) {
     let mut occupied = 0.0;
     let mut word_boundary = None;

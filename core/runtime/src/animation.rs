@@ -5,8 +5,8 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use crate::FrameObserver;
+use crate::component::mounted_controls::MountedControls;
 use crate::layout::Placement;
-use crate::mounted_controls::MountedControls;
 
 /** 通知窗口重新安排动画帧的回调。 */
 type Wake = Rc<dyn Fn()>;

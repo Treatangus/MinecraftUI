@@ -5,6 +5,7 @@ use minecraftui::{Binding, Ui};
 use crate::showcase::Preview;
 use crate::showcase::catalog::{ComponentPage, Group};
 
+/** 标签块页的属性与操作事件。 */
 pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     name: "MinecraftChip",
     group: Group::Data,
@@ -25,6 +26,7 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     example: sample!(data::chip),
 };
 
+/** 演示选中、移除及禁用状态的标签块。 */
 fn chip(ui: &mut Ui, preview: &Preview) {
     ui.chip("68.0.1").compact(true).display_only(true);
     let selected = ui.state(false);

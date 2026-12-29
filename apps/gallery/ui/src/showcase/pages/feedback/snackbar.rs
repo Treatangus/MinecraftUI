@@ -5,6 +5,7 @@ use minecraftui::{MinecraftSnackbarLocation, MinecraftSnackbarVariant, Ui};
 use crate::showcase::Preview;
 use crate::showcase::catalog::{ComponentPage, Group};
 
+/** 短消息条页的位置与关闭操作。 */
 pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     name: "MinecraftSnackbar",
     group: Group::Feedback,
@@ -27,6 +28,7 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     example: sample!(feedback::snackbar),
 };
 
+/** 演示不同位置和样式的短消息及关闭行为。 */
 fn snackbar(ui: &mut Ui, preview: &Preview) {
     for (id, location, variant) in [
         (

@@ -5,6 +5,7 @@ use minecraftui::Ui;
 use crate::showcase::Preview;
 use crate::showcase::catalog::{ComponentPage, Group};
 
+/** 表单字段页的说明与反馈属性。 */
 pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     name: "MinecraftFormField",
     group: Group::Forms,
@@ -26,6 +27,7 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     example: sample!(forms::form_field),
 };
 
+/** 展示字段说明、校验消息与自定义内容。 */
 fn form_field(ui: &mut Ui, preview: &Preview) {
     let config = preview.clone();
     ui.form_field()

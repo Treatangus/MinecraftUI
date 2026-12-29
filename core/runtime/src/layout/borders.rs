@@ -1,7 +1,7 @@
 /*! 在布局坐标中判断相邻外框，滚动和按压直接复用上次布局的结果。 */
 
 use super::{Axis, MountedContent, MountedNode, Placement};
-use crate::mounted_controls::MountedControls;
+use crate::component::mounted_controls::MountedControls;
 use crate::{BorderCollapse, BorderEdges, BorderFrame, Bounds, Insets};
 
 /** 依次参与外框匹配的四个物理方向。 */

@@ -10,6 +10,7 @@ use super::settings::volume_row;
 use crate::showcase::Preview;
 use crate::showcase::catalog::{ComponentPage, Group};
 
+/** 应用布局页的停靠与主体配置。 */
 pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     name: "MinecraftLayout",
     group: Group::Layout,
@@ -35,6 +36,7 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     example: sample!(layout::layout),
 };
 
+/** 示例设置页的导航标题和图标。 */
 const SECTIONS: [(&str, &str, MinecraftIconSet); 5] = [
     ("settings_general", "settings", MinecraftIconSet::Normal),
     ("settings_audio", "sound-block", MinecraftIconSet::Color),
@@ -47,6 +49,7 @@ const SECTIONS: [(&str, &str, MinecraftIconSet); 5] = [
     ("settings_storage", "storage", MinecraftIconSet::Color),
 ];
 
+/** 音频设置中的通道名称与初始音量。 */
 const CHANNELS: [(&str, &str, u8); 4] = [
     ("settings_master", "settings_master_desc", 50),
     ("settings_music", "settings_music_desc", 30),
@@ -54,6 +57,7 @@ const CHANNELS: [(&str, &str, u8); 4] = [
     ("settings_ambient", "settings_ambient_desc", 100),
 ];
 
+/** 展示可适应窗口宽度的应用布局。 */
 fn layout(ui: &mut Ui, preview: &Preview) {
     demo_heading(ui, preview, "layout_docked_demo");
     audio_layout(ui, preview);
@@ -88,6 +92,7 @@ fn layout(ui: &mut Ui, preview: &Preview) {
     }
 }
 
+/** 构造应用布局的横向内容区。 */
 fn band(ui: &mut Ui, text: Binding<String>) {
     ui.app()
         .background(0xff313233)
@@ -97,6 +102,7 @@ fn band(ui: &mut Ui, text: Binding<String>) {
         });
 }
 
+/** 组合独立滚动的音频导航与设置正文。 */
 fn audio_layout(ui: &mut Ui, preview: &Preview) {
     let width = demo_width(preview);
     let compact = width < 460.0;

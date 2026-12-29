@@ -5,6 +5,7 @@ use minecraftui::Ui;
 use crate::showcase::Preview;
 use crate::showcase::catalog::{ComponentPage, Group};
 
+/** 分隔线页的属性和预览入口。 */
 pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     name: "MinecraftDivider",
     group: Group::Basic,
@@ -16,6 +17,7 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     example: sample!(basic::divider),
 };
 
+/** 对比水平与垂直分隔线的布局。 */
 fn divider(ui: &mut Ui, preview: &Preview) {
     ui.text(preview.text("scroll_one"));
     ui.divider().decorative(true).disabled(preview.disabled());

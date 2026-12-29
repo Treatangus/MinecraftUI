@@ -10,6 +10,7 @@ use crate::showcase::Preview;
 use crate::showcase::catalog::{ComponentPage, Group};
 use crate::showcase::pages::navigation::list::BIOMES;
 
+/** 普通滚动容器页的滚动选项。 */
 pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     name: "MinecraftScrollView",
     group: Group::Layout,
@@ -31,6 +32,7 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     example: sample!(layout::scroll_view),
 };
 
+/** 演示滚动内容及位置变化。 */
 fn scroll_view(ui: &mut Ui, preview: &Preview) {
     let offset = ui.state(0.0);
     let height = demo_height(preview);
@@ -124,6 +126,7 @@ fn scroll_view(ui: &mut Ui, preview: &Preview) {
         .disabled(preview.disabled());
 }
 
+/** 虚拟滚动页的按需列表配置。 */
 pub(in crate::showcase) const VIRTUAL_SCROLL_PAGE: ComponentPage = ComponentPage {
     name: "MinecraftVirtualScroll",
     group: Group::Layout,
@@ -148,6 +151,7 @@ pub(in crate::showcase) const VIRTUAL_SCROLL_PAGE: ComponentPage = ComponentPage
     example: sample!(layout::virtual_scroll),
 };
 
+/** 演示长列表的按需挂载与跳转。 */
 fn virtual_scroll(ui: &mut Ui, preview: &Preview) {
     let controller = ui.saveable_scroll("gallery/biomes");
     let target = controller.clone();
@@ -216,6 +220,7 @@ fn virtual_scroll(ui: &mut Ui, preview: &Preview) {
     scroll_reset(ui, preview, controller.offset_signal());
 }
 
+/** 提供将示例滚动位置重置的操作。 */
 fn scroll_reset(ui: &mut Ui, preview: &Preview, offset: Signal<f32>) {
     ui.link(preview.text("back_to_first_row"))
         .disabled(preview.disabled())

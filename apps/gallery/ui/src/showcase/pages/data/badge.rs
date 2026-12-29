@@ -5,6 +5,7 @@ use minecraftui::Ui;
 use crate::showcase::Preview;
 use crate::showcase::catalog::{ComponentPage, Group};
 
+/** 徽标页的内容与外观属性。 */
 pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     name: "MinecraftBadge",
     group: Group::Data,
@@ -26,6 +27,7 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     example: sample!(data::badge),
 };
 
+/** 演示圆点提示和自定义徽标颜色。 */
 fn badge(ui: &mut Ui, preview: &Preview) {
     let size = crate::dimensions::SIZE_MEDIUM;
     let gap = 8.0;
@@ -52,6 +54,7 @@ fn badge(ui: &mut Ui, preview: &Preview) {
     });
 }
 
+/** 在操作按钮上叠加徽标。 */
 fn button_badges(ui: &mut Ui, preview: &Preview, size: (f32, f32)) {
     for (id, label, dot) in [
         ("count", "badge_messages", false),

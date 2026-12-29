@@ -8,6 +8,7 @@ use minecraftui::{
 use crate::showcase::Preview;
 use crate::showcase::catalog::{ComponentPage, Group};
 
+/** 主题页的配色覆盖属性。 */
 pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     name: "OreUiTheme",
     group: Group::Configuration,
@@ -19,6 +20,7 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     example: sample!(configuration::ore_ui_theme),
 };
 
+/** 在局部界面范围应用自定义主题。 */
 fn oreui_theme(ui: &mut Ui, preview: &Preview) {
     let custom = ui.state(false);
     let selected = ui.state("settings_music".to_owned());

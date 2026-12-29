@@ -7,6 +7,7 @@ use minecraftui::{
 use crate::showcase::Preview;
 use crate::showcase::catalog::{ComponentPage, Group};
 
+/** 栅格行页的对齐与间距配置。 */
 pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     name: "MinecraftGridRow",
     group: Group::Layout,
@@ -27,6 +28,7 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     example: sample!(layout::grid_row),
 };
 
+/** 比较栅格行内各列的对齐方式。 */
 fn row(ui: &mut Ui, preview: &Preview) {
     ui.row()
         .justify(MainAxisAlignment::SpaceBetween)

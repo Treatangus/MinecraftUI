@@ -5,6 +5,7 @@ use minecraftui::{Binding, Ui};
 use crate::showcase::Preview;
 use crate::showcase::catalog::{ComponentPage, Group};
 
+/** 图标选中框页的动画配置。 */
 pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     name: "MinecraftIconFrame",
     group: Group::Basic,
@@ -16,6 +17,7 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     example: sample!(basic::icon_frame),
 };
 
+/** 演示图标选中时的边框动画。 */
 fn icon_frame(ui: &mut Ui, preview: &Preview) {
     let selected = ui.state(true);
     ui.row().gap(12.0).content(|ui| {

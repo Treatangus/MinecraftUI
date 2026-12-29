@@ -5,6 +5,7 @@ use minecraftui::Ui;
 use crate::showcase::Preview;
 use crate::showcase::catalog::{ComponentPage, Group};
 
+/** 开关页的绑定与交互属性。 */
 pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     name: "MinecraftSwitch",
     group: Group::Basic,
@@ -32,6 +33,7 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     example: sample!(basic::switch),
 };
 
+/** 对比可用、只读和禁用的开关。 */
 fn switch(ui: &mut Ui, preview: &Preview) {
     ui.switch()
         .checked_icon("mc-check-white")

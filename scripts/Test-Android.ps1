@@ -21,6 +21,7 @@ $local = Join-Path $root '.ainqh'
 $tools = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $local 'toolchain.local.json') | ConvertFrom-Json
 $adb = Join-Path $tools.values.android_sdk 'platform-tools\adb.exe'
 
+# 在指定序列号的设备上执行 adb 命令。
 function Invoke-TestDevice {
     $result = & $adb -s $Serial @args
     if ($LASTEXITCODE -ne 0) { throw "ADB failed ($LASTEXITCODE) $result" }
@@ -50,6 +51,7 @@ if ($Install) {
     Invoke-TestDevice install -r $apk
 }
 
+# 读取目标窗口实际使用的渲染方式。
 function Get-ActiveRenderer {
     # 同一个进程可有多个 Activity。只接受当前仍处于 resumed 状态的窗口，不按输出顺序猜测。
     $lines = Invoke-TestDevice shell dumpsys activity 'dev.minecraftui.gallery/.MainActivity' |

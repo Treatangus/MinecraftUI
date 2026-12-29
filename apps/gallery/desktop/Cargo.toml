@@ -1,7 +1,7 @@
 [package]
 name = "minecraftui-gallery-desktop"
 version.workspace = true
-edition = "2024"
+edition.workspace = true
 publish = false
 
 [features]
@@ -17,5 +17,5 @@ doc = false
 find-msvc-tools = "0.1.17"
 
 [dependencies]
-minecraftui = { path = "../../../include" }
-minecraftui-gallery = { path = "../ui" }
+minecraftui.workspace = true
+minecraftui-gallery.workspace = true

@@ -5,6 +5,7 @@ use minecraftui::{MinecraftRadioGroupDirection, MinecraftRadioOption, Ui};
 use crate::showcase::Preview;
 use crate::showcase::catalog::{ComponentPage, Group};
 
+/** 独立单选项页的属性与事件。 */
 pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     name: "MinecraftRadio",
     group: Group::Forms,
@@ -32,6 +33,7 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     example: sample!(forms::radio),
 };
 
+/** 展示单选项的外观和选中状态。 */
 fn radio(ui: &mut Ui, preview: &Preview) {
     if preview.example_width() >= 480.0 {
         ui.row().gap(16.0).content(|ui| {
@@ -74,6 +76,7 @@ fn radio(ui: &mut Ui, preview: &Preview) {
         });
 }
 
+/** 单选组页的选项与值绑定。 */
 pub(in crate::showcase) const RADIO_GROUP_PAGE: ComponentPage = ComponentPage {
     name: "MinecraftRadioGroup",
     group: Group::Forms,
@@ -96,6 +99,7 @@ pub(in crate::showcase) const RADIO_GROUP_PAGE: ComponentPage = ComponentPage {
     example: sample!(forms::radio_group),
 };
 
+/** 演示一组选项之间的互斥选择。 */
 fn radio_group(ui: &mut Ui, preview: &Preview) {
     let options = || {
         vec![
@@ -119,6 +123,7 @@ fn radio_group(ui: &mut Ui, preview: &Preview) {
         .disabled(preview.disabled());
 }
 
+/** 展示单选指示器的形状选择。 */
 fn radio_shape(ui: &mut Ui, preview: &Preview, shape: &'static str, rotate: bool) {
     /* 两种形状分别绑定选择值，便于对照同一状态下的绘制。 */
     let selection = ui.state(0);

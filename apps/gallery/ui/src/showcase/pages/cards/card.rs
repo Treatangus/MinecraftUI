@@ -8,6 +8,7 @@ use crate::showcase::pages::layout::example_support::{
     DemoAction, action_result, demo_heading, demo_width, wrapped_label,
 };
 
+/** 卡片容器页的属性与预览入口。 */
 pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     name: "MinecraftCard",
     group: Group::Cards,
@@ -41,6 +42,7 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     example: sample!(cards::card),
 };
 
+/** 组合演示卡片分区及整体交互。 */
 fn card(ui: &mut Ui, preview: &Preview) {
     let action = ui.state(None);
     let width = demo_width(preview).min(420.0);
@@ -89,6 +91,7 @@ fn card(ui: &mut Ui, preview: &Preview) {
     action_result(ui, preview, action);
 }
 
+/** 构建包含可独立操作子项的卡片。 */
 fn interaction_card<'a>(
     ui: &'a mut Ui,
     preview: &Preview,
@@ -106,6 +109,7 @@ fn interaction_card<'a>(
     })
 }
 
+/** 构建领域服务信息条目。 */
 fn realm_item(ui: &mut Ui, preview: &Preview, width: f32) {
     let narrow = width < 238.0;
     let content = preview.clone();
@@ -138,6 +142,7 @@ fn realm_item(ui: &mut Ui, preview: &Preview, width: f32) {
     }
 }
 
+/** 在资源卡片中展示徽标。 */
 fn resource_badge(ui: &mut Ui, preview: &Preview) {
     ui.badge()
         .text("3")
@@ -145,6 +150,7 @@ fn resource_badge(ui: &mut Ui, preview: &Preview) {
         .height(42.0);
 }
 
+/** 展示领域服务卡片中的说明文字。 */
 fn realm_text(ui: &mut Ui, preview: &Preview, width: f32) {
     ui.card_text().text(wrapped_label(
         preview.text("card_realm_body"),
@@ -153,7 +159,9 @@ fn realm_text(ui: &mut Ui, preview: &Preview, width: f32) {
     ));
 }
 
+/** 添加领域服务卡片的操作按钮。 */
 fn realm_actions(ui: &mut Ui, preview: &Preview, action: &DemoAction, width: f32) {
+    /** 卡片示例使用的操作标签与按钮样式。 */
     const ACTIONS: [(&str, MinecraftButtonVariant); 2] = [
         ("card_manage", MinecraftButtonVariant::Secondary),
         ("card_enter", MinecraftButtonVariant::Primary),
@@ -188,6 +196,7 @@ fn realm_actions(ui: &mut Ui, preview: &Preview, action: &DemoAction, width: f32
     }
 }
 
+/** 卡片条目页的内容区域配置。 */
 pub(in crate::showcase) const CARD_ITEM_PAGE: ComponentPage = ComponentPage {
     name: "MinecraftCardItem",
     group: Group::Cards,
@@ -209,6 +218,7 @@ pub(in crate::showcase) const CARD_ITEM_PAGE: ComponentPage = ComponentPage {
     example: sample!(cards::card_item),
 };
 
+/** 展示卡片条目的正文和两侧内容。 */
 fn card_item(ui: &mut Ui, preview: &Preview) {
     let width = demo_width(preview).min(420.0);
     let content = preview.clone();
@@ -217,6 +227,7 @@ fn card_item(ui: &mut Ui, preview: &Preview) {
     });
 }
 
+/** 卡片标题页的属性清单。 */
 pub(in crate::showcase) const CARD_TITLE_PAGE: ComponentPage = ComponentPage {
     name: "MinecraftCardTitle",
     group: Group::Cards,
@@ -228,6 +239,7 @@ pub(in crate::showcase) const CARD_TITLE_PAGE: ComponentPage = ComponentPage {
     example: sample!(cards::card_title),
 };
 
+/** 在卡片顶部展示标题文本。 */
 fn card_title(ui: &mut Ui, preview: &Preview) {
     let content = preview.clone();
     let width = demo_width(preview).min(420.0);
@@ -244,6 +256,7 @@ fn card_title(ui: &mut Ui, preview: &Preview) {
     });
 }
 
+/** 卡片副标题页的属性清单。 */
 pub(in crate::showcase) const CARD_SUBTITLE_PAGE: ComponentPage = ComponentPage {
     name: "MinecraftCardSubtitle",
     group: Group::Cards,
@@ -255,6 +268,7 @@ pub(in crate::showcase) const CARD_SUBTITLE_PAGE: ComponentPage = ComponentPage 
     example: sample!(cards::card_subtitle),
 };
 
+/** 演示主标题与补充说明的层次。 */
 fn card_subtitle(ui: &mut Ui, preview: &Preview) {
     let content = preview.clone();
     let width = demo_width(preview).min(420.0);
@@ -271,6 +285,7 @@ fn card_subtitle(ui: &mut Ui, preview: &Preview) {
     });
 }
 
+/** 卡片正文页的内容与样式属性。 */
 pub(in crate::showcase) const CARD_TEXT_PAGE: ComponentPage = ComponentPage {
     name: "MinecraftCardText",
     group: Group::Cards,
@@ -282,6 +297,7 @@ pub(in crate::showcase) const CARD_TEXT_PAGE: ComponentPage = ComponentPage {
     example: sample!(cards::card_text),
 };
 
+/** 在卡片内显示多行说明文字。 */
 fn card_text(ui: &mut Ui, preview: &Preview) {
     let content = preview.clone();
     let width = demo_width(preview).min(420.0);
@@ -302,6 +318,7 @@ fn card_text(ui: &mut Ui, preview: &Preview) {
     });
 }
 
+/** 卡片操作区页的接口清单。 */
 pub(in crate::showcase) const CARD_ACTIONS_PAGE: ComponentPage = ComponentPage {
     name: "MinecraftCardActions",
     group: Group::Cards,
@@ -313,6 +330,7 @@ pub(in crate::showcase) const CARD_ACTIONS_PAGE: ComponentPage = ComponentPage {
     example: sample!(cards::card_actions),
 };
 
+/** 展示卡片中多个操作按钮的排列方式。 */
 fn card_actions(ui: &mut Ui, preview: &Preview) {
     let content = preview.clone();
     let width = demo_width(preview).min(420.0);

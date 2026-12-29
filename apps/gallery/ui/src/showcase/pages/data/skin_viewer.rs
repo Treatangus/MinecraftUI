@@ -10,6 +10,7 @@ use minecraftui::{
 use crate::showcase::catalog::{ComponentPage, Group};
 use crate::showcase::{Preview, page::text_lines};
 
+/** 皮肤预览页的纹理和交互属性。 */
 pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     name: "MinecraftSkinViewer",
     group: Group::Data,
@@ -205,6 +206,7 @@ fn skin_file_controls(
     });
 }
 
+/** 提供示例皮肤选择和 PNG 导入操作。 */
 fn skin_options(preview: &Preview, keys: [&'static str; 3]) -> Binding<Vec<MinecraftSelectOption>> {
     let locale = preview.locale.clone();
     Binding::derive(move || {
@@ -219,8 +221,11 @@ fn skin_options(preview: &Preview, keys: [&'static str; 3]) -> Binding<Vec<Minec
 
 /** 两种标准皮肤各解码一次，再按需生成旧版和高清演示纹理。 */
 fn demo_skin(slim: bool, format: usize) -> MinecraftSkinTexture {
+    /** 内置标准体型的皮肤图片。 */
     const STEVE: &[u8] = include_bytes!("../../../../../../../assets/skins/steve.png");
+    /** 内置纤细体型的皮肤图片。 */
     const ALEX: &[u8] = include_bytes!("../../../../../../../assets/skins/alex.png");
+    /** 皮肤选择器中的示例资源清单。 */
     static SKINS: [[OnceLock<MinecraftSkinTexture>; 3]; 2] =
         [const { [const { OnceLock::new() }; 3] }; 2];
     SKINS[usize::from(slim)][format]

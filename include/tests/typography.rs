@@ -1,5 +1,6 @@
 /*! 组合式文本通过应用服务取字体和排版结果，并保留完整的辅助功能文案。 */
 use minecraftui::{Command, FontWeight, prelude::*};
+/** 验证局部字体和文本片段语义使用一致的正文。 */
 #[test]
 fn local_font_override_and_span_semantics_use_the_same_text() {
     let family = FontFamily::new("local", vec![]);
@@ -45,6 +46,7 @@ fn local_font_override_and_span_semantics_use_the_same_text() {
     assert!(app.scene().semantics().iter().any(|n| n.label == "连接"));
 }
 
+/** 验证只有方向性图标跟随最近的语言设置。 */
 #[test]
 fn only_directional_icons_follow_the_nearest_language() {
     let language = Signal::new("ar".to_owned());
@@ -82,6 +84,7 @@ fn only_directional_icons_follow_the_nearest_language() {
     }
 }
 
+/** 比较不同缩放下直接绘制与声明式文本的逻辑测量结果。 */
 #[test]
 fn direct_and_dsl_text_remeasure_the_same_logical_size_at_each_scale() {
     let mut ui = Ui::new();

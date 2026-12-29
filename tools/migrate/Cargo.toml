@@ -1,10 +1,10 @@
 [package]
 name = "minecraftui-migrate"
 version.workspace = true
-edition = "2024"
+edition.workspace = true
 publish = false
 
 [dependencies]
-syn = { version = "2.0.119", features = ["full", "visit"] }
+syn.workspace = true
 # syn 的 Span 通过该特性提供原文的字节范围和行列，迁移补丁依赖这些位置。
-proc-macro2 = { version = "1.0.107", features = ["span-locations"] }
+proc-macro2.workspace = true

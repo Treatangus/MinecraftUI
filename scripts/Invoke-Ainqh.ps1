@@ -3,6 +3,7 @@
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent $PSScriptRoot
 
+# 从环境变量和本机构建配置解析工具设置。
 function Find-Setting($name, $defaults) {
     # 进程环境变量优先于自动查找的工具路径。
     $override = [Environment]::GetEnvironmentVariable($name, 'Process')
@@ -17,6 +18,7 @@ function Find-Setting($name, $defaults) {
     throw "Set $name to the path of the installed tool."
 }
 
+# 选择含指定工具的可用 SDK 版本。
 function Find-SdkVersion($directory, $requiredFile, $prefix = '', $major = 0) {
     # 只有包含所需文件的已安装版本才参与选择。
     $installed = Get-ChildItem -LiteralPath $directory -Directory | Where-Object {
@@ -35,6 +37,7 @@ function Find-SdkVersion($directory, $requiredFile, $prefix = '', $major = 0) {
     return $selected.FullName
 }
 
+# 验证工具是否存在并返回路径。
 function Get-ToolPath($directory, $name) {
     $path = Join-Path $directory $name
     if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
@@ -43,6 +46,7 @@ function Get-ToolPath($directory, $name) {
     return $path
 }
 
+# 为本次编译导入 MSVC 工具链环境。
 function Import-MsvcEnvironment($vcvars, $environment) {
     # 在子进程初始化 MSVC，收集交给构建器的环境变更。
     $startup = [Diagnostics.ProcessStartInfo]::new()

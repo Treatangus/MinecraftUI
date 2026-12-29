@@ -9,6 +9,7 @@ use crate::showcase::page::next_line;
 /** 当前示例最后一次触发的业务动作名。 */
 pub(in crate::showcase::pages) type DemoAction = Signal<Option<&'static str>>;
 
+/** 根据视口宽度计算示例的可用宽度。 */
 pub(in crate::showcase::pages) fn demo_width(preview: &Preview) -> f32 {
     (preview.example_width() - 30.0).max(1.0)
 }
@@ -18,12 +19,14 @@ pub(in crate::showcase::pages) fn demo_height(preview: &Preview) -> f32 {
     (preview.viewport_size.get().1 * 0.52).clamp(280.0, 380.0)
 }
 
+/** 绘制示例分组标题。 */
 pub(in crate::showcase::pages) fn demo_heading(ui: &mut Ui, preview: &Preview, key: &'static str) {
     ui.key(format!("text:{}", key), |ui| {
         ui.text(preview.text(key)).font_size(17.0);
     });
 }
 
+/** 显示示例按钮最近一次操作的结果。 */
 pub(in crate::showcase::pages) fn action_result(
     ui: &mut Ui,
     preview: &Preview,
@@ -39,6 +42,7 @@ pub(in crate::showcase::pages) fn action_result(
     }));
 }
 
+/** 按可用宽度显示可折行的标签。 */
 pub(in crate::showcase::pages) fn wrapped_label(
     text: Binding<String>,
     width: f32,

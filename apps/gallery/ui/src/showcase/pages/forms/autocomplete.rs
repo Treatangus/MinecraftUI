@@ -7,6 +7,7 @@ use crate::showcase::catalog::{ComponentPage, Group};
 
 use super::choice_examples::{difficulty_options, validation_choice};
 
+/** 自动补全页的候选项和输入事件。 */
 pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     name: "MinecraftAutocomplete",
     group: Group::Forms,
@@ -39,6 +40,7 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     example: sample!(forms::autocomplete),
 };
 
+/** 展示输入筛选、禁用与校验反馈。 */
 fn autocomplete(ui: &mut Ui, preview: &Preview) {
     let options = difficulty_options(preview);
     let suggestions = options.clone();

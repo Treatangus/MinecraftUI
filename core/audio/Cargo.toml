@@ -1,15 +1,15 @@
 [package]
 name = "minecraftui-audio"
 version.workspace = true
-edition = "2024"
+edition.workspace = true
 publish = false
 
 [target.'cfg(target_os = "linux")'.dependencies]
 libloading = "0.8"
 
 [dependencies]
-minecraftui-core = { path = "../runtime" }
+minecraftui-runtime.workspace = true
 lewton = "0.10.2"
 
 [target.'cfg(target_os = "windows")'.dependencies]
-windows-sys = {version="0.61.2",features=["Win32_Media_Audio"]}
+windows-sys = { version = "0.61.2", features = ["Win32_Media_Audio"] }

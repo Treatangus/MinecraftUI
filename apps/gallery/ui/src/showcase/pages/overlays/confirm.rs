@@ -5,6 +5,7 @@ use minecraftui::{Binding, Ui};
 use crate::showcase::Preview;
 use crate::showcase::catalog::{ComponentPage, Group};
 
+/** 确认框页的确认和取消事件。 */
 pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     name: "MinecraftConfirm",
     group: Group::Overlays,
@@ -34,6 +35,7 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     example: sample!(overlays::confirm),
 };
 
+/** 提供触发确认框及查看反馈的入口。 */
 fn confirm_demo(ui: &mut Ui, preview: &Preview) {
     for (label, adaptive) in [("show_confirm", false), ("confirm_adaptive", true)] {
         let open = preview.feedback.confirm.clone();

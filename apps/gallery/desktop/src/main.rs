@@ -1,6 +1,7 @@
 /*! Gallery 桌面入口，原生窗口和文件选择由框架接管。 */
 use minecraftui_gallery::Gallery;
 
+/** 创建桌面版 Gallery 应用并进入窗口事件循环。 */
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let argument = std::env::args_os().nth(1);
     match argument.as_deref().and_then(|value| value.to_str()) {

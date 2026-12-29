@@ -7,6 +7,7 @@ use crate::showcase::catalog::{ComponentPage, Group};
 
 use super::animation_toggle::animation_toggle;
 
+/** 进度条页的范围与样式属性。 */
 pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     name: "MinecraftProgress",
     group: Group::Feedback,
@@ -31,6 +32,7 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     example: sample!(feedback::progress),
 };
 
+/** 展示不同颜色、进度和加载状态的进度条。 */
 fn progress(ui: &mut Ui, preview: &Preview) {
     let value = ui.state(64.0_f64);
     ui.slider().bind_value(&value);

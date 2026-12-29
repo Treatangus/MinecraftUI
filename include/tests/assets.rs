@@ -4,6 +4,7 @@ use minecraftui::{
 };
 use std::collections::HashSet;
 
+/** 资源用例共享的布局区域。 */
 fn area() -> Bounds {
     Bounds {
         width: 420.,
@@ -12,6 +13,7 @@ fn area() -> Bounds {
     }
 }
 
+/** 检查图标名称唯一且图标集选择正确。 */
 #[test]
 fn generated_icons_have_unique_names_and_select_the_correct_set() {
     let mut names = HashSet::new();
@@ -43,9 +45,11 @@ fn generated_icons_have_unique_names_and_select_the_correct_set() {
     );
 }
 
+/** 验证同一应用的按钮和图标共享注册路径，其他应用无法访问。 */
 #[test]
 fn registered_path_is_shared_by_buttons_and_icons_but_stays_in_its_app() {
     let mut assets = AssetRegistry::new();
+    /** 按钮和图标共同引用的测试资源路径。 */
     const PATH: &str = "M2 2H22V22H2Z";
     assert_eq!(
         assets.register_icon("badge", IconAsset::new(PATH)),
@@ -89,8 +93,10 @@ fn registered_path_is_shared_by_buttons_and_icons_but_stays_in_its_app() {
     }
 }
 
+/** 核对声音只由目标触发并服从祖先的静音设置。 */
 #[test]
 fn custom_sound_is_scoped_to_the_target_and_respects_ancestor_mute() {
+    /** 目标控件绑定的自定义测试音效。 */
     const SOUND: Sound = Sound::Named("friends:join");
     let mut ui = Ui::new();
     ui.button("Audible").activation_sound(SOUND);

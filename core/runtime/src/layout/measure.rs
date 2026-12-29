@@ -1,7 +1,7 @@
 /*! 根据布局约束、文字度量和可见性测量节点，处理行分配与换行。 */
 
 use super::{Axis, MountedContent, MountedNode, dimension, length, share_unit};
-use crate::mounted_controls::MountedControls;
+use crate::component::mounted_controls::MountedControls;
 use crate::{Bounds, FrameObserver, Length};
 
 impl MountedNode {

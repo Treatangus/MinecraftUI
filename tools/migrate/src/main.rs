@@ -1,6 +1,5 @@
 /*! 基于 Rust 语法树检查 0.4 项目。默认只报告，显式指定版本与写入开关才落盘。 */
-#[cfg(test)]
-mod conventions;
+/** 迁移前后公开符号的对应关系。 */
 mod symbols;
 
 use std::{
@@ -279,7 +278,7 @@ impl Audit<'_> {
                             && owner.ident == "MinecraftTextFilter"
                             && segments.next().is_none_or(|prefix| {
                                 prefix.ident == "minecraftui"
-                                    || prefix.ident == "minecraftui_controls"
+                                    || prefix.ident == "minecraftui_components"
                             })
                         {
                             self.replace(last.ident.span().byte_range(), "Text");
@@ -447,6 +446,7 @@ fn ui_parameter(control: &str, method: &str, arity: usize) -> Option<usize> {
     }
 }
 
+/** 根据原属性及接收控件选择迁移后的内容属性。 */
 fn content_property(method: &str) -> Option<&'static str> {
     match method {
         "button" | "text" | "chip" | "link" | "alert" | "formatted_text" => Some("text"),
@@ -661,6 +661,7 @@ impl<'ast> Visit<'ast> for Audit<'_> {
     }
 }
 
+/** 解析源码并生成互不重叠的替换，保留无法确定语义的写法。 */
 fn migrate(
     path: &Path,
     source: &str,
@@ -706,6 +707,7 @@ fn migrate(
     Ok((result, count, audit.review))
 }
 
+/** 递归收集指定路径中的 Rust 源文件。 */
 fn collect(path: &Path, files: &mut Vec<PathBuf>) -> Result<(), String> {
     if !path.exists() {
         return Err(format!("输入不存在 {}", path.display()));
@@ -729,6 +731,7 @@ fn collect(path: &Path, files: &mut Vec<PathBuf>) -> Result<(), String> {
     Ok(())
 }
 
+/** 解析迁移选项并汇总替换和需人工检查的位置。 */
 fn main() -> Result<(), String> {
     let mut paths = Vec::new();
     let mut check = false;
@@ -776,14 +779,17 @@ fn main() -> Result<(), String> {
     Ok(())
 }
 
+/** 验证自动迁移保留原有行为和源码格式。 */
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    /** 对内存中的 Rust 片段应用迁移补丁。 */
     fn patch(source: &str) -> (String, usize, usize) {
         migrate(Path::new("example.rs"), source, true, true).unwrap()
     }
 
+    /** 验证字节偏移能保留中文、字节序标记、注释及原始字符串。 */
     #[test]
     fn byte_offsets_preserve_unicode_bom_comments_raw_strings_and_business_values() {
         let source = "\u{feff}// 中文\r\nfn demo(ui:&mut Ui){ ui.list_item(\"旧身份\", route.id()).label(\"森林\").subtitle(\"🌲\"); }\r\n";
@@ -798,6 +804,7 @@ mod tests {
         );
     }
 
+    /** 验证遇到歧义或有副作用的表达式时保留源码。 */
     #[test]
     fn ambiguous_or_effectful_changes_do_not_modify_source() {
         let src = r#"fn demo(ui:&mut Ui){
@@ -813,6 +820,7 @@ mod tests {
         assert_eq!((result.0.as_str(), result.1, result.2), (src, 0, 7));
     }
 
+    /** 核对窗口层中的局部视口、绑定及求值顺序。 */
     #[test]
     fn window_layers_keep_local_viewports_bindings_and_expression_order() {
         let source = r#"fn page(ui:&mut Ui) {
@@ -837,6 +845,7 @@ mod tests {
         }
     }
 
+    /** 验证作用域绑定、回调和对话框的打开语义。 */
     #[test]
     fn scope_binding_callbacks_and_dialog_open_preserve_semantics() {
         let src = r#"fn demo(view:&mut Ui){
@@ -858,6 +867,7 @@ mod tests {
         assert_eq!(patch(&out).0, out);
     }
 
+    /** 保留文件选择器显式指定的宿主通道。 */
     #[test]
     fn file_input_preserves_explicit_host_channels() {
         let (out, _, issues) = patch(
@@ -872,6 +882,7 @@ mod tests {
         assert!(out.contains("ui.file_input().required(true)"));
     }
 
+    /** 仅改写已知编辑器和类型上的文本过滤属性。 */
     #[test]
     fn text_filter_rewrite_is_scoped_to_known_editors_and_type() {
         let source = r#"fn demo(ui:&mut Ui) {
@@ -887,6 +898,7 @@ mod tests {
         assert!(changed.contains("Scope::All"));
     }
 
+    /** 核对子节点迁移后的配置与业务值。 */
     #[test]
     fn structural_children_keep_configuration_and_business_values() {
         let src = r#"fn demo(ui:&mut Ui){
@@ -912,6 +924,7 @@ mod tests {
         assert!(changed.contains(".value(9)"));
     }
 
+    /** 跳过无关接收者和已经迁移的界面接口。 */
     #[test]
     fn unrelated_receivers_and_new_ui_apis_are_untouched() {
         let source = r#"fn demo(ui:&mut Backend){ui.slider("business");}
@@ -925,6 +938,7 @@ mod tests {
         );
     }
 
+    /** 区分界面参数与同名遮蔽的业务值。 */
     #[test]
     fn distinguishes_ui_parameters_from_shadowed_business_values() {
         let source = r#"fn screen(ui:&mut Ui) {
@@ -950,6 +964,7 @@ mod tests {
         assert_eq!(out.matches(r#"ui.slider("business")"#).count(), 4);
     }
 
+    /** 验证条件模式绑定不会泄漏至其他分支和循环外。 */
     #[test]
     fn conditional_pattern_scope_ends_before_else_and_after_loop() {
         let source = r#"fn page(ui:&mut Ui) {
@@ -976,6 +991,7 @@ mod tests {
         assert_eq!(out.matches(r#"ui.slider("business")"#).count(), 2);
     }
 
+    /** 保留按钮配色和底层构造器回调。 */
     #[test]
     fn button_colors_and_raw_constructor_callbacks_survive_migration() {
         let src = r#"use minecraftui::{MinecraftButton as Action, MinecraftButtonStyle as Paint, ButtonVariant, Ui};
@@ -1001,6 +1017,7 @@ mod tests {
         assert_eq!(patch(&out).0, out);
     }
 
+    /** 保留本地类型别名并忽略其他模块的同名类型。 */
     #[test]
     fn imported_types_keep_local_aliases_and_ignore_foreign_modules() {
         let code = r#"use minecraftui::{MinecraftRow, MinecraftButtonStyle, ButtonVariant};
@@ -1027,6 +1044,7 @@ mod tests {
         );
     }
 
+    /** 无法确定原始回调用途时保留注释和求值顺序。 */
     #[test]
     fn ambiguous_raw_callback_preserves_comments_and_evaluation() {
         let code = r#"fn screen(){
@@ -1036,6 +1054,7 @@ mod tests {
         assert_eq!(patch(code), (code.to_owned(), 0, 2));
     }
 
+    /** 验证本地构造器和脚本首行不影响 UTF-8 偏移。 */
     #[test]
     fn local_constructors_and_shebangs_keep_utf8_positions() {
         let s = "#!/usr/bin/env rust-script\nfn main(){ let mut ui=Ui::new(); ui.switch(\"音量\").text(\"允许音效\"); }";

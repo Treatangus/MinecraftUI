@@ -2,6 +2,7 @@
 use minecraftui::Renderer;
 use minecraftui_gallery::Gallery;
 
+/** 切换到指定展示页面。 */
 fn open(gallery: &mut Gallery, page: &str, width: usize, height: usize, scale: f32) {
     let mut route = gallery.state.navigation_snapshot();
     route.page = page.to_owned();
@@ -12,6 +13,7 @@ fn open(gallery: &mut Gallery, page: &str, width: usize, height: usize, scale: f
     gallery.window.resize(width as f32, height as f32);
     assert_eq!(gallery.state.navigation_snapshot().page, page);
 }
+/** 验证桌面和窄屏布局均可绘制核心页面。 */
 #[test]
 fn core_pages_draw_on_desktop_and_narrow_screens() {
     let mut gallery = Gallery::new();
@@ -79,6 +81,7 @@ fn core_pages_draw_on_desktop_and_narrow_screens() {
     }
 }
 
+/** 检查列表示例标题保留选定版本且没有清空操作。 */
 #[test]
 fn gallery_list_header_preserves_the_selected_version_without_a_clear_action() {
     let mut gallery = Gallery::new();
@@ -109,6 +112,7 @@ fn gallery_list_header_preserves_the_selected_version_without_a_clear_action() {
     assert_eq!(get(&gallery, "68.0.1").unwrap().checked, Some(false));
 }
 
+/** 组合示例导航测试需要遍历的页面标识。 */
 const EXAMPLE_IDS: [&str; 10] = [
     "notifications",
     "controls",
@@ -122,6 +126,7 @@ const EXAMPLE_IDS: [&str; 10] = [
     "search",
 ];
 
+/** 通过示例选择器定位指定组合。 */
 fn select_example(
     gallery: &mut Gallery,
     i: usize,
@@ -164,6 +169,7 @@ fn select_example(
     now
 }
 
+/** 验证网格或原生选择器能到达每个组合示例。 */
 #[test]
 fn every_combination_is_reachable_with_the_grid_or_native_picker() {
     let mut gallery = Gallery::new();
@@ -239,6 +245,7 @@ fn press(gallery: &mut Gallery, node: &minecraftui::SemanticNode, now: &mut u64)
     gallery.window.tick(*now);
 }
 
+/** 按标签查询已挂载目标。 */
 fn tagged(gallery: &Gallery, tag: &str) -> minecraftui::SemanticNode {
     gallery
         .window
@@ -253,6 +260,7 @@ fn tagged(gallery: &Gallery, tag: &str) -> minecraftui::SemanticNode {
         .unwrap_or_else(|| panic!("missing visible tag {tag}"))
 }
 
+/** 记录当前展示页面的绘制结果。 */
 fn capture(gallery: &mut Gallery, name: &str, width: usize, height: usize, now: u64) {
     let Some(output) = std::env::var_os("MINECRAFTUI_CAPTURE_DIR") else {
         return;
@@ -269,6 +277,7 @@ fn capture(gallery: &mut Gallery, name: &str, width: usize, height: usize, now: 
     .unwrap();
 }
 
+/** 检查目标文字是否出现在可见区域。 */
 fn label_visible(gallery: &mut Gallery, fragment: &str, now: u64) -> bool {
     gallery
         .window
@@ -281,6 +290,7 @@ fn label_visible(gallery: &mut Gallery, fragment: &str, now: u64) -> bool {
         })
 }
 
+/** 检查自定义行只发出一次事件且读取时保留状态。 */
 #[test]
 fn custom_view_rows_send_one_event_and_keep_state_while_reading() {
     for (width, height, scale) in [(1120, 820, 1.), (390, 820, 1.25)] {
@@ -361,6 +371,7 @@ fn custom_view_rows_send_one_event_and_keep_state_while_reading() {
     }
 }
 
+/** 验证两种窗口尺寸的对话框复用同一音频表单。 */
 #[test]
 fn custom_dialog_uses_the_same_audio_form_in_both_sizes() {
     for (width, height, scale) in [(1120, 820, 1.), (390, 820, 1.25)] {
@@ -434,6 +445,7 @@ fn catalog_to_view_and_back_with_saved_navigation() {
     assert!(label_visible(&mut restored, "Forest", now));
 }
 
+/** 检查窄屏搜索无结果时重置操作仍然可用。 */
 #[test]
 fn empty_search_keeps_a_working_reset_on_narrow_screens() {
     let mut gallery = Gallery::new();
@@ -450,6 +462,7 @@ fn empty_search_keeps_a_working_reset_on_narrow_screens() {
     assert!(label_visible(&mut gallery, "75 个控件", now));
 }
 
+/** 核对小型横屏与大窗口的首屏和紧凑导航布局。 */
 #[test]
 fn first_view_and_compact_navigation_fit_small_landscape_and_large_windows() {
     for (width, height, font, locale) in [
@@ -552,6 +565,7 @@ fn resizing_a_live_case_keeps_local_state_and_selection() {
     assert!(label_visible(&mut gallery, "父级收到 1 次事件", now));
 }
 
+/** 验证虚拟列表跳转后恢复首个可见的业务键。 */
 #[test]
 fn virtual_page_jumps_and_restores_the_first_visible_business_key() {
     let mut gallery = Gallery::new();

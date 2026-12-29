@@ -11,6 +11,7 @@ MinecraftUI/
   apps/
     gallery/
       android/
+        Cargo.toml
         app/
           src/
             checks/
@@ -30,16 +31,15 @@ MinecraftUI/
                   styles.xml
                 xml/
                   shortcuts.xml
-        bridge/
-          Cargo.toml
-          src/
-            lib.rs
+        src/
+          lib.rs
       desktop/
         Cargo.toml
         build.rs
         src/
           main.rs
       ios/
+        Cargo.toml
         MinecraftUI.xcodeproj/
           project.pbxproj
           xcshareddata/
@@ -49,16 +49,11 @@ MinecraftUI/
           App.swift
           Bridge.h
           Info.plist
-        bridge/
-          Cargo.toml
-          src/
-            lib.rs
         build-rust.sh
+        src/
+          lib.rs
       ui/
         Cargo.toml
-        examples/
-          profile.rs
-          quickstart.rs
         locales/
           components.en.json
           components.zh-Hans.json
@@ -244,146 +239,6 @@ MinecraftUI/
       pop.ogg
       toast.ogg
       xp.ogg
-  components/
-    Cargo.toml
-    build.rs
-    locales/
-      en.json
-      zh-Hans.json
-    src/
-      basic/
-        minecraft_badge.rs
-        minecraft_button.rs
-        minecraft_chip.rs
-        minecraft_divider.rs
-        minecraft_link.rs
-        minecraft_slider.rs
-        minecraft_switch.rs
-        minecraft_text.rs
-        mod.rs
-      data/
-        minecraft_data_table.rs
-        minecraft_table.rs
-        mod.rs
-      design/
-        colors.rs
-        composite.rs
-        frame.rs
-        geometry.rs
-        mod.rs
-        paint.rs
-        theme.rs
-      dsl/
-        basic.rs
-        containers.rs
-        data.rs
-        feedback.rs
-        floating.rs
-        forms.rs
-        layers.rs
-        layout.rs
-        lazy.rs
-        media.rs
-        mod.rs
-        modifier.rs
-        navigation.rs
-        shell.rs
-        surfaces.rs
-        text.rs
-        ui.rs
-      feedback/
-        minecraft_alert.rs
-        minecraft_loading_mask.rs
-        minecraft_pop_host.rs
-        minecraft_progress.rs
-        minecraft_skeleton.rs
-        minecraft_snackbar.rs
-        minecraft_spinner.rs
-        mod.rs
-      forms/
-        choice.rs
-        field.rs
-        minecraft_autocomplete.rs
-        minecraft_checkbox.rs
-        minecraft_file_input.rs
-        minecraft_form.rs
-        minecraft_form_field.rs
-        minecraft_number_input.rs
-        minecraft_radio.rs
-        minecraft_radio_group.rs
-        minecraft_select.rs
-        minecraft_text_area.rs
-        minecraft_text_field.rs
-        mod.rs
-      inspector.rs
-      inspector/
-        panel.rs
-      layers/
-        minecraft_confirm.rs
-        minecraft_dialog.rs
-        minecraft_menu.rs
-        minecraft_overlay.rs
-        minecraft_tooltip.rs
-        mod.rs
-      layout/
-        minecraft_container.rs
-        minecraft_grid_column.rs
-        minecraft_grid_row.rs
-        minecraft_scroll_view.rs
-        minecraft_spacer.rs
-        minecraft_virtual_scroll.rs
-        mod.rs
-      lib.rs
-      media/
-        assets.rs
-        icon_node.rs
-        images.rs
-        minecraft_avatar.rs
-        minecraft_icon.rs
-        minecraft_icon_frame.rs
-        minecraft_image.rs
-        minecraft_skin_viewer.rs
-        mod.rs
-      navigation/
-        minecraft_breadcrumbs.rs
-        minecraft_button_tabs.rs
-        minecraft_list.rs
-        minecraft_list_item.rs
-        minecraft_pagination.rs
-        minecraft_sidebar.rs
-        minecraft_stepper.rs
-        minecraft_tabs.rs
-        mod.rs
-      shell/
-        minecraft_app.rs
-        minecraft_app_bar.rs
-        minecraft_app_bar_button.rs
-        minecraft_app_bar_icon.rs
-        minecraft_drawer.rs
-        minecraft_layout.rs
-        minecraft_main.rs
-        mod.rs
-      surfaces/
-        minecraft_card.rs
-        minecraft_card_actions.rs
-        minecraft_card_item.rs
-        minecraft_card_subtitle.rs
-        minecraft_card_text.rs
-        minecraft_card_title.rs
-        minecraft_expansion_panel.rs
-        minecraft_expansion_panels.rs
-        minecraft_header.rs
-        minecraft_panel.rs
-        minecraft_section.rs
-        mod.rs
-      text/
-        message.rs
-        minecraft_formatted_text.rs
-        minecraft_locale_provider.rs
-        mod.rs
-    tests/
-      file_input.rs
-      navigation.rs
   core/
     audio/
       Cargo.toml
@@ -394,141 +249,282 @@ MinecraftUI/
         player.rs
         pulse.rs
         winmm.rs
+    components/
+      Cargo.toml
+      build.rs
+      locales/
+        en.json
+        zh-Hans.json
+      src/
+        basic/
+          minecraft_badge.rs
+          minecraft_button.rs
+          minecraft_chip.rs
+          minecraft_divider.rs
+          minecraft_link.rs
+          minecraft_slider.rs
+          minecraft_switch.rs
+          minecraft_text.rs
+          mod.rs
+        data/
+          minecraft_data_table.rs
+          minecraft_table.rs
+          mod.rs
+        design/
+          colors.rs
+          composite.rs
+          frame.rs
+          geometry.rs
+          mod.rs
+          paint.rs
+          theme.rs
+        dsl/
+          basic.rs
+          containers.rs
+          data.rs
+          feedback.rs
+          floating.rs
+          forms.rs
+          layers.rs
+          layout.rs
+          lazy.rs
+          media.rs
+          mod.rs
+          modifier.rs
+          navigation.rs
+          shell.rs
+          surfaces.rs
+          text.rs
+          ui.rs
+        feedback/
+          minecraft_alert.rs
+          minecraft_loading_mask.rs
+          minecraft_pop_host.rs
+          minecraft_progress.rs
+          minecraft_skeleton.rs
+          minecraft_snackbar.rs
+          minecraft_spinner.rs
+          mod.rs
+        forms/
+          choice.rs
+          field.rs
+          minecraft_autocomplete.rs
+          minecraft_checkbox.rs
+          minecraft_file_input.rs
+          minecraft_form.rs
+          minecraft_form_field.rs
+          minecraft_number_input.rs
+          minecraft_radio.rs
+          minecraft_radio_group.rs
+          minecraft_select.rs
+          minecraft_text_area.rs
+          minecraft_text_field.rs
+          mod.rs
+        inspector.rs
+        inspector/
+          panel.rs
+        layers/
+          minecraft_confirm.rs
+          minecraft_dialog.rs
+          minecraft_menu.rs
+          minecraft_overlay.rs
+          minecraft_tooltip.rs
+          mod.rs
+        layout/
+          minecraft_container.rs
+          minecraft_grid_column.rs
+          minecraft_grid_row.rs
+          minecraft_scroll_view.rs
+          minecraft_spacer.rs
+          minecraft_virtual_scroll.rs
+          mod.rs
+        lib.rs
+        media/
+          icon_node.rs
+          minecraft_avatar.rs
+          minecraft_icon.rs
+          minecraft_icon_frame.rs
+          minecraft_image.rs
+          minecraft_skin_viewer.rs
+          mod.rs
+        navigation/
+          minecraft_breadcrumbs.rs
+          minecraft_button_tabs.rs
+          minecraft_list.rs
+          minecraft_list_item.rs
+          minecraft_pagination.rs
+          minecraft_sidebar.rs
+          minecraft_stepper.rs
+          minecraft_tabs.rs
+          mod.rs
+        resources/
+          assets.rs
+          images.rs
+          mod.rs
+        shell/
+          minecraft_app.rs
+          minecraft_app_bar.rs
+          minecraft_app_bar_button.rs
+          minecraft_app_bar_icon.rs
+          minecraft_drawer.rs
+          minecraft_layout.rs
+          minecraft_main.rs
+          mod.rs
+        surfaces/
+          minecraft_card.rs
+          minecraft_card_actions.rs
+          minecraft_card_item.rs
+          minecraft_card_subtitle.rs
+          minecraft_card_text.rs
+          minecraft_card_title.rs
+          minecraft_expansion_panel.rs
+          minecraft_expansion_panels.rs
+          minecraft_header.rs
+          minecraft_panel.rs
+          minecraft_section.rs
+          mod.rs
+        text/
+          message.rs
+          minecraft_formatted_text.rs
+          minecraft_locale_provider.rs
+          mod.rs
+      tests/
+        file_input.rs
+        navigation.rs
     i18n/
       Cargo.toml
       src/
         language.rs
         lib.rs
-    platform/
-      android/
-        Cargo.toml
-        kotlin/
-          Accessibility.kt
-          EditingState.kt
-          FilePicker.kt
-          MinecraftActivity.kt
-          MinecraftSurface.kt
-          Native.kt
-          TextClipboard.kt
-          WindowInsetsPolicy.kt
-        proguard-rust.pro
-        src/
-          host.rs
-          lib.rs
-    render/
-      skia/
-        Cargo.toml
-        src/
-          cache.rs
-          diagnostics.rs
-          execution.rs
-          icons.rs
-          images.rs
-          lib.rs
-          raster_images.rs
-          retained.rs
-          text.rs
-          text/
-            paragraph.rs
-          texture.rs
-          vulkan.rs
-          vulkan/
-            android.rs
-        tests/
-          execution.rs
+    renderer/
+      Cargo.toml
+      src/
+        cache.rs
+        diagnostics.rs
+        execution.rs
+        icons.rs
+        images.rs
+        lib.rs
+        raster_images.rs
+        retained.rs
+        text.rs
+        text/
           paragraph.rs
+        texture.rs
+        vulkan.rs
+        vulkan/
+          swapchain.rs
+      tests/
+        execution.rs
+        paragraph.rs
     runtime/
       Cargo.toml
-      examples/
-        element.rs
       src/
-        alignment.rs
         animation.rs
-        border.rs
-        component.rs
-        composition.rs
-        dispatcher.rs
-        editing.rs
-        element.rs
-        elements/
+        component/
+          composition.rs
+          control.rs
+          element.rs
+          mod.rs
+          mounted_controls.rs
+        floating.rs
+        graphics/
+          cache.rs
+          command.rs
+          geometry.rs
           label.rs
           mod.rs
           rect.rs
-        floating.rs
-        focus.rs
-        frame.rs
-        gestures.rs
-        layout.rs
+        input/
+          focus.rs
+          gestures.rs
+          mod.rs
         layout/
+          alignment.rs
           arrange.rs
+          border.rs
           borders.rs
+          column.rs
           inspect.rs
+          lazy.rs
+          length.rs
           measure.rs
+          mod.rs
           mount.rs
           paint.rs
           query.rs
-        lazy.rs
-        length.rs
         lib.rs
         motion.rs
-        mounted_controls.rs
         navigation.rs
-        paint_cache.rs
-        paragraph.rs
         preferences.rs
-        reactive.rs
-        scene.rs
         scene/
           focus.rs
           frame.rs
           gestures.rs
           keyboard.rs
           layout.rs
+          mod.rs
           pointer.rs
+          schedule.rs
           semantics.rs
-        snapshot.rs
-        text.rs
-        widget.rs
+        state/
+          dispatcher.rs
+          mod.rs
+          reactive.rs
+          snapshot.rs
+        text/
+          editing.rs
+          mod.rs
+          paragraph.rs
       tests/
         incremental.rs
         paint_cache.rs
-    window/
-      winit/
-        Cargo.toml
-        src/
-          clipboard.rs
-          gamepad.rs
-          lib.rs
   docs/
     MIGRATION.md
     PROJECT-TREE.txt
     VERIFICATION.md
     architecture.md
-    component-architecture.md
+    guide.md
     src/
       api.html
       defaults.json
   include/
     Cargo.toml
-    examples/
-      custom_host.rs
-      inspector.rs
-      navigation.rs
     src/
-      android.rs
-      android/
-        bridge.rs
-        bridge/
-          clipboard.rs
       application.rs
-      desktop.rs
-      desktop/
-        file_picker.rs
       lib.rs
+      platform/
+        android/
+          bridge.rs
+          bridge/
+            clipboard.rs
+          host.rs
+          kotlin/
+            Accessibility.kt
+            EditingState.kt
+            FilePicker.kt
+            MinecraftActivity.kt
+            MinecraftSurface.kt
+            Native.kt
+            TextClipboard.kt
+            WindowInsetsPolicy.kt
+          mod.rs
+          proguard-rust.pro
+          surface.rs
+        desktop/
+          file_picker.rs
+          mod.rs
+          window.rs
+          window/
+            clipboard.rs
+            gamepad.rs
+        mod.rs
+      prelude.rs
     tests/
       application.rs
       assets.rs
       composition.rs
+      conventions.rs
       custom_dialog.rs
       editing.rs
       gestures.rs
@@ -552,12 +548,18 @@ MinecraftUI/
     Test-Android.ps1
     Test-Consumer.ps1
   tools/
+    consumer/
+      custom_host.rs
+      element.rs
+      inspector.rs
+      navigation.rs
+      quickstart.rs
     migrate/
       Cargo.toml
       src/
-        conventions.rs
         main.rs
         symbols.rs
       tests/
         fixtures/
           gallery-v04.rs.txt
+    profile.rs

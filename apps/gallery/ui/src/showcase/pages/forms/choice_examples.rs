@@ -4,6 +4,7 @@ use minecraftui::{Binding, MinecraftSelectOption, Signal, Ui};
 
 use crate::showcase::Preview;
 
+/** 构造多个选择示例共用的难度选项。 */
 pub(super) fn difficulty_options(preview: &Preview) -> Binding<Vec<MinecraftSelectOption>> {
     let content = preview.clone();
     Binding::derive(move || {
@@ -17,6 +18,7 @@ pub(super) fn difficulty_options(preview: &Preview) -> Binding<Vec<MinecraftSele
     })
 }
 
+/** 构建带校验反馈的选择示例。 */
 pub(super) fn validation_choice(
     ui: &mut Ui,
     preview: &Preview,

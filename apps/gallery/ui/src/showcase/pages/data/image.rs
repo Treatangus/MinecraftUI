@@ -3,6 +3,7 @@ use crate::showcase::Preview;
 use crate::showcase::catalog::{ComponentPage, Group};
 use minecraftui::{ImageFit, ImageSampling, ImageSource, Ui};
 
+/** 图片页的资源、适应与采样属性。 */
 pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     name: "MinecraftImage",
     group: Group::Data,
@@ -24,7 +25,9 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     events: &[],
     example: sample!(data::image),
 };
+/** 比较图片的缩放、裁切、采样和加载失败回退。 */
 fn image(ui: &mut Ui, preview: &Preview) {
+    /** 不同图片显示方式共用的原始 PNG 数据。 */
     const SOURCE: &[u8] = include_bytes!("../../images/avatar-demo.png");
     for (row, modes) in [
         [("Contain", ImageFit::Contain), ("Cover", ImageFit::Cover)],

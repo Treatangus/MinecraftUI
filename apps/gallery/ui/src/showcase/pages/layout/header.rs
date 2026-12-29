@@ -5,6 +5,7 @@ use minecraftui::Ui;
 use crate::showcase::Preview;
 use crate::showcase::catalog::{ComponentPage, Group};
 
+/** 标题栏页的内容区域配置。 */
 pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     name: "MinecraftHeader",
     group: Group::Layout,
@@ -16,6 +17,7 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     example: sample!(layout::header),
 };
 
+/** 展示标题栏左右两侧的操作按钮。 */
 fn header(ui: &mut Ui, preview: &Preview) {
     let content = preview.clone();
     ui.header()

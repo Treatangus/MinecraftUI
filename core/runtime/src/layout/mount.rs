@@ -4,10 +4,10 @@ use super::{
     Content, Layout, MountedComponent, MountedContent, MountedNode, MountedScope, Node, has_popup,
     length,
 };
+use crate::component::element::MountedElement;
+use crate::component::mounted_controls::MountedControls;
 use crate::component::{ContextValues, SceneResources};
-use crate::element::MountedElement;
-use crate::focus::FocusRegistration;
-use crate::mounted_controls::MountedControls;
+use crate::input::focus::FocusRegistration;
 use crate::{BorderEdges, Bounds, ComponentContext, Element, FrameObserver, LayoutDirection};
 use std::any::Any;
 use std::collections::{HashMap, HashSet};
@@ -61,7 +61,7 @@ impl Node {
             Content::Component(component) => {
                 let mut observer = None;
                 let mut state = None;
-                let mut composition = crate::composition::CompositionState::default();
+                let mut composition = crate::component::composition::CompositionState::default();
                 let mut available_width = None;
                 let mut effects = Vec::new();
                 controls.declared();

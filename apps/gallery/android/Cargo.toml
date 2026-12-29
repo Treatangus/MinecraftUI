@@ -1,0 +1,16 @@
+[package]
+name = "minecraftui-gallery-android"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[features]
+inspector = ["minecraftui-gallery/inspector"]
+
+[lib]
+name = "minecraftui_gallery_android"
+crate-type = ["cdylib"]
+
+[target.'cfg(target_os = "android")'.dependencies]
+minecraftui.workspace = true
+minecraftui-gallery.workspace = true

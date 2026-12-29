@@ -1,11 +1,12 @@
 /*! 一个逻辑窗口拥有一个短反馈音会话。平台只负责设备输出，所有系统共用 Sound。 */
 use lewton::inside_ogg::OggStreamReader;
-pub use minecraftui_core::Sound;
+pub use minecraftui_runtime::Sound;
 use std::{
     io::Cursor,
     sync::{Arc, OnceLock},
 };
 
+/** 按窗口管理音效的播放、静音和设备输出。 */
 #[cfg(any(target_os = "windows", target_os = "linux", target_os = "android"))]
 mod player;
 
@@ -104,8 +105,11 @@ fn decode(encoded: &[u8]) -> Option<Pcm> {
 
 /** 按需提供内置短音效的只读 WAV 数据，供使用系统播放器的宿主直接播放。 */
 pub fn embedded_wave(sound: Sound) -> Option<&'static [u8]> {
+    /** 缓存按钮音效的波形数据及解码失败结果。 */
     static BUTTON: OnceLock<Option<Vec<u8>>> = OnceLock::new();
+    /** 缓存点击音效的波形数据及解码失败结果。 */
     static CLICK: OnceLock<Option<Vec<u8>>> = OnceLock::new();
+    /** 缓存提示音效的波形数据及解码失败结果。 */
     static TOAST: OnceLock<Option<Vec<u8>>> = OnceLock::new();
     let slot = match sound {
         Sound::Button => &BUTTON,
@@ -144,10 +148,12 @@ fn wave(encoded: &[u8]) -> Option<Vec<u8>> {
     Some(wave)
 }
 
+/** 验证内置音效的波形封装和缓存。 */
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    /** 核对波形头与共享解码器一致且重复访问复用缓存。 */
     #[test]
     fn wave_header_matches_the_shared_decoder_and_is_cached() {
         for cue in [Sound::Button, Sound::Click, Sound::Toast] {

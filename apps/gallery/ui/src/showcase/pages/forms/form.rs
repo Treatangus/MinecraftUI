@@ -6,6 +6,7 @@ use crate::locales::messages;
 use crate::showcase::Preview;
 use crate::showcase::catalog::{ComponentPage, Group};
 
+/** 表单页的数据绑定和提交事件。 */
 pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     name: "MinecraftForm",
     group: Group::Forms,
@@ -25,6 +26,7 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     example: sample!(forms::form),
 };
 
+/** 演示表单绑定、校验和提交过程。 */
 fn form(ui: &mut Ui, preview: &Preview) {
     let name = ui.state(String::new());
     let locale = preview.locale.clone();

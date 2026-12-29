@@ -8,6 +8,7 @@ use minecraftui::{
 use crate::showcase::Preview;
 use crate::showcase::catalog::{ComponentPage, Group};
 
+/** 侧边栏页的选中样式和图标属性。 */
 pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     name: "MinecraftSidebar",
     group: Group::Navigation,
@@ -39,6 +40,7 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     example: sample!(navigation::sidebar),
 };
 
+/** 对比侧边栏的三种选中效果及图标动画。 */
 fn render(ui: &mut Ui, preview: &Preview) {
     let styles = [
         ("sidebar_outline", MinecraftListSelectionStyle::Outline),

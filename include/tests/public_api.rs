@@ -5,6 +5,7 @@ use minecraftui::{
 };
 use std::{cell::Cell, rc::Rc};
 
+/** 将公开接口构建的控件挂载到测试场景。 */
 fn mount(ui: Ui) -> Scene {
     let mut scene = ui.mount();
     scene.layout(Bounds {
@@ -15,6 +16,7 @@ fn mount(ui: Ui) -> Scene {
     scene
 }
 
+/** 验证显式资源和安全边距使用逻辑单位。 */
 #[test]
 fn explicit_resources_and_insets_use_logical_units() {
     assert_eq!(Insets::from(4.0).top, 4.0);
@@ -25,6 +27,7 @@ fn explicit_resources_and_insets_use_logical_units() {
     assert_eq!((i.left, i.top, i.right, i.bottom), (1., 2., 3., 4.));
 }
 
+/** 核对隐藏保留占位，折叠释放外边距和间距。 */
 #[test]
 fn hidden_keeps_its_slot_and_collapsed_releases_margins_and_spacing() {
     let state = Signal::new(Visibility::Visible);
@@ -57,6 +60,7 @@ fn hidden_keeps_its_slot_and_collapsed_releases_margins_and_spacing() {
     }
 }
 
+/** 检查折叠行不参与弹性尺寸分配。 */
 #[test]
 fn collapsed_row_does_not_consume_a_flex_share() {
     let mut ui = Ui::new();
@@ -74,6 +78,7 @@ fn collapsed_row_does_not_consume_a_flex_share() {
     assert_eq!(scene.bounds_in_tag("c", &[]).unwrap().x, 164.);
 }
 
+/** 验证带装饰的输入框按标量计数并支持清空和单次提交。 */
 #[test]
 fn decorated_editing_counts_scalars_clears_and_submits_once() {
     let mut ui = Ui::new();
@@ -113,6 +118,7 @@ fn decorated_editing_counts_scalars_clears_and_submits_once() {
     assert_eq!(cleared.get(), 1);
 }
 
+/** 区分多行输入的回车换行和组合键提交。 */
 #[test]
 fn multiline_enter_and_control_enter_are_distinct() {
     let mut ui = Ui::new();
@@ -137,6 +143,7 @@ fn multiline_enter_and_control_enter_are_distinct() {
     assert_eq!(text.peek(), "A\n");
 }
 
+/** 检查中间省略保留扩展名和完整语义标签。 */
 #[test]
 fn text_style_and_middle_ellipsis_keep_extension_and_full_label() {
     let mut ui = Ui::new();
@@ -167,6 +174,7 @@ fn text_style_and_middle_ellipsis_keep_extension_and_full_label() {
     );
 }
 
+/** 核对节点独立音效及提示延迟。 */
 #[test]
 fn per_node_sound_and_tooltip_delay() {
     let mut ui = Ui::new();
@@ -195,4 +203,21 @@ fn per_node_sound_and_tooltip_delay() {
     scene.pointer(Pointer::Down { x: 8., y: 8. });
     scene.pointer(Pointer::Up { x: 8., y: 8. });
     assert!(scene.take_sound().is_none());
+}
+
+/** 循环依赖首次读取使用默认值，重新求值时保留上一次成功的结果。 */
+#[test]
+fn cyclic_binding_uses_only_the_last_completed_value() {
+    let source = Signal::new(1_u32);
+    let slot = Rc::new(std::cell::RefCell::new(None::<Binding<u32>>));
+    let previous = Rc::downgrade(&slot);
+    let step = source.clone();
+    let total = Binding::derive(move || {
+        step.get() + previous.upgrade().unwrap().borrow().as_ref().unwrap().get()
+    });
+    slot.replace(Some(total.clone()));
+    assert_eq!(total.get(), 1);
+    assert_eq!(total.get(), 1);
+    source.set(3);
+    assert_eq!(total.get(), 4);
 }

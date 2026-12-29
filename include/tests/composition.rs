@@ -2,6 +2,7 @@
 use minecraftui::*;
 use std::{cell::RefCell, rc::Rc};
 
+/** 按指定宽度布局并绘制组合场景。 */
 fn render(scene: &mut Scene, width: f32) {
     scene.layout(Bounds {
         x: 0.,
@@ -11,6 +12,7 @@ fn render(scene: &mut Scene, width: f32) {
     });
 }
 
+/** 向场景发送一次完整的点击。 */
 fn click(scene: &mut Scene, tag: &str) {
     let bounds = scene.bounds_by_tag(tag)[0];
     let (x, y) = (bounds.x + bounds.width / 2., bounds.y + bounds.height / 2.);
@@ -19,6 +21,7 @@ fn click(scene: &mut Scene, tag: &str) {
     scene.tick(16);
 }
 
+/** 创建记录挂载和释放顺序的计数器视图。 */
 fn counter(ui: &mut Ui, name: &str, generation: u8, log: &Rc<RefCell<Vec<String>>>) {
     let count = ui.state(0u32);
     let session = ui.remember_by(generation, || Signal::new(0u32));
@@ -35,6 +38,7 @@ fn counter(ui: &mut Ui, name: &str, generation: u8, log: &Rc<RefCell<Vec<String>
     });
 }
 
+/** 验证键跟随数据移动且只重启依赖发生变化的任务。 */
 #[test]
 fn keys_follow_data_and_only_removed_or_changed_dependencies_restart() {
     let mut ui = Ui::new();
@@ -84,6 +88,7 @@ fn keys_follow_data_and_only_removed_or_changed_dependencies_restart() {
     assert_eq!(log.borrow().len(), 10);
 }
 
+/** 检查重复键错误指出实际冲突的数据组。 */
 #[test]
 #[should_panic(expected = "重复声明键")]
 fn duplicate_data_keys_explain_the_actual_group() {
@@ -96,6 +101,7 @@ fn duplicate_data_keys_explain_the_actual_group() {
     );
 }
 
+/** 确认嵌套视图与类型化配置不会增加布局节点。 */
 #[test]
 fn nested_views_and_typed_overrides_do_not_insert_layout_nodes() {
     /** 验证祖先配置就近覆盖的示例主题。 */
@@ -127,6 +133,7 @@ fn nested_views_and_typed_overrides_do_not_insert_layout_nodes() {
     assert!(scene.semantics().iter().any(|node| node.label == "outer"));
 }
 
+/** 验证行、按钮和拖动竞争只产生一次目标反馈。 */
 #[test]
 fn row_child_button_and_drag_select_one_target_and_one_feedback() {
     let mut ui = Ui::new();
@@ -188,6 +195,7 @@ fn row_child_button_and_drag_select_one_target_and_one_feedback() {
     assert_eq!(hits.borrow().len(), 2);
 }
 
+/** 检查堆叠子项优先，更新父回调时保留后代状态。 */
 #[test]
 fn stacked_child_wins_and_parent_callback_is_replaced_without_resetting_descendants() {
     let mut ui = Ui::new();
@@ -228,6 +236,7 @@ fn stacked_child_wins_and_parent_callback_is_replaced_without_resetting_descenda
     assert_eq!(state.get(), 2);
 }
 
+/** 验证延迟挂载和卸载时只释放一次。 */
 #[test]
 fn mount_is_deferred_and_unmount_releases_once() {
     let mut ui = Ui::new();
@@ -278,6 +287,7 @@ fn borrowed_bindings_share_state_without_subscribing_the_declaration() {
     assert_eq!(calls.get(), initial);
 }
 
+/** 切换投影分支并验证临时订阅得到释放。 */
 #[test]
 fn distinct_projections_switch_branches_and_release_temporary_subscriptions() {
     use std::cell::Cell;
@@ -320,8 +330,10 @@ fn distinct_projections_switch_branches_and_release_temporary_subscriptions() {
     assert!(weak.upgrade().is_none());
 }
 
+/** 验证可比较视图保留固定兄弟节点并重新绑定变化的输入。 */
 #[test]
 fn comparable_views_preserve_fixed_siblings_and_rebind_changed_inputs() {
+    /** 构建用于比较输入变化的测试行。 */
     fn row(ui: &mut Ui, input: &(usize, bool)) {
         ui.switch().checked(input.1).test_tag(input.0.to_string());
     }

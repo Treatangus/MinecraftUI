@@ -6,16 +6,28 @@ import android.os.SystemClock
 import dev.minecraftui.android.Native
 
 /** 从真实 ANativeWindow 读取应用交付的像素。同一路径、同一时刻对照保留帧与清缓存后的全量帧。 */
-internal class RenderChecks(private val window: Long, private val mode: String) {
+internal class RenderChecks(
+    /** 用于渲染对照的独立窗口句柄。 */
+    private val window: Long,
+    /** 期望实际绘制的渲染模式。 */
+    private val mode: String
+) {
+    /** 多个窗口共用的真实渲染路径断言。 */
     companion object {
         /** 自动和强制 GPU 模式都必须实际提交过 Vulkan 像素。仅复用旧帧不计入绘制。 */
-        fun verify(mode: String, status: String) {
+        fun verify(mode: String, status: String, expectSwapchainAttempt: Boolean = false) {
             val fields = status.substringBefore(" adapter=").split(" ").associate {
                 it.substringBefore('=') to it.substringAfter('=')
             }
             val cpu = fields.getValue("cpu").toLong()
             val gpu = fields.getValue("vulkan").toLong()
             check(fields["mode"].equals(mode, ignoreCase = true) && fields["issue"] == "none") { status }
+            if (expectSwapchainAttempt) {
+                // 普通窗口应有成功的直呈提交，或记录了明确的回退原因。
+                val direct = fields.getValue("swapchain").toLong() > 0
+                val fallback = fields.getValue("direct_issue") != "none"
+                check(direct || fallback) { status }
+            }
             if (mode == "cpu") {
                 check(cpu > 0 && gpu == 0L) { status }
             } else {
@@ -24,8 +36,10 @@ internal class RenderChecks(private val window: Long, private val mode: String) 
         }
     }
 
+    /** 查询窗口的累计提交统计并核验实际绘制后端。 */
     fun status(): String = checkNotNull(Native.renderStatus(window)).also { verify(mode, it) }
 
+    /** 覆盖首次绘制、状态切换、暂停恢复、窗口旋转和密度变化。 */
     fun compare(toggle: () -> Unit) {
         ImageReader.newInstance(390, 820, PixelFormat.RGBA_8888, 2).use { reader ->
             Native.resize(window, 390f, 820f)
@@ -47,6 +61,7 @@ internal class RenderChecks(private val window: Long, private val mode: String) 
         }
     }
 
+    /** 固定时间和密度，逐字节对比保留帧与释放缓存后的完整帧。 */
     private fun ImageReader.compareAt(time: Long, scale: Float): ByteArray {
         val retained = frame(time, scale)
         Native.trimMemory(window)
@@ -56,6 +71,7 @@ internal class RenderChecks(private val window: Long, private val mode: String) 
         return retained
     }
 
+    /** 提交一帧并等待图像到达，去除行尾对齐填充后返回 RGBA 字节。 */
     private fun ImageReader.frame(time: Long, scale: Float): ByteArray {
         val delay = Native.render(window, surface, scale, time)
         check(delay != -2L) { "$mode failed to submit at scale $scale " + Native.renderStatus(window) }

@@ -1,11 +1,12 @@
 /*! 连续与分段滑块。 */
 
-use minecraftui::{MinecraftNumberInputLayout, Ui};
+use minecraftui::Ui;
 
 use crate::locales::level;
 use crate::showcase::Preview;
 use crate::showcase::catalog::{ComponentPage, Group};
 
+/** 滑块示例页的属性、事件和可运行示例。 */
 pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     name: "MinecraftSlider",
     group: Group::Basic,
@@ -18,6 +19,7 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
         "vertical",
         "color",
         "bind_value",
+        "bind_field",
         "readonly",
         "disabled",
         "frame",
@@ -42,6 +44,7 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     example: sample!(basic::slider),
 };
 
+/** 演示分段、独立步长、纵向布局与只读状态。 */
 fn slider(ui: &mut Ui, preview: &Preview) {
     for (key, value, segments) in [
         ("continuous_level", &preview.volume, 0),
@@ -56,10 +59,11 @@ fn slider(ui: &mut Ui, preview: &Preview) {
                 .disabled(preview.disabled());
         });
     }
-    let level_value = ui.state(42.5);
+    /* 两个控件只共享数值，滑块每次调节 5%，输入框每次增减 1%。 */
+    let level_value = ui.state(83.0);
     ui.slider()
         .range(0.0..=100.0)
-        .step(0.5)
+        .step(5.0)
         .tick_interval(25.0)
         .show_tick_labels(true)
         .thumb_size((18.0, 28.0))
@@ -70,8 +74,7 @@ fn slider(ui: &mut Ui, preview: &Preview) {
     ui.number_input()
         .min(0.0)
         .max(100.0)
-        .step(0.5)
-        .layout(MinecraftNumberInputLayout::Basic)
+        .step(1.0)
         .suffix("%")
         .bind_value(level_value)
         .disabled(preview.disabled());

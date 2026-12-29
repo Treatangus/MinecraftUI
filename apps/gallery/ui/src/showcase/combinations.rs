@@ -5,18 +5,30 @@ use minecraftui::{
     Signal, Ui,
 };
 
+/** 组合示例中嵌套设置的调用方式。 */
 mod advanced;
+/** 对话框内部编辑草稿，页面只读取最终保存的结果。 */
 mod audio;
+/** 页面只传入标题和数值，复用同一组输入约束。 */
 mod controls;
+/** 组合示例中单个下载任务的调用方式。 */
 mod downloads;
+/** 将两个模组交给同一个可复用的操作行。 */
 mod mods;
+/** 同一个设置行调用两次，父页面接收语义事件。 */
 mod notifications;
+/** 在页面中使用账户编辑表单。 */
 mod profile;
+/** 在页面中创建可复用的显示设置分区。 */
 mod rendering;
+/** 示例目录只提供数据，查询逻辑由搜索视图封装。 */
 mod search;
+/** 两种阅读尺寸都引用正在使用的源文件。阅读模式与演示状态互相独立。 */
 mod source;
+/** 两个版本分组复用同一个构造函数。 */
 mod versions;
 
+/** 组合示例页的稳定导航标识。 */
 pub(super) const ID: &str = "combinations";
 
 /** 页面只保存浏览偏好。示例业务状态由各自的调用函数创建，重置时只替换示例树。 */
@@ -100,10 +112,12 @@ struct Example {
     path: &'static str,
 }
 
+/** 从示例清单生成导航信息和双语说明。 */
 macro_rules! examples {
     ($( $id:ident, $file:literal, $icon:literal, [$en:literal, $zh:literal],
         [$instruction:literal, $hint:literal], [$concept:literal, $explanation:literal],
         [$($name:literal),+]; )+) => {
+        /** 按展示顺序保存各组合示例的名称、说明和关联控件。 */
         const EXAMPLES: &[Example] = &[
             $(Example {
                 id: stringify!($id),
@@ -210,6 +224,7 @@ impl PageLayout {
     }
 }
 
+/** 展示当前组合示例及其讲解和控件链接。 */
 pub(super) fn content(ui: &mut Ui, preview: &Preview) {
     let state = preview.clone();
     ui.view(move |ui| {
@@ -363,6 +378,7 @@ fn options(ui: &mut Ui, preview: &Preview, short: bool) {
         });
 }
 
+/** 构建切换到相邻示例的操作按钮。 */
 fn step_button(
     ui: &mut Ui,
     preview: &Preview,
@@ -434,6 +450,7 @@ fn notes(ui: &mut Ui, preview: &Preview, example: &'static Example, language: us
     });
 }
 
+/** 列出当前示例使用的控件并提供详情入口。 */
 fn related(ui: &mut Ui, preview: &Preview, example: &'static Example, width: f32) {
     ui.column().gap(6.).content(|ui| {
         ui.text(preview.text("combo_components"))
@@ -567,9 +584,11 @@ pub(super) fn documented_views() -> Vec<serde_json::Value> {
     })).collect()
 }
 
+/** 验证组合示例的页面链接和双语显示。 */
 #[cfg(test)]
 mod tests {
     use super::*;
+    /** 检查示例链接指向现有页面且两种语言均可绘制。 */
     #[test]
     fn examples_link_to_live_pages_and_paint_in_both_languages() {
         for example in EXAMPLES {

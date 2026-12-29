@@ -6,14 +6,18 @@ use std::{
     time::Instant,
 };
 
+/** 将多个音效声部混合到设备输出缓冲区。 */
 #[path = "mixer.rs"]
 mod mixer;
+/** 通过 PulseAudio 输出 Linux 窗口的混音数据。 */
 #[cfg(target_os = "linux")]
 #[path = "pulse.rs"]
 mod output;
+/** 通过 WinMM 输出 Windows 窗口的混音数据。 */
 #[cfg(target_os = "windows")]
 #[path = "winmm.rs"]
 mod output;
+/** 通过 AAudio 输出 Android 窗口的混音数据。 */
 #[cfg(target_os = "android")]
 #[path = "aaudio.rs"]
 mod output;
@@ -231,9 +235,11 @@ fn run(mailbox: &Mailbox, bank: &Bank) {
     }
 }
 
+/** 检查播放队列顺序、内置音效与窗口隔离。 */
 #[cfg(test)]
 mod tests {
     use super::*;
+    /** 验证保留突发请求且停止操作先于后续点击。 */
     #[test]
     fn burst_is_preserved_and_stop_precedes_new_clicks() {
         let mailbox = Mailbox::default();
@@ -260,6 +266,7 @@ mod tests {
         ));
     }
 
+    /** 确认所有内置音效均可解码。 */
     #[test]
     fn all_embedded_effects_decode() {
         for cue in [Sound::Button, Sound::Click, Sound::Toast] {
@@ -278,6 +285,7 @@ mod tests {
         assert!(decode(b"not audio").is_none());
     }
 
+    /** 检查音效覆盖和静音设置不会影响其他窗口。 */
     #[test]
     fn overrides_and_mute_do_not_cross_window_boundaries() {
         let key = Sound::Named("audio:test");

@@ -1,6 +1,6 @@
 /*! 单窗口内的类型化页面栈。仅保留路由和显式保存的数据，页面内容随挂载创建。 */
 use crate::{
-    Component, ComponentContext, Element, Layout, Node, Rect, Signal, UiSnapshot, UiState,
+    Component, ComponentContext, Element, Layout, Node, Rect, Signal, UiState,
     component::SceneResources,
 };
 use std::{
@@ -11,6 +11,7 @@ use std::{
 /** 只在当前界面线程分配挂载键，进程恢复后重新分配。 */
 fn next_id() -> u64 {
     thread_local! {
+        /** 为当前线程的新导航记录分配独立标识。 */
         static NEXT: Cell<u64> = const { Cell::new(0) };
     }
     NEXT.with(|next| {
@@ -201,7 +202,7 @@ impl<P: Clone + PartialEq + 'static> Navigator<P> {
             out.push(',');
             out.push_str(state.as_json());
             out.push(']');
-            if out.len() >= crate::snapshot::MAX_BYTES {
+            if out.len() >= crate::state::snapshot::MAX_BYTES {
                 return None;
             }
         }
@@ -226,7 +227,7 @@ impl<P: Clone + PartialEq + 'static> Navigator<P> {
 
     /** 完整解析后再统一发布，防止恢复到一半时向视图暴露无效的中间状态。 */
     fn decode_history(text: &str, decode: impl Fn(&str) -> Option<P>) -> Option<Vec<Entry<P>>> {
-        if text.len() > crate::snapshot::MAX_BYTES {
+        if text.len() > crate::state::snapshot::MAX_BYTES {
             return None;
         }
         let value: serde_json::Value = serde_json::from_str(text).ok()?;
@@ -244,7 +245,7 @@ impl<P: Clone + PartialEq + 'static> Navigator<P> {
                 return None;
             }
             let route = decode(key)?;
-            let state = UiState::restore(&UiSnapshot::from_json(&data.to_string())?);
+            let state = UiState::restore_page(data)?;
             entries.push(Entry::new(route, state));
         }
         Some(entries)

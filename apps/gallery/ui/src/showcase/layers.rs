@@ -113,6 +113,7 @@ impl DialogSettings {
     }
 }
 
+/** 添加通过信号打开浮层示例的按钮。 */
 pub(super) fn open_demo(ui: &mut Ui, preview: &Preview, label: &'static str, state: &Signal<bool>) {
     let open = state.clone();
     ui.key(format!("button:{}", label), |ui| {
@@ -151,6 +152,7 @@ pub(super) fn layers(ui: &mut Ui, preview: &Preview) {
         });
 }
 
+/** 挂载确认框并显示用户决定。 */
 fn confirm(ui: &mut Ui, preview: &Preview) {
     let content = preview.clone();
     let confirmed = preview.feedback.confirmed.clone();
@@ -179,6 +181,7 @@ fn confirm(ui: &mut Ui, preview: &Preview) {
         });
 }
 
+/** 构建带确认操作的对话框示例。 */
 fn confirmation_dialog(ui: &mut Ui, preview: &Preview) {
     let accepted = preview.feedback.dialog_confirmation_accepted.clone();
     let stacked = preview.feedback.dialog_confirmation_stacked.get();
@@ -216,6 +219,7 @@ fn confirmation_dialog(ui: &mut Ui, preview: &Preview) {
         });
 }
 
+/** 演示限制外部关闭的持久对话框。 */
 fn persistent_dialog(ui: &mut Ui, preview: &Preview) {
     let (title, body, actions) = (preview.clone(), preview.clone(), preview.clone());
     let settings = preview.feedback.dialog_settings.clone();
@@ -281,10 +285,12 @@ fn persistent_dialog(ui: &mut Ui, preview: &Preview) {
         });
 }
 
+/** 用四个信号构造可调节的音量设置行。 */
 pub(super) fn audio_rows(ui: &mut Ui, preview: &Preview, levels: &[Signal<u8>; 4]) {
     audio_fields(ui, &preview.locale, levels);
 }
 
+/** 在同一对话框内切换多个设置页面。 */
 fn multipage_dialog(ui: &mut Ui, preview: &Preview) {
     let body = Preview {
         /* 对话框页独立于其他示例的禁用开关。 */
@@ -310,6 +316,7 @@ fn multipage_dialog(ui: &mut Ui, preview: &Preview) {
         });
 }
 
+/** 挂载普通对话框示例。 */
 fn dialog(ui: &mut Ui, preview: &Preview) {
     let done = preview.text("appbar_done");
     ui.dialog()
@@ -326,6 +333,7 @@ fn dialog(ui: &mut Ui, preview: &Preview) {
         });
 }
 
+/** 展示抽屉的开合与停靠行为。 */
 fn drawer(ui: &mut Ui, preview: &Preview) {
     let content = preview.clone();
     ui.drawer()
@@ -338,6 +346,7 @@ fn drawer(ui: &mut Ui, preview: &Preview) {
         });
 }
 
+/** 挂载覆盖当前内容区的浮层。 */
 fn overlay(ui: &mut Ui, preview: &Preview) {
     let content = preview.clone();
     ui.overlay()

@@ -75,6 +75,7 @@ impl WidthCache {
     }
 }
 
+/** 根据侧栏宽度选择标签字号。 */
 fn label_size(width: f32) -> f32 {
     /* 窄屏展开时缩小标签，保留图标和完整的常用导航名称。 */
     if width < 520.0 {
@@ -86,6 +87,7 @@ fn label_size(width: f32) -> f32 {
     }
 }
 
+/** 为展示页生成两个侧栏分组。 */
 fn sections(preview: &Preview, font_size: f32) -> [MinecraftSidebar; 2] {
     let compact_title = |id: &str| {
         let key = format!("{id}.compact");
@@ -138,6 +140,7 @@ fn sections(preview: &Preview, font_size: f32) -> [MinecraftSidebar; 2] {
     [navigation, settings]
 }
 
+/** 构建紧凑或完整模式的页面导航。 */
 pub(super) fn navigation(ui: &mut Ui, preview: &Preview, compact: bool) {
     let font_size = label_size(preview.viewport_size.get().0);
     let selected = minecraftui::Signal::new(preview.nav.current());
@@ -170,6 +173,7 @@ pub(super) fn navigation(ui: &mut Ui, preview: &Preview, compact: bool) {
     });
 }
 
+/** 按当前语言提供组件页的导航标签。 */
 pub(super) fn page_label(preview: &Preview, page: &'static ComponentPage) -> Binding<String> {
     let locale = preview.locale.clone();
     Binding::derive(move || page.label(locale.get()).to_owned())

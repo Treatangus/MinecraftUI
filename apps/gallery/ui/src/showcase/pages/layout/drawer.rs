@@ -6,6 +6,7 @@ use crate::showcase::Preview;
 use crate::showcase::catalog::{ComponentPage, Group};
 use crate::showcase::layers::open_demo;
 
+/** 抽屉页的停靠和开闭属性。 */
 pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     name: "MinecraftDrawer",
     group: Group::Layout,
@@ -33,6 +34,7 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     example: sample!(layout::drawer),
 };
 
+/** 演示临时、持久和常驻抽屉。 */
 fn drawer_demo(ui: &mut Ui, preview: &Preview) {
     open_demo(ui, preview, "show_drawer", &preview.feedback.drawer);
     let open = ui.state(true);

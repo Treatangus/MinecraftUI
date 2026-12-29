@@ -3,6 +3,7 @@ use minecraftui::*;
 use minecraftui_gallery::settings;
 use std::{cell::RefCell, rc::Rc};
 
+/** 布局并绘制设置项测试场景。 */
 fn render(scene: &mut Scene, width: f32) {
     scene.layout(Bounds {
         x: 0.,
@@ -12,6 +13,7 @@ fn render(scene: &mut Scene, width: f32) {
     });
 }
 
+/** 验证设置行与指示器共用一个语义目标和回调。 */
 #[test]
 fn setting_row_and_indicator_share_one_semantic_target_and_one_callback() {
     let enabled = Signal::new(false);
@@ -53,8 +55,10 @@ fn setting_row_and_indicator_share_one_semantic_target_and_one_callback() {
     assert_eq!(scene.take_sound(), None);
 }
 
+/** 比较不同设置项下的分区密度和相邻分隔线。 */
 #[test]
 fn section_density_and_adjacent_dividers_are_independent_of_item_type() {
+    /** 构建用于比较布局的设置分区。 */
     fn section(density: Density) -> Scene {
         let mut ui = Ui::new();
         ui.section()
@@ -89,6 +93,7 @@ fn section_density_and_adjacent_dividers_are_independent_of_item_type() {
     );
 }
 
+/** 核对窄屏重排保留尾部控件状态和焦点。 */
 #[test]
 fn narrow_reflow_keeps_trailing_controls_state_and_focus() {
     let mut ui = Ui::new();
@@ -128,6 +133,7 @@ fn narrow_reflow_keeps_trailing_controls_state_and_focus() {
     assert_eq!(scene.bounds_by_tag("choice")[0], initial);
 }
 
+/** 检查灵敏度设置在重复声明、重排和条件节点变化后保持。 */
 #[test]
 fn sensitivity_survives_redeclaration_reflow_and_conditional_siblings() {
     use minecraftui_gallery::views::sensitivity::sensitivity;

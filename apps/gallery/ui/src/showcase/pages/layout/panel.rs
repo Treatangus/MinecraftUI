@@ -7,6 +7,7 @@ use crate::showcase::Preview;
 use crate::showcase::catalog::{ComponentPage, Group};
 use crate::showcase::page::text_lines;
 
+/** 面板页的布局与外框选项。 */
 pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     name: "MinecraftPanel",
     group: Group::Layout,
@@ -28,6 +29,7 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     example: sample!(layout::panel),
 };
 
+/** 展示固定区、自定义正文和相邻外框。 */
 fn panel(ui: &mut Ui, preview: &Preview) {
     let width = demo_width(preview).min(560.0);
     let action = ui.state(None);
@@ -50,6 +52,7 @@ fn panel(ui: &mut Ui, preview: &Preview) {
     });
 }
 
+/** 将世界设置组合为独立面板。 */
 fn world_settings_panel(ui: &mut Ui, preview: &Preview, width: f32, action: &DemoAction) {
     let content = preview.clone();
     let panel = ui
@@ -107,6 +110,7 @@ fn world_settings_panel(ui: &mut Ui, preview: &Preview, width: f32, action: &Dem
     }
 }
 
+/** 构建带资源操作的工作区面板。 */
 fn resource_workspace_panel(ui: &mut Ui, preview: &Preview, width: f32, action: &DemoAction) {
     let (header, content) = (preview.clone(), preview.clone());
     ui.panel()
@@ -145,6 +149,7 @@ fn resource_workspace_panel(ui: &mut Ui, preview: &Preview, width: f32, action: 
         ));
 }
 
+/** 在示例面板顶部添加标题。 */
 fn panel_heading(
     ui: &mut Ui,
     preview: &Preview,
@@ -161,6 +166,7 @@ fn panel_heading(
     });
 }
 
+/** 在示例面板中排列操作按钮。 */
 fn panel_actions(
     preview: &Preview,
     action: &DemoAction,

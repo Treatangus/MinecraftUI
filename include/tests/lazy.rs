@@ -2,6 +2,7 @@
 use minecraftui::{Pointer, prelude::*};
 use std::{cell::Cell, rc::Rc};
 
+/** 在固定视口中挂载惰性列表。 */
 fn mount(content: impl FnOnce(&mut Ui)) -> Scene {
     let mut ui = Ui::new();
     content(&mut ui);
@@ -16,12 +17,14 @@ fn mount(content: impl FnOnce(&mut Ui)) -> Scene {
     scene
 }
 
+/** 推进列表布局和绘制一帧。 */
 fn frame(scene: &mut Scene) {
     for time in 1..=3 {
         scene.tick(time * 16);
     }
 }
 
+/** 验证头部插入后保留首个可见键，删除后回退到原索引。 */
 #[test]
 fn prepend_keeps_first_visible_key_and_deletion_falls_back_to_its_index() {
     let order = Signal::new(Rc::new((0..500).collect::<Vec<i32>>()));
@@ -61,6 +64,7 @@ fn prepend_keeps_first_visible_key_and_deletion_falls_back_to_its_index() {
     assert_eq!(controller.anchor().key, None);
 }
 
+/** 核对滚动只挂载新进入的行，观察值变化只更新对应部分。 */
 #[test]
 fn scrolling_only_mounts_entering_rows_and_observed_updates_are_local() {
     let controller = ScrollController::new();
@@ -100,10 +104,12 @@ fn scrolling_only_mounts_entering_rows_and_observed_updates_are_local() {
     assert_eq!(end, runs.get());
 }
 
+/** 检查混合行高同时使用实测尺寸和显式尺寸。 */
 #[test]
 fn mixed_heights_use_measured_sizes_and_explicit_sizes() {
     let fixed = ScrollController::new();
     let measured = ScrollController::new();
+    /** 给测试行指定可区分的尺寸。 */
     fn size(i: usize) -> f32 {
         if i.is_multiple_of(2) { 24. } else { 68. }
     }
@@ -135,6 +141,7 @@ fn mixed_heights_use_measured_sizes_and_explicit_sizes() {
     assert_eq!(scene.bounds_by_tag("m3")[0].y, 160.);
 }
 
+/** 验证按钮上的横向拖动只滚动列表。 */
 #[test]
 fn horizontal_drag_on_button_scrolls_without_activation() {
     let controller = ScrollController::new();
@@ -164,6 +171,7 @@ fn horizontal_drag_on_button_scrolls_without_activation() {
     assert!(scene.take_sound().is_none());
 }
 
+/** 检查列表屏外行与屏内行共享选择模型。 */
 #[test]
 fn ore_list_shares_the_selection_model_for_offscreen_rows() {
     use minecraftui::{MinecraftListItem, MinecraftListMode};
@@ -197,6 +205,7 @@ fn ore_list_shares_the_selection_model_for_offscreen_rows() {
     assert_eq!(selected.get().as_deref(), Some("id-300"));
 }
 
+/** 检查横向滚动目标在视口变化后保持至用户主动滚动。 */
 #[test]
 fn horizontal_destination_survives_viewport_resize_until_user_scroll() {
     let controller = ScrollController::new();
@@ -234,6 +243,7 @@ fn horizontal_destination_survives_viewport_resize_until_user_scroll() {
     assert_eq!(controller.offset(), 64.);
 }
 
+/** 验证工作量计数按窗口隔离并反映实际布局。 */
 #[test]
 fn work_counters_follow_real_layout_and_are_window_local() {
     let value = Signal::new("One".to_owned());

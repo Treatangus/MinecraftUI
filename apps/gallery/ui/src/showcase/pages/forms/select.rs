@@ -7,6 +7,7 @@ use crate::showcase::catalog::{ComponentPage, Group};
 
 use super::choice_examples::{difficulty_options, validation_choice};
 
+/** 选择框页的选项与弹出方式配置。 */
 pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     name: "MinecraftSelect",
     group: Group::Forms,
@@ -35,6 +36,7 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     example: sample!(forms::select),
 };
 
+/** 展示下拉列表、选择对话框和只读状态。 */
 fn select(ui: &mut Ui, preview: &Preview) {
     let options = difficulty_options(preview);
     let difficulty = ui.state(Some("option_normal".into()));
@@ -99,6 +101,7 @@ fn select(ui: &mut Ui, preview: &Preview) {
     });
 }
 
+/** 构建带图标的选择框选项。 */
 fn icon_examples(ui: &mut Ui, preview: &Preview) {
     let content = preview.clone();
     let options = Binding::derive(move || {

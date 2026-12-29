@@ -154,9 +154,11 @@ impl Mixer {
     }
 }
 
+/** 验证多路音效叠加、重采样和饱和处理。 */
 #[cfg(test)]
 mod tests {
     use super::*;
+    /** 构造混音测试使用的短音频片段。 */
     fn clip(channels: u8, samples: &[i16]) -> Clip {
         Clip::new(Pcm {
             channels,
@@ -166,6 +168,7 @@ mod tests {
         .unwrap()
     }
 
+    /** 检查连续点击能叠加前一次尾音且同一缓冲内的点击不会丢失。 */
     #[test]
     fn click_overlaps_previous_tail_and_same_buffer_clicks_are_not_lost() {
         let requests = Arc::new(Requests::default());
@@ -183,6 +186,7 @@ mod tests {
         assert_eq!(output, [460, 460, 320, 320, 120, 120, 0, 0]);
     }
 
+    /** 验证立体声重采样保留时长和声道平衡。 */
     #[test]
     fn stereo_resampling_preserves_duration_and_channel_balance() {
         let requests = Arc::new(Requests::default());
@@ -194,6 +198,7 @@ mod tests {
         assert_eq!(output, [20, -40, 40, -60, 60, -80, 60, -80, 0, 0]);
     }
 
+    /** 检查跨块反相音频在裁剪之前相互抵消。 */
     #[test]
     fn opposite_phase_voices_cancel_before_clipping_across_blocks() {
         let requests = Arc::new(Requests::default());
@@ -209,6 +214,7 @@ mod tests {
         assert_eq!(&output[520..], &[0; 4]);
     }
 
+    /** 验证突发音效按幅度饱和且不形成播放积压。 */
     #[test]
     fn bursts_saturate_instead_of_wrapping_and_do_not_build_up_a_backlog() {
         let requests = Arc::new(Requests::default());

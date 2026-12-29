@@ -10,6 +10,7 @@ use std::{
     },
 };
 
+/** 异步应用用例的固定窗口边界。 */
 fn window() -> Bounds {
     Bounds {
         x: 0.,
@@ -19,6 +20,7 @@ fn window() -> Bounds {
     }
 }
 
+/** 验证重新绑定、卸载及关闭后均丢弃旧回复。 */
 #[test]
 fn pending_replies_do_not_survive_rebind_unmount_or_close() {
     let first = Signal::new(0);
@@ -72,6 +74,7 @@ fn pending_replies_do_not_survive_rebind_unmount_or_close() {
     assert!(!retired.send(5));
 }
 
+/** 验证独立请求按序交付且可合并唤醒。 */
 #[test]
 fn independent_results_arrive_in_order_and_wakes_are_coalesced() {
     let mut ui = Ui::new();
@@ -108,6 +111,7 @@ fn independent_results_arrive_in_order_and_wakes_are_coalesced() {
     assert!(requests.begin().is_none());
 }
 
+/** 验证记忆值只在所选分支发生变化时重新计算。 */
 #[test]
 fn memo_recomputes_only_after_the_selected_branch_changes() {
     let left = Signal::new(1);
@@ -359,4 +363,24 @@ fn pause_retires_the_ime_generation_and_cancels_preedit_without_blur() {
     assert_eq!(text.get(), "A😀");
     assert!(app.input_text("B"));
     assert_eq!(text.get(), "A😀B");
+}
+
+/** 窗口之间不共享渲染选项，强制 CPU 时跳过直呈。 */
+#[cfg(feature = "skia")]
+#[test]
+fn rendering_preferences_are_per_application() {
+    let cpu = Application::new(|_| {})
+        .with_render_mode(RenderMode::Cpu)
+        .with_presentation_mode(PresentationMode::Swapchain);
+    let gpu = Application::new(|_| {})
+        .with_render_mode(RenderMode::Gpu)
+        .with_presentation_mode(PresentationMode::Buffered);
+    assert_eq!(cpu.render_mode(), RenderMode::Cpu);
+    assert_eq!(cpu.presentation_mode(), PresentationMode::Swapchain);
+    assert!(
+        !cpu.presentation_mode()
+            .prefers_swapchain(cpu.render_mode(), true)
+    );
+    assert_eq!(gpu.render_mode(), RenderMode::Gpu);
+    assert_eq!(gpu.presentation_mode(), PresentationMode::Buffered);
 }

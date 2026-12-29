@@ -2,6 +2,7 @@
 use minecraftui::{Key, LayerDismissReason, Pointer, prelude::*};
 use std::{cell::Cell, rc::Rc};
 
+/** 挂载包含浮层的测试场景。 */
 fn mount(content: impl FnOnce(&mut Ui)) -> Scene {
     let mut ui = Ui::new();
     content(&mut ui);
@@ -16,6 +17,7 @@ fn mount(content: impl FnOnce(&mut Ui)) -> Scene {
     scene
 }
 
+/** 验证弹出层随锚点平移、翻转及消失。 */
 #[test]
 fn popup_follows_visual_translation_flips_and_disappears_with_its_anchor() {
     let open = Signal::new(true);
@@ -57,6 +59,7 @@ fn popup_follows_visual_translation_flips_and_disappears_with_its_anchor() {
     assert!(scene.bounds_by_tag("pick").is_empty());
 }
 
+/** 检查最新模态层的优先级与声明顺序无关。 */
 #[test]
 fn newest_modal_wins_independently_of_declaration_order() {
     let first = LayerController::new();
@@ -88,6 +91,7 @@ fn newest_modal_wins_independently_of_declaration_order() {
     assert_eq!(counter.get(), 1);
 }
 
+/** 验证外部按下只关闭顶层，被拒后不传递至下层。 */
 #[test]
 fn outside_press_closes_only_the_topmost_layer_and_veto_does_not_leak() {
     let parent = Signal::new(true);

@@ -1,7 +1,8 @@
 /*! 按需读取挂载树。检查结果不含句柄、文本值、用户对象或回调。 */
 use super::{Axis, MountedContent, MountedNode, Placement};
 use crate::{
-    Bounds, Insets, LayoutStats, PaintStats, SemanticRole, mounted_controls::MountedControls,
+    Bounds, Insets, LayoutStats, PaintStats, SemanticRole,
+    component::mounted_controls::MountedControls,
 };
 use std::cell::Cell;
 
@@ -32,6 +33,7 @@ impl Tracking {
     /** 同路径重新挂载也产生新的检查标识。 */
     pub(super) fn new() -> Self {
         thread_local! {
+            /** 分配当前线程的检查器节点标识。 */
             static NEXT: Cell<u64> = const { Cell::new(0) };
         }
         let id = NEXT.with(|next| {
@@ -47,7 +49,7 @@ impl Tracking {
     }
 
     /** 不把父级重声明误报为绑定失效。 */
-    pub(super) fn declared(&mut self, parent: bool) {
+    pub(crate) fn declared(&mut self, parent: bool) {
         self.change = if parent {
             UpdateReason::Declaration
         } else {
@@ -56,7 +58,7 @@ impl Tracking {
     }
 
     /** 沿用已有宽度时保留此前记录，不猜测新的更新原因。 */
-    pub(super) fn measured(&mut self, width: f32) {
+    pub(crate) fn measured(&mut self, width: f32) {
         if self.width.replace(width).is_some_and(|last| width != last) {
             self.change = UpdateReason::Width;
         }

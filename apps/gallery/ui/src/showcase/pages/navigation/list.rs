@@ -8,6 +8,7 @@ use minecraftui::{
 use crate::showcase::Preview;
 use crate::showcase::catalog::{ComponentPage, Group};
 
+/** 列表示例使用的生物群系名称。 */
 pub(in crate::showcase::pages) const BIOMES: [&str; 8] = [
     "scroll_one",
     "scroll_two",
@@ -19,6 +20,7 @@ pub(in crate::showcase::pages) const BIOMES: [&str; 8] = [
     "scroll_eight",
 ];
 
+/** 列表页的选择和内容属性。 */
 pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     name: "MinecraftList",
     group: Group::Navigation,
@@ -51,6 +53,7 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     example: sample!(navigation::list),
 };
 
+/** 展示列表选择、展开行和自定义内容区域。 */
 fn list(ui: &mut Ui, preview: &Preview) {
     list_heading(ui, preview, "list_settings");
     let enabled = ui.state(true);
@@ -233,6 +236,7 @@ fn list(ui: &mut Ui, preview: &Preview) {
         });
 }
 
+/** 在列表行中嵌入交互式滑块。 */
 fn slider_rows(ui: &mut Ui, preview: &Preview) {
     list_heading(ui, preview, "list_slider_rows");
     let rows = [("settings_music", 65_u8, 0), ("settings_effects", 50, 4)]
@@ -270,6 +274,7 @@ fn slider_rows(ui: &mut Ui, preview: &Preview) {
         .items(rows);
 }
 
+/** 显示列表示例的分组标题。 */
 pub(super) fn list_heading(ui: &mut Ui, preview: &Preview, label: &'static str) {
     ui.key(format!("text:{}", label), |ui| {
         ui.text(preview.text(label)).font_size(17.0);

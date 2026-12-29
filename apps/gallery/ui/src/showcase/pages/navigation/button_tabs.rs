@@ -6,6 +6,7 @@ use super::tabs::{MODES, tab_items, tab_label};
 use crate::showcase::Preview;
 use crate::showcase::catalog::{ComponentPage, Group};
 
+/** 按钮页签页的标签和选中属性。 */
 pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     name: "MinecraftButtonTabs",
     group: Group::Navigation,
@@ -28,6 +29,7 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     example: sample!(navigation::button_tabs),
 };
 
+/** 对比纯文字、固定图标及选中动画。 */
 fn button_tabs(ui: &mut Ui, preview: &Preview) {
     let content = preview.clone();
     ui.button_tabs()

@@ -5,6 +5,7 @@ use minecraftui::{MinecraftFormatEdition, Ui};
 use crate::showcase::Preview;
 use crate::showcase::catalog::{ComponentPage, Group};
 
+/** 格式化文本页的接口清单。 */
 pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     name: "MinecraftFormattedText",
     group: Group::Basic,
@@ -16,6 +17,7 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     example: sample!(basic::formatted_text),
 };
 
+/** 对比基岩版和 Java 版的文本格式代码。 */
 fn formatted_text(ui: &mut Ui, _: &Preview) {
     ui.formatted_text("§lBedrock§r\n§aSwitch §bButton §eSlider")
         .edition(MinecraftFormatEdition::Bedrock);

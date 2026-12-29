@@ -2,8 +2,10 @@
 use minecraftui::{Catalog, LanguageTag, prelude::*};
 use std::sync::Arc;
 
+/** 用于测试数量变化和语言切换的任务消息。 */
 const TASKS: MessageKey = MessageKey::new("app.tasks");
 
+/** 验证语言偏好按顺序匹配并保留自定义语言。 */
 #[test]
 fn preferences_match_order_and_keep_user_defined_languages() {
     let mut catalog = Catalog::default();
@@ -37,6 +39,7 @@ fn preferences_match_order_and_keep_user_defined_languages() {
     assert_eq!(LanguageTag::new("ru").category(22), "few");
 }
 
+/** 检查消息在使用时解析并响应计数、语言和局部覆盖。 */
 #[test]
 fn message_is_resolved_at_use_and_reacts_to_count_language_and_local_override() {
     let mut catalog = Catalog::default();
@@ -105,6 +108,7 @@ fn message_is_resolved_at_use_and_reacts_to_count_language_and_local_override() 
     assert!(labels(&scene).contains(&"{load} 1,234 项 75%".to_owned()));
 }
 
+/** 核对语言环境提供默认布局方向且允许局部覆盖。 */
 #[test]
 fn locale_provider_supplies_layout_direction_and_allows_a_local_override() {
     let mut ui = Ui::new();
@@ -129,6 +133,7 @@ fn locale_provider_supplies_layout_direction_and_allows_a_local_override() {
     assert_eq!(scene.bounds_by_tag("ltr")[0].x, 16.);
 }
 
+/** 检查当前内置译文先于应用回退，显式文本具有最高优先级。 */
 #[test]
 fn current_builtin_translation_precedes_application_fallback_and_explicit_text_wins() {
     let mut ui = Ui::new();

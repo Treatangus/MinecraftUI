@@ -4,6 +4,7 @@ use minecraftui::{MinecraftIconSet, Ui};
 
 use super::{Preview, page::text_lines, pages::basic::icon::pixel_icons};
 
+/** 展示内置图标及其名称。 */
 pub(in crate::showcase) fn icon_overview(ui: &mut Ui, preview: &Preview) {
     ui.panel()
         .title(preview.text("icon_pixel_sizes"))

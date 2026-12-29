@@ -17,14 +17,23 @@ macro_rules! sample {
     };
 }
 
+/** 组件目录为导航、总览和详情页提供同一份索引。 */
 mod catalog;
+/** 同页对照操作结果、调用代码和 View 实现，示例源码直接参与 Gallery 构建。 */
 mod combinations;
+/** 图标总览的筛选和网格。 */
 mod icons;
+/** 由 Gallery 根节点承载的演示覆盖层和共用状态。 */
 mod layers;
+/** 组件总览、图标总览、独立示例和 Rust DSL 文档页。 */
 mod page;
+/** 按侧边栏的控件分类组织展示页。 */
 mod pages;
+/** Gallery 的顶栏、侧边导航和响应式布局。 */
 mod shell;
+/** 各平台侧栏与组件总览共用的组件顺序。 */
 mod sidebar;
+/** 展示应用的主侧栏设置，由导航区与设置页共享。 */
 mod sidebar_settings;
 
 use std::{cell::Cell, rc::Rc};
@@ -40,14 +49,21 @@ use crate::{
 use layers::Feedback;
 use sidebar_settings::SidebarAppearance;
 
+/** 带文字的导航栏宽度上限。 */
 const MAX_LABELLED_NAV: f32 = 230.0;
+/** 切换到宽屏布局的视口宽度阈值。 */
 const WIDE: f32 = 600.0;
+/** 带文字的导航栏所需最小宽度。 */
 const MIN_LABELLED_NAV: f32 = 172.0;
+/** 展示内容与页面边缘的间距。 */
 const PAGE_PADDING: f32 = 12.0;
-/* 完整滚动条覆盖在右侧页边距内，正文和侧栏折叠断点只扣两侧页边距。 */
+/** 主内容区两侧内边距的总宽度，滚动条位于右边距内，无需单独扣除。 */
 const MAIN_INSETS: f32 = 2.0 * PAGE_PADDING;
+/** 为组件展示内容保留的最小宽度。 */
 const MIN_CONTENT: f32 = 224.0;
+/** 展示页顶部操作栏的高度。 */
 const TOP_HEIGHT: f32 = 52.0;
+/** 组件总览页的导航标识。 */
 const OVERVIEW: &str = "component_overview";
 
 /** 记录系统语言和用户对显示语言的显式选择。 */
@@ -347,6 +363,7 @@ impl Preview {
     }
 }
 
+/** 把保存的滚动偏移限制在有效范围。 */
 fn valid_scroll_offset(offset: f32) -> f32 {
     if offset.is_finite() {
         offset.max(0.0)

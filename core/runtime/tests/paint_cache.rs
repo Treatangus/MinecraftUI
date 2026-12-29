@@ -1,5 +1,5 @@
 /*! 验证命令复用不丢失信号订阅，也不会沿用已失效的分支。 */
-use minecraftui_core::*;
+use minecraftui_runtime::*;
 use std::{cell::Cell, rc::Rc};
 
 /** 跟踪绘制次数及动态分支订阅是否正确的测试元素。 */
@@ -57,6 +57,7 @@ impl ElementExt for Probe {
     }
 }
 
+/** 验证重复绘制只保留最新一帧的依赖。 */
 #[test]
 fn repeated_frames_preserve_only_the_latest_dependencies() {
     let first = Probe::new();

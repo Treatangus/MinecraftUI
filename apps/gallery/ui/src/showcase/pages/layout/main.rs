@@ -6,6 +6,7 @@ use super::example_support::demo_height;
 use crate::showcase::Preview;
 use crate::showcase::catalog::{ComponentPage, Group};
 
+/** 主内容区页的边距和滚动配置。 */
 pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     name: "MinecraftMain",
     group: Group::Layout,
@@ -24,6 +25,7 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     example: sample!(layout::main),
 };
 
+/** 演示带边距的可滚动主体内容。 */
 fn main_content(ui: &mut Ui, preview: &Preview) {
     let content = preview.clone();
     ui.main()

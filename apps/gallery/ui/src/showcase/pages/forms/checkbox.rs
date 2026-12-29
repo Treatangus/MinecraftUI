@@ -5,6 +5,7 @@ use minecraftui::Ui;
 use crate::showcase::Preview;
 use crate::showcase::catalog::{ComponentPage, Group};
 
+/** 复选框页的状态和交互属性。 */
 pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     name: "MinecraftCheckbox",
     group: Group::Forms,
@@ -31,6 +32,7 @@ pub(in crate::showcase) const PAGE: ComponentPage = ComponentPage {
     example: sample!(forms::checkbox),
 };
 
+/** 对比选中、混合与禁用的复选框。 */
 fn checkbox(ui: &mut Ui, preview: &Preview) {
     ui.checkbox()
         .text(preview.text("checkbox"))

@@ -1,6 +1,7 @@
 /*! 直接通过 Scene 检查输入生命周期，覆盖 Android 的 UTF-16 接口。 */
 use minecraftui::*;
 
+/** 创建绑定字符串的普通或密码编辑场景。 */
 fn field(value: &Signal<String>, password: bool) -> Scene {
     let mut ui = Ui::new();
     ui.text_field()
@@ -18,6 +19,60 @@ fn field(value: &Signal<String>, password: bool) -> Scene {
     scene
 }
 
+/** 单行和多行输入框获得焦点后，三种外观都只增加闪烁的插入光标。 */
+#[test]
+fn editor_focus_only_adds_a_blinking_caret() {
+    use MinecraftTextFieldVariant::{Inset, Outlined, Plain};
+
+    for variant in [Inset, Outlined, Plain] {
+        let mut field = Ui::new();
+        field.text_field().variant(variant).default_text("Ore");
+        assert_caret_blinks(field.mount(), "单行", variant);
+        let mut area = Ui::new();
+        area.text_area().variant(variant).default_text("Ore\nUI");
+        assert_caret_blinks(area.mount(), "多行", variant);
+    }
+}
+
+/** 在一个闪烁周期内移除可见的光标，检查其余绘制命令与未聚焦时一致。 */
+fn assert_caret_blinks(mut scene: Scene, kind: &str, variant: MinecraftTextFieldVariant) {
+    scene.layout(Bounds {
+        width: 320.,
+        height: 160.,
+        ..Bounds::default()
+    });
+    let mut idle = Vec::new();
+    scene.paint(&mut idle);
+    assert!(scene.key(Key::Tab));
+    for (ms, visible) in [(0, true), (500, false), (1000, true)] {
+        scene.tick(ms);
+        let mut focused = Vec::new();
+        scene.paint(&mut focused);
+        if visible {
+            let caret = scene.text_state().unwrap().caret_bounds.unwrap();
+            let index = focused
+                .iter()
+                .position(|command| match *command {
+                    Command::Rect {
+                        x,
+                        y,
+                        width,
+                        height,
+                        ..
+                    } => (x, y, width, height) == (caret.x, caret.y, caret.width, caret.height),
+                    _ => false,
+                })
+                .expect("应在插入位置绘制光标");
+            focused.remove(index);
+        }
+        assert_eq!(
+            focused, idle,
+            "{kind} {variant:?} 在 {ms} ms 时只应改变光标"
+        );
+    }
+}
+
+/** 检查代理对和完整字素删除后的撤销、重做及外部更新。 */
 #[test]
 fn delete_surrogate_and_complete_grapheme_undo_redo_and_external_change() {
     let value = Signal::new(String::from("A😀"));
@@ -41,6 +96,7 @@ fn delete_surrogate_and_complete_grapheme_undo_redo_and_external_change() {
     assert_eq!(value.get(), "external");
 }
 
+/** 验证反向选区的预编辑取消后只提交一次。 */
 #[test]
 fn reverse_selection_preedit_escape_then_finish_is_one_commit() {
     let value = Signal::new(String::from("A😀BC"));
@@ -81,6 +137,7 @@ fn reverse_selection_preedit_escape_then_finish_is_one_commit() {
     assert_eq!(value.get(), "");
 }
 
+/** 检查密码框隐藏候选内容且不记录编辑历史。 */
 #[test]
 fn passwords_hide_candidates_and_do_not_record_history() {
     let value = Signal::new(String::from("😀A"));
@@ -99,6 +156,7 @@ fn passwords_hide_candidates_and_do_not_record_history() {
     assert_eq!(value.get(), "😀A好");
 }
 
+/** 验证长度限制按字素簇计数，替换选区可释放容量。 */
 #[test]
 fn max_length_counts_clusters_and_replacing_selection_reclaims_capacity() {
     let mut ui = Ui::new();
@@ -118,6 +176,7 @@ fn max_length_counts_clusters_and_replacing_selection_reclaims_capacity() {
     assert_eq!(value.get(), "🍕µ");
 }
 
+/** 验证数字键盘提示不会取代过滤规则或暴露密码。 */
 #[test]
 fn number_keyboard_hints_do_not_replace_filtering_or_reveal_passwords() {
     let mut ui = Ui::new();
@@ -164,6 +223,7 @@ fn number_keyboard_hints_do_not_replace_filtering_or_reveal_passwords() {
     );
 }
 
+/** 确认输入法完成操作仅提交当前字段且保留对话框。 */
 #[test]
 fn ime_done_commits_the_current_field_once_without_dismissing_its_dialog() {
     let open = Signal::new(true);
@@ -221,6 +281,7 @@ fn ime_done_commits_the_current_field_once_without_dismissing_its_dialog() {
     assert!(!open.get());
 }
 
+/** 检查输入法组合文本提交与多行换行的处理。 */
 #[test]
 fn ime_done_submits_composed_text_and_leaves_multiline_newlines_to_the_ime() {
     let mut ui = Ui::new();
@@ -368,6 +429,7 @@ fn pasted_text_follows_the_regular_input_limits() {
     assert_eq!(value.get(), "A👩‍💻");
 }
 
+/** 验证相同值的不同记录无法共用剪贴板请求和输入会话。 */
 #[test]
 fn clipboard_and_input_session_cannot_follow_an_equal_value_to_another_record() {
     let first = Signal::new("same".to_owned());
@@ -406,6 +468,7 @@ fn clipboard_and_input_session_cannot_follow_an_equal_value_to_another_record() 
     assert_eq!(second.peek(), "new");
 }
 
+/** 检查数字框换绑后丢弃未提交内容和组合文本。 */
 #[test]
 fn a_rebound_number_discards_uncommitted_input_and_composition() {
     let first = IntField::new(0..=200, 5, 100);
@@ -443,6 +506,7 @@ fn a_rebound_number_discards_uncommitted_input_and_composition() {
     assert_eq!((first.get(), second.get()), (100, 65));
 }
 
+/** 区分受控值拒绝写入、同源重声明与解除绑定。 */
 #[test]
 fn controlled_rejection_same_source_redeclaration_and_unbinding_are_distinct() {
     let mode = Signal::new((0_u8, false));
